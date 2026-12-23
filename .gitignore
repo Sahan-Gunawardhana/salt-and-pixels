@@ -1,0 +1,22 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+*.local
+.DS_Store
+notes-store.json
+visitors-store.json
+reactions-store.json
+# Ignore large raw source media in root (optimized copies live in public/assets/)
+meadow_loop.gif
+meadow_loop.mp4
+public/assets/meadow-loop.gif
+public/assets/meadow-loop.mp4
+box.css
+image.css
+ginger_cat_512.gif
+butter_duck_512.gif
+golden_retriever_512.gif
+Sleepy-Tabby.gif
+Sleepy-Duckling.gif
+Sleepy-Puppy.gif

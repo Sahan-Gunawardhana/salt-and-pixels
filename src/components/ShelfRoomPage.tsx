@@ -1,0 +1,848 @@
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { Volume2Icon } from "@animateicons/react/lucide/volume-2-icon";
+import { VolumeXIcon } from "@animateicons/react/lucide/volume-x-icon";
+import { CATEGORY_TILES, type Category, type Essay } from "../data/essays";
+import { ArrowIcon, CategoryIcon, DayNightIcon, SunIcon } from "./SilkyIcons";
+import { ItalicGlide } from "./ItalicGlide";
+import { sound } from "../utils/sound";
+
+export const CATEGORY_SLUGS: Record<Category, string> = {
+  "salt & ink.": "ink",
+  "salt & silence.": "silence",
+  "salt & curiosity.": "curiosity",
+  "salt & elsewhere.": "elsewhere",
+  "salt & static.": "static"
+};
+
+export function categoryFromPathname(pathname: string): Category | null {
+  const clean = pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
+  const match = (Object.entries(CATEGORY_SLUGS) as [Category, string][]).find(
+    ([, slug]) => slug === clean
+  );
+  return match ? match[0] : null;
+}
+
+const ROOM_ACCENT: Record<Category, string> = {
+  "salt & ink.": "butter",
+  "salt & silence.": "sky",
+  "salt & curiosity.": "coral",
+  "salt & elsewhere.": "sage",
+  "salt & static.": "lavender"
+};
+
+const PAGE_SIZE = 3;
+
+function toRoman(num: number): string {
+  const pairs: [number, string][] = [
+    [100, "C"],
+    [90, "XC"],
+    [50, "L"],
+    [40, "XL"],
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"]
+  ];
+  let n = Math.max(1, num);
+  let out = "";
+  for (const [val, sym] of pairs) {
+    while (n >= val) {
+      out += sym;
+      n -= val;
+    }
+  }
+  return out;
+}
+
+function seasonLabelFromDate(dateStr: string): string {
+  const parsed = new Date(dateStr);
+  if (Number.isNaN(parsed.getTime())) return "Undated";
+  const m = parsed.getMonth() + 1;
+  const y = parsed.getFullYear();
+  const s =
+    m >= 3 && m <= 5
+      ? "Spring"
+      : m >= 6 && m <= 8
+        ? "Summer"
+        : m >= 9 && m <= 11
+          ? "Autumn"
+          : "Winter";
+  return `${s} ${y}`;
+}
+
+const ROOM_EMPTY_COPY: Record<
+  Category,
+  { badge: string; heading: string; sub: string }
+> = {
+  "salt & ink.": {
+    badge: "BLANK WALL",
+    heading: "No poems pinned up yet.",
+    sub: "Leaving the page empty until something worth keeping shows up."
+  },
+  "salt & silence.": {
+    badge: "QUIET",
+    heading: "Nothing written down yet.",
+    sub: "Just open air in here for now."
+  },
+  "salt & curiosity.": {
+    badge: "ARCHIVE · 00",
+    heading: "No notes filed yet.",
+    sub: "Still reading. Rabbit holes will land here soon."
+  },
+  "salt & elsewhere.": {
+    badge: "DEPARTURES · 00",
+    heading: "No trips logged yet.",
+    sub: "Haven't unpacked the camera yet."
+  },
+  "salt & static.": {
+    badge: "NO SIGNAL · 0.00 Hz",
+    heading: "Nothing tuned in yet.",
+    sub: "Bench is clear. Experiments will show up on this channel."
+  }
+};
+
+function RoomEmptyState({ category }: { category: Category }) {
+  const copy = ROOM_EMPTY_COPY[category];
+  return (
+    <motion.div
+      className={`room-empty-state room-empty-${CATEGORY_SLUGS[category]}`}
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+    >
+      <div className="room-empty-icon">
+        <CategoryIcon category={category} size={22} />
+      </div>
+      <span className="room-empty-badge">{copy.badge}</span>
+      <h2 className="room-empty-heading">{copy.heading}</h2>
+      <p className="room-empty-sub">{copy.sub}</p>
+    </motion.div>
+  );
+}
+
+/* =====================================================================
+   01. SALT & INK. — Seasonal Paginated Poetry Gallery (Newest First)
+   ===================================================================== */
+function InkPoetryRoom({
+  essays,
+  onOpenEssay
+}: {
+  essays: Essay[];
+  onOpenEssay: (essay: Essay) => void;
+}) {
+  const [selectedSeason, setSelectedSeason] = useState<string>("All seasons");
+  const [page, setPage] = useState(0);
+  const [pageDir, setPageDir] = useState<-1 | 1>(1);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const galleryTopRef = useRef<HTMLDivElement>(null);
+
+  // Always sort newest first so newly added poems rise straight to the top
+  const sortedPoems = [...essays].sort((a, b) => {
+    const da = Date.parse(a.date) || 0;
+    const db = Date.parse(b.date) || 0;
+    return db - da;
+  });
+
+  // Unique seasons in newest-first order
+  const seasons = Array.from(new Set(sortedPoems.map((p) => seasonLabelFromDate(p.date))));
+  const seasonTabs = ["All seasons", ...seasons];
+
+  const filteredPoems =
+    selectedSeason === "All seasons"
+      ? sortedPoems
+      : sortedPoems.filter((p) => seasonLabelFromDate(p.date) === selectedSeason);
+
+  const totalPages = Math.max(1, Math.ceil(filteredPoems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const startIdx = safePage * PAGE_SIZE;
+  const visiblePoems = filteredPoems.slice(startIdx, startIdx + PAGE_SIZE);
+
+  const handleSelectSeason = (season: string) => {
+    sound.playTabTick();
+    setSelectedSeason(season);
+    setPage(0);
+  };
+
+  const handleTurnPage = (dir: -1 | 1) => {
+    const next = safePage + dir;
+    if (next < 0 || next >= totalPages) return;
+    sound.playPageFlip();
+    setPageDir(dir);
+    setPage(next);
+    galleryTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const handleCopyPoem = (poem: Essay) => {
+    const plain = `${poem.title}\n\n${poem.body.join("\n\n")}`;
+    navigator.clipboard?.writeText(plain).catch(() => {});
+    sound.playCopyChime();
+    setCopiedId(poem.id);
+    window.setTimeout(() => setCopiedId((cur) => (cur === poem.id ? null : cur)), 2000);
+  };
+
+  return (
+    <div className="ink-gallery-world">
+      {/* Whisper-quiet rain streaks */}
+      <div className="ink-rain-layer" aria-hidden="true">
+        {["9%", "24%", "43%", "61%", "78%", "91%"].map((left, i) => (
+          <span
+            key={i}
+            className="ink-raindrop"
+            style={{ left, animationDelay: `${i * -1.4}s`, animationDuration: `${3.8 + (i % 3) * 0.8}s` }}
+          />
+        ))}
+      </div>
+
+      {/* Monumental Opening + Seasonal Shelf Switcher */}
+      <header ref={galleryTopRef} className="ink-gallery-header">
+        <p className="room-eyebrow">
+          <CategoryIcon category="salt & ink." size={15} />
+          <span>POETRY · NEWEST AT THE TOP</span>
+        </p>
+        <h1 className="ink-gallery-title">salt &amp; ink.</h1>
+
+        <div className="ink-season-bar">
+          <nav className="ink-season-tabs" aria-label="Filter poems by season">
+            {seasonTabs.map((tab) => {
+              const active = selectedSeason === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  className={`ink-season-tab ${active ? "is-active" : ""}`}
+                  aria-pressed={active}
+                  onClick={() => handleSelectSeason(tab)}
+                >
+                  <span>{tab}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="ink-season-underline"
+                      className="ink-season-underline"
+                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <span className="ink-season-count">
+            {filteredPoems.length} {filteredPoems.length === 1 ? "poem" : "poems"}
+          </span>
+        </div>
+      </header>
+
+      {/* Paginated Alternating Full-Wall Poem Walk (every stanza visible immediately) */}
+      {visiblePoems.length === 0 ? (
+        <RoomEmptyState category="salt & ink." />
+      ) : (
+      <AnimatePresence mode="wait" custom={pageDir}>
+        <motion.div
+          key={`${selectedSeason}-${safePage}`}
+          className="ink-exhibits"
+          initial={{ opacity: 0, y: pageDir * 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -pageDir * 18 }}
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {visiblePoems.map((poem, idx) => {
+            const globalNumber = startIdx + idx + 1;
+            const alignClass =
+              idx % 3 === 0 ? "ink-align-left" : idx % 3 === 1 ? "ink-align-right" : "ink-align-center";
+
+            return (
+              <motion.article
+                key={poem.id}
+                id={`poem-${poem.id}`}
+                className={`ink-exhibit ${alignClass}`}
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <span className="ink-exhibit-roman" aria-hidden="true">
+                  {toRoman(globalNumber)}
+                </span>
+
+                <div className="ink-exhibit-content">
+                  <p className="ink-exhibit-meta">
+                    <span className="ink-exhibit-season">{seasonLabelFromDate(poem.date)}</span>
+                    <span>·</span>
+                    <span>{poem.date}</span>
+                    <span>·</span>
+                    <span>{poem.readTime}</span>
+                  </p>
+
+                  <h2 className="ink-exhibit-title">{poem.title}</h2>
+                  <p className="ink-exhibit-note">{poem.excerpt}</p>
+
+                  <div className="ink-exhibit-stanzas">
+                    {poem.body.map((stanza, sIdx) => (
+                      <motion.p
+                        key={sIdx}
+                        className="ink-exhibit-stanza"
+                        initial={{ opacity: 0, y: 8, filter: "blur(3px)" }}
+                        whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                        viewport={{ once: true, amount: 0.2 }}
+                        transition={{
+                          duration: 0.5,
+                          delay: sIdx * 0.07,
+                          ease: [0.22, 1, 0.36, 1]
+                        }}
+                      >
+                        {stanza}
+                      </motion.p>
+                    ))}
+                  </div>
+
+                  <div className="ink-exhibit-actions">
+                    <button
+                      type="button"
+                      className="ink-plain-btn"
+                      onClick={() => handleCopyPoem(poem)}
+                    >
+                      {copiedId === poem.id ? "Copied" : "Copy poem"}
+                    </button>
+                    <button
+                      type="button"
+                      className="ink-plain-btn"
+                      onClick={() => {
+                        sound.playPageFlip();
+                        onOpenEssay(poem);
+                      }}
+                    >
+                      Open sheet →
+                    </button>
+                  </div>
+                </div>
+              </motion.article>
+            );
+          })}
+        </motion.div>
+      </AnimatePresence>
+      )}
+
+      {/* Paginated Walk Controls */}
+      {totalPages > 1 && (
+        <nav className="ink-pagination" aria-label="Poetry gallery pages">
+          <button
+            type="button"
+            className="ink-page-btn icon-trigger"
+            disabled={safePage === 0}
+            onClick={() => handleTurnPage(-1)}
+          >
+            <ArrowIcon direction="left" size={14} />
+            <span>Newer poems</span>
+          </button>
+
+          <span className="ink-page-status">
+            Page {safePage + 1} of {totalPages}
+          </span>
+
+          <button
+            type="button"
+            className="ink-page-btn icon-trigger"
+            disabled={safePage >= totalPages - 1}
+            onClick={() => handleTurnPage(1)}
+          >
+            <span>Older poems</span>
+            <ArrowIcon direction="right" size={14} />
+          </button>
+        </nav>
+      )}
+    </div>
+  );
+}
+
+/* =====================================================================
+   02. SALT & SILENCE. — Expansive Horizon Gallery
+   ===================================================================== */
+function SilenceHorizonRoom({
+  essays,
+  onOpenEssay
+}: {
+  essays: Essay[];
+  onOpenEssay: (essay: Essay) => void;
+}) {
+  return (
+    <div className="silence-gallery">
+      <div className="silence-horizon-orb" aria-hidden="true" />
+
+      <header className="silence-monument">
+        <p className="room-eyebrow">
+          <CategoryIcon category="salt & silence." size={15} />
+          <span>salt &amp; silence.</span>
+        </p>
+        <h1 className="silence-monument-title">
+          Slow mornings &amp; quiet rooms.
+        </h1>
+      </header>
+
+      {essays.length === 0 ? (
+        <RoomEmptyState category="salt & silence." />
+      ) : (
+      <div className="silence-chapters">
+        {essays.map((essay, idx) => {
+          const quote = essay.body.find((b) => b.startsWith("> "))?.slice(2) ?? essay.excerpt;
+          return (
+            <article
+              key={essay.id}
+              className="silence-band"
+              tabIndex={0}
+              role="button"
+              onClick={() => {
+                sound.playPageFlip();
+                onOpenEssay(essay);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  sound.playPageFlip();
+                  onOpenEssay(essay);
+                }
+              }}
+            >
+              <div className="silence-band-left">
+                <span className="silence-band-num">0{idx + 1} · {essay.date}</span>
+                <h2 className="silence-band-title">
+                  <ItalicGlide text={essay.title} />
+                </h2>
+                <p className="silence-band-body">{essay.body[0]}</p>
+                <span className="room-read-more-btn">Read quietly →</span>
+              </div>
+
+              <blockquote className="silence-band-pull">
+                “{quote}”
+              </blockquote>
+            </article>
+          );
+        })}
+      </div>
+      )}
+    </div>
+  );
+}
+
+/* =====================================================================
+   03. SALT & CURIOSITY. — Open Encyclopedia / Annotated Margin Atlas
+   ===================================================================== */
+function CuriosityAtlasRoom({
+  essays,
+  onOpenEssay
+}: {
+  essays: Essay[];
+  onOpenEssay: (essay: Essay) => void;
+}) {
+  return (
+    <div className="atlas-stage">
+      <header className="atlas-header">
+        <span className="atlas-stamp">ARCHIVE · VOL. 03</span>
+        <h1 className="atlas-title">salt &amp; curiosity.</h1>
+        <p className="atlas-sub">
+          Marginalia, half-remembered trivia, and late-night rabbit holes.
+        </p>
+      </header>
+
+      {essays.length === 0 ? (
+        <RoomEmptyState category="salt & curiosity." />
+      ) : (
+      <div className="atlas-entries">
+        {essays.map((essay, idx) => (
+          <article
+            key={essay.id}
+            className="atlas-spread"
+            tabIndex={0}
+            role="button"
+            onClick={() => {
+              sound.playPageFlip();
+              onOpenEssay(essay);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                sound.playPageFlip();
+                onOpenEssay(essay);
+              }
+            }}
+          >
+            <aside className="atlas-gutter">
+              <span className="atlas-index-fig">FIG. 0{idx + 1}</span>
+              <span className="atlas-gutter-note">
+                Filed {essay.date} · {essay.readTime}
+              </span>
+              <span className="atlas-gutter-scribble">← worth a detour</span>
+            </aside>
+
+            <div className="atlas-column">
+              <h2 className="atlas-entry-title">
+                <ItalicGlide text={essay.title} />
+              </h2>
+              <p className="atlas-entry-dek">{essay.excerpt}</p>
+              <div className="atlas-two-col-copy">
+                {essay.body.slice(0, 2).map((p, i) => (
+                  <p key={i}>{p.replace(/^>\s*/, "")}</p>
+                ))}
+              </div>
+              <span className="room-read-more-btn">Open full entry →</span>
+            </div>
+          </article>
+        ))}
+      </div>
+      )}
+    </div>
+  );
+}
+
+/* =====================================================================
+   04. SALT & ELSEWHERE. — Horizontal Scenic Boarding-Pass Rail
+   ===================================================================== */
+function ElsewhereRailRoom({
+  essays,
+  onOpenEssay
+}: {
+  essays: Essay[];
+  onOpenEssay: (essay: Essay) => void;
+}) {
+  const railRef = useRef<HTMLDivElement>(null);
+
+  const nudgeRail = (dir: -1 | 1) => {
+    sound.playTabTick();
+    railRef.current?.scrollBy({ left: dir * 520, behavior: "smooth" });
+  };
+
+  return (
+    <div className="elsewhere-rail-stage">
+      <header className="elsewhere-top-row">
+        <div>
+          <p className="room-eyebrow">
+            <CategoryIcon category="salt & elsewhere." size={15} />
+            <span>WINDOW SEATS &amp; DEPARTURES</span>
+          </p>
+          <h1 className="elsewhere-title">salt &amp; elsewhere.</h1>
+        </div>
+
+        <div className="elsewhere-rail-nav">
+          <button type="button" className="rail-arrow-btn" onClick={() => nudgeRail(-1)} aria-label="Scroll left">
+            <ArrowIcon direction="left" size={16} />
+          </button>
+          <button type="button" className="rail-arrow-btn" onClick={() => nudgeRail(1)} aria-label="Scroll right">
+            <ArrowIcon direction="right" size={16} />
+          </button>
+        </div>
+      </header>
+
+      {essays.length === 0 ? (
+        <RoomEmptyState category="salt & elsewhere." />
+      ) : (
+      <div ref={railRef} className="boarding-rail">
+        {essays.map((essay, idx) => (
+          <article
+            key={essay.id}
+            className="boarding-pass"
+            tabIndex={0}
+            role="button"
+            onClick={() => {
+              sound.playPageFlip();
+              onOpenEssay(essay);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                sound.playPageFlip();
+                onOpenEssay(essay);
+              }
+            }}
+          >
+            <div className="boarding-horizon-band" aria-hidden="true">
+              <span>DEPARTURE 0{idx + 1}</span>
+              <span>{essay.date}</span>
+            </div>
+
+            <div className="boarding-body">
+              <h2 className="boarding-title">
+                <ItalicGlide text={essay.title} />
+              </h2>
+              <p className="boarding-excerpt">{essay.excerpt}</p>
+              <p className="boarding-copy">{essay.body[0]}</p>
+            </div>
+
+            <div className="boarding-tear-line" aria-hidden="true" />
+
+            <div className="boarding-stub">
+              <span>SEAT {idx + 1}A · {essay.readTime}</span>
+              <span className="boarding-cta">Read dispatch →</span>
+            </div>
+          </article>
+        ))}
+      </div>
+      )}
+    </div>
+  );
+}
+
+/* =====================================================================
+   05. SALT & STATIC. — Live Oscilloscope / Indie Lab Console
+   ===================================================================== */
+function StaticConsoleRoom({
+  essays,
+  onOpenEssay
+}: {
+  essays: Essay[];
+  onOpenEssay: (essay: Essay) => void;
+}) {
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const active = essays[selectedIdx] ?? essays[0];
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        sound.playTabTick();
+        setSelectedIdx((i) => (i + 1) % essays.length);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        sound.playTabTick();
+        setSelectedIdx((i) => (i - 1 + essays.length) % essays.length);
+      } else if (e.key === "Enter" && active) {
+        sound.playPageFlip();
+        onOpenEssay(active);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [essays.length, active, onOpenEssay]);
+
+  return (
+    <div className="static-console-stage">
+      <header className="static-console-head">
+        <div>
+          <p className="room-eyebrow">
+            <CategoryIcon category="salt & static." size={15} />
+            <span>FREQ 104.2 · WORKBENCH</span>
+          </p>
+          <h1 className="static-console-title">salt &amp; static.</h1>
+        </div>
+
+        <div className="signal-bars" aria-hidden="true">
+          <span /><span /><span /><span /><span />
+        </div>
+      </header>
+
+      {active ? (
+        <div className="static-console-grid">
+        <div className="static-channel-list" role="list">
+          <span className="static-hint">USE ↑ ↓ OR CLICK A SIGNAL</span>
+          {essays.map((essay, idx) => (
+            <button
+              key={essay.id}
+              type="button"
+              role="listitem"
+              className={`static-channel-btn ${idx === selectedIdx ? "is-tuned" : ""}`}
+              onClick={() => {
+                sound.playTabTick();
+                setSelectedIdx(idx);
+              }}
+            >
+              <span className="channel-freq">CH.0{idx + 1}</span>
+              <span className="channel-name">{essay.title}</span>
+            </button>
+          ))}
+        </div>
+
+        {active && (
+          <motion.article
+            key={active.id}
+            className="static-monitor"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="monitor-top">
+              <span>TUNED · CH.0{selectedIdx + 1}</span>
+              <span>{active.date} · {active.readTime}</span>
+            </div>
+            <h2 className="monitor-title">{active.title}</h2>
+            <p className="monitor-dek">{active.excerpt}</p>
+            <p className="monitor-body">{active.body[0]}</p>
+            <button
+              type="button"
+              className="room-read-more-btn"
+              onClick={() => {
+                sound.playPageFlip();
+                onOpenEssay(active);
+              }}
+            >
+              Open full transmission →
+            </button>
+          </motion.article>
+        )}
+      </div>
+      ) : (
+        <RoomEmptyState category="salt & static." />
+      )}
+    </div>
+  );
+}
+
+interface ShelfRoomPageProps {
+  category: Category;
+  essays: Essay[];
+  isNight: boolean;
+  onToggleNight: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  soundOn: boolean;
+  onToggleSound: () => void;
+  onBackHome: () => void;
+  onSwitchRoom: (category: Category) => void;
+  onOpenEssay: (essay: Essay) => void;
+}
+
+export function ShelfRoomPage({
+  category,
+  essays,
+  isNight,
+  onToggleNight,
+  soundOn,
+  onToggleSound,
+  onBackHome,
+  onSwitchRoom,
+  onOpenEssay
+}: ShelfRoomPageProps) {
+  const slug = CATEGORY_SLUGS[category];
+  const roomEssays = essays.filter((e) => e.category === category);
+
+  const currentRoomIdx = CATEGORY_TILES.findIndex((t) => t.name === category);
+  const prevRoom = CATEGORY_TILES[(currentRoomIdx - 1 + CATEGORY_TILES.length) % CATEGORY_TILES.length].name;
+  const nextRoom = CATEGORY_TILES[(currentRoomIdx + 1) % CATEGORY_TILES.length].name;
+
+  const [roomDir, setRoomDir] = useState<-1 | 1>(1);
+
+  const handleGoRoom = (target: Category) => {
+    const targetIdx = CATEGORY_TILES.findIndex((t) => t.name === target);
+    setRoomDir(targetIdx >= currentRoomIdx ? 1 : -1);
+    sound.playPageFlip();
+    onSwitchRoom(target);
+  };
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [category]);
+
+  return (
+    <div className={`shelf-room room-${slug}`} data-hl={ROOM_ACCENT[category]}>
+      <header className="room-topbar">
+        <div className="container room-topbar-inner">
+          <button
+            type="button"
+            className="room-back-btn icon-trigger"
+            onClick={() => {
+              sound.playTabTick();
+              onBackHome();
+            }}
+          >
+            <ArrowIcon direction="left" size={15} />
+            <SunIcon size={16} />
+            <span>salt &amp; pixels</span>
+          </button>
+
+          <nav className="room-switcher" aria-label="Switch salt & room">
+            {CATEGORY_TILES.map((tile) => {
+              const word = tile.name.replace("salt & ", "");
+              const active = tile.name === category;
+              return (
+                <button
+                  key={tile.name}
+                  type="button"
+                  className={`room-switch-btn ${active ? "is-active" : ""}`}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => handleGoRoom(tile.name)}
+                >
+                  <span>{word}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="room-active-underline"
+                      className="room-switch-underline"
+                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="room-topbar-controls">
+            <button
+              type="button"
+              className="room-control-btn"
+              onClick={onToggleNight}
+              aria-pressed={isNight}
+            >
+              <DayNightIcon size={15} />
+              <span>{isNight ? "Night" : "Day"}</span>
+            </button>
+            <button
+              type="button"
+              className="room-control-btn"
+              onClick={onToggleSound}
+              aria-pressed={soundOn}
+            >
+              {soundOn ? <Volume2Icon size={15} /> : <VolumeXIcon size={15} />}
+              <span>{soundOn ? "On" : "Sound"}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="container room-main">
+        <AnimatePresence mode="wait" custom={roomDir} initial={false}>
+          <motion.div
+            key={category}
+            custom={roomDir}
+            initial={{ opacity: 0, x: roomDir * 44, filter: "blur(3px)" }}
+            animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+            exit={{ opacity: 0, x: -roomDir * 44, filter: "blur(3px)" }}
+            transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {slug === "ink" && <InkPoetryRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
+            {slug === "silence" && <SilenceHorizonRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
+            {slug === "curiosity" && <CuriosityAtlasRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
+            {slug === "elsewhere" && <ElsewhereRailRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
+            {slug === "static" && <StaticConsoleRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Seamless Room-to-Room Corridor Footer */}
+        <nav className="room-corridor" aria-label="Adjacent rooms">
+          <button
+            type="button"
+            className="room-corridor-btn icon-trigger"
+            onClick={() => handleGoRoom(prevRoom)}
+          >
+            <span className="corridor-kicker">
+              <ArrowIcon direction="left" size={14} />
+              <span>Previous room</span>
+            </span>
+            <span className="corridor-name">
+              <ItalicGlide text={prevRoom} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="room-corridor-btn room-corridor-next icon-trigger"
+            onClick={() => handleGoRoom(nextRoom)}
+          >
+            <span className="corridor-kicker">
+              <span>Next room</span>
+              <ArrowIcon direction="right" size={14} />
+            </span>
+            <span className="corridor-name">
+              <ItalicGlide text={nextRoom} />
+            </span>
+          </button>
+        </nav>
+      </main>
+    </div>
+  );
+}

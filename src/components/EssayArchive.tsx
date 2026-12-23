@@ -1,0 +1,396 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import gsap from "gsap";
+import { BookOpenIcon, type BookOpenIconHandle } from "@animateicons/react/lucide/book-open-icon";
+import { CompassIcon, type CompassIconHandle } from "@animateicons/react/lucide/compass-icon";
+import { FeatherIcon, type FeatherIconHandle } from "@animateicons/react/lucide/feather-icon";
+import { SearchIcon, type SearchIconHandle } from "@animateicons/react/lucide/search-icon";
+import { SunIcon, type SunIconHandle } from "@animateicons/react/lucide/sun-icon";
+import { TerminalIcon, type TerminalIconHandle } from "@animateicons/react/lucide/terminal-icon";
+import { CATEGORIES, type Category, type Essay } from "../data/essays";
+import { ArrowIcon, RandomSparkIcon } from "./SilkyIcons";
+import { EmptyStateIllustration } from "./EmptyStateIllustration";
+import { DepixelHeading } from "./DepixelHeading";
+import { ItalicGlide } from "./ItalicGlide";
+import { SectionGreeter, type DaylightPhase } from "./SectionGreeter";
+import type { Season } from "./SeasonalAtmosphere";
+import { sound } from "../utils/sound";
+
+type RowIconHandle =
+  | SunIconHandle
+  | FeatherIconHandle
+  | BookOpenIconHandle
+  | CompassIconHandle
+  | TerminalIconHandle;
+
+const ENTRY_HL: Record<Category, string> = {
+  "salt & ink.": "butter",
+  "salt & silence.": "sky",
+  "salt & curiosity.": "coral",
+  "salt & elsewhere.": "sage",
+  "salt & static.": "lavender"
+};
+
+function WritingEntry({
+  essay,
+  index,
+  isRolled,
+  isIdleActive,
+  onOpen
+}: {
+  essay: Essay;
+  index: number;
+  isRolled: boolean;
+  isIdleActive: boolean;
+  onOpen: (essay: Essay) => void;
+}) {
+  const iconRef = useRef<RowIconHandle>(null);
+
+  useEffect(() => {
+    if (isIdleActive) {
+      iconRef.current?.startAnimation();
+      const t = window.setTimeout(() => iconRef.current?.stopAnimation(), 1100);
+      return () => window.clearTimeout(t);
+    }
+  }, [isIdleActive]);
+
+  const renderCategoryIcon = () => {
+    switch (essay.category) {
+      case "salt & ink.":
+        return <FeatherIcon ref={iconRef as React.RefObject<FeatherIconHandle>} size={15} />;
+      case "salt & silence.":
+        return <SunIcon ref={iconRef as React.RefObject<SunIconHandle>} size={15} />;
+      case "salt & curiosity.":
+        return <BookOpenIcon ref={iconRef as React.RefObject<BookOpenIconHandle>} size={15} />;
+      case "salt & elsewhere.":
+        return <CompassIcon ref={iconRef as React.RefObject<CompassIconHandle>} size={15} />;
+      case "salt & static.":
+        return <TerminalIcon ref={iconRef as React.RefObject<TerminalIconHandle>} size={15} />;
+    }
+  };
+
+  const quickRead = parseInt(essay.readTime, 10) <= 3;
+
+  return (
+    <article
+      data-hl={ENTRY_HL[essay.category]}
+      className={`essay-row writing-entry icon-trigger ${isRolled ? "is-rolled" : ""}`}
+      tabIndex={0}
+      role="button"
+      aria-label={`Read ${essay.title}`}
+      onMouseEnter={() => iconRef.current?.startAnimation()}
+      onMouseLeave={() => iconRef.current?.stopAnimation()}
+      onClick={() => {
+        sound.playPageFlip();
+        onOpen(essay);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          sound.playPageFlip();
+          onOpen(essay);
+        }
+      }}
+    >
+      <div className="writing-entry-top">
+        <span className="writing-entry-num">{String(index + 1).padStart(2, "0")}</span>
+        <span className="writing-entry-cat">
+          {renderCategoryIcon()}
+          <span>{essay.category}</span>
+        </span>
+        {index === 0 && <span className="margin-scribble">new!</span>}
+        {index !== 0 && quickRead && <span className="margin-scribble">quick read</span>}
+        <span className="writing-entry-meta">
+          {essay.date} · {essay.readTime}
+        </span>
+      </div>
+
+      <h3 className="writing-entry-title">
+        <ItalicGlide text={essay.title} className="hl-swipe" />
+      </h3>
+
+      <p className="writing-entry-excerpt">{essay.excerpt}</p>
+    </article>
+  );
+}
+
+interface EssayArchiveProps {
+  essays: Essay[];
+  activeCategory: "Everything" | Category;
+  season: Season;
+  daylight?: DaylightPhase;
+  isNight?: boolean;
+  greeting: string;
+  onCategoryChange: (cat: "Everything" | Category) => void;
+  onOpenEssay: (essay: Essay) => void;
+}
+
+export function EssayArchive({
+  essays,
+  activeCategory,
+  season,
+  daylight = "afternoon",
+  isNight = false,
+  greeting: _greeting,
+  onCategoryChange,
+  onOpenEssay
+}: EssayArchiveProps) {
+  const [query, setQuery] = useState("");
+  const [rolledId, setRolledId] = useState<string | null>(null);
+  const [isRolling, setIsRolling] = useState(false);
+  const [idleEntryIdx, setIdleEntryIdx] = useState(0);
+  const [listHovered, setListHovered] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  const underlineRef = useRef<HTMLSpanElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const searchIconRef = useRef<SearchIconHandle>(null);
+  const hasMounted = useRef(false);
+  const rollTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      rollTimersRef.current.forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
+
+  // Periodically wake one article's icon + title when idle
+  useEffect(() => {
+    if (listHovered || isRolling) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      setIdleEntryIdx((prev) => prev + 1);
+    }, 4200);
+
+    return () => window.clearInterval(id);
+  }, [listHovered, isRolling]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return essays.filter((essay) => {
+      const catMatch = activeCategory === "Everything" || essay.category === activeCategory;
+      const qMatch =
+        !q ||
+        essay.title.toLowerCase().includes(q) ||
+        essay.excerpt.toLowerCase().includes(q) ||
+        essay.category.toLowerCase().includes(q);
+      return catMatch && qMatch;
+    });
+  }, [essays, activeCategory, query]);
+
+  const positionUnderline = () => {
+    const bar = barRef.current;
+    const line = underlineRef.current;
+    if (!bar || !line) return;
+    const activeTab = bar.querySelector<HTMLButtonElement>(".filter-tab.is-active");
+    if (!activeTab) return;
+    const barRect = bar.getBoundingClientRect();
+    const tabRect = activeTab.getBoundingClientRect();
+    line.style.width = `${tabRect.width}px`;
+    line.style.transform = `translate3d(${tabRect.left - barRect.left}px, 0, 0)`;
+  };
+
+  useEffect(() => {
+    positionUnderline();
+    window.addEventListener("resize", positionUnderline);
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(positionUnderline);
+    }
+    return () => window.removeEventListener("resize", positionUnderline);
+  }, [activeCategory]);
+
+  useEffect(() => {
+    if (!hasMounted.current) {
+      hasMounted.current = true;
+      return;
+    }
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || !listRef.current) return;
+    const rows = listRef.current.querySelectorAll(".essay-row");
+    if (rows.length > 0) {
+      gsap.fromTo(
+        rows,
+        { y: 14, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.45,
+          stagger: 0.04,
+          ease: "power3.out",
+          clearProps: "opacity,transform",
+          overwrite: "auto"
+        }
+      );
+    }
+  }, [filtered]);
+
+  const handleSurpriseRoll = () => {
+    const pool = filtered.length > 0 ? filtered : essays;
+    if (isRolling || pool.length === 0) return;
+
+    setIsRolling(true);
+    rollTimersRef.current.forEach((id) => window.clearTimeout(id));
+    rollTimersRef.current = [];
+
+    const steps = Math.min(6, Math.max(3, pool.length));
+    let lastIdx = -1;
+
+    for (let i = 0; i < steps; i++) {
+      const delay = i * 95;
+      const timerId = window.setTimeout(() => {
+        let nextIdx = Math.floor(Math.random() * pool.length);
+        if (pool.length > 1 && nextIdx === lastIdx) {
+          nextIdx = (nextIdx + 1) % pool.length;
+        }
+        lastIdx = nextIdx;
+        const pick = pool[nextIdx];
+        setRolledId(pick.id);
+        sound.playTabTick();
+
+        if (i === steps - 1) {
+          const openId = window.setTimeout(() => {
+            sound.playPageFlip();
+            setIsRolling(false);
+            setRolledId(null);
+            onOpenEssay(pick);
+          }, 260);
+          rollTimersRef.current.push(openId);
+        }
+      }, delay);
+      rollTimersRef.current.push(timerId);
+    }
+  };
+
+  const isFiltered = activeCategory !== "Everything" || query.trim().length > 0;
+
+  return (
+    <section className="section section-writing" id="writing">
+      <div className="container">
+        <div className="archive-top">
+          <div className="archive-heading-with-greeter">
+            <div>
+              <p className="kicker kicker-with-pixel reveal-fade">
+                <span>04</span>
+                <span className="desk-status">
+                  · {essays.length} posts
+                </span>
+              </p>
+              <DepixelHeading as="h2" text="Recent writing" className="display-heading" />
+            </div>
+
+            <SectionGreeter animal="dog" season={season} daylight={daylight} isNight={isNight} />
+          </div>
+
+          <div className="archive-controls reveal-fade">
+            <button
+              type="button"
+              className="surprise-btn icon-trigger"
+              onClick={handleSurpriseRoll}
+              disabled={isRolling}
+            >
+              <RandomSparkIcon size={15} />
+              <span>{isRolling ? "Picking..." : "Surprise me"}</span>
+            </button>
+
+            <div className="search-field icon-trigger">
+              <SearchIcon ref={searchIconRef} size={16} />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  searchIconRef.current?.startAnimation();
+                }}
+                placeholder="Find a note..."
+                aria-label="Search essays"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="filter-row reveal-fade">
+          <div ref={barRef} className="filter-bar" role="tablist" aria-label="Filter by topic">
+            <span ref={underlineRef} className="filter-underline" aria-hidden="true" />
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                role="tab"
+                aria-selected={activeCategory === cat}
+                className={`filter-tab ${activeCategory === cat ? "is-active" : ""}`}
+                onClick={() => {
+                  sound.playTabTick();
+                  onCategoryChange(cat);
+                }}
+              >
+                {cat === "Everything" ? "Everything" : cat.replace("salt & ", "").replace(".", "")}
+              </button>
+            ))}
+          </div>
+
+          <span className="filter-count" aria-live="polite">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={filtered.length}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              >
+                {filtered.length} {filtered.length === 1 ? "article" : "articles"}
+              </motion.span>
+            </AnimatePresence>
+          </span>
+        </div>
+
+        <div
+          ref={listRef}
+          className={`essay-list writing-grid ${isRolling ? "is-rolling" : ""}`}
+          aria-live="polite"
+          onMouseEnter={() => setListHovered(true)}
+          onMouseLeave={() => setListHovered(false)}
+        >
+          {filtered.length === 0 ? (
+            <EmptyStateIllustration
+              query={query}
+              onReset={() => {
+                sound.playTabTick();
+                setQuery("");
+                onCategoryChange("Everything");
+              }}
+            />
+          ) : (
+            filtered.map((essay, idx) => (
+              <WritingEntry
+                key={essay.id}
+                essay={essay}
+                index={idx}
+                isRolled={rolledId === essay.id}
+                isIdleActive={!listHovered && !isRolling && idx === idleEntryIdx % filtered.length}
+                onOpen={onOpenEssay}
+              />
+            ))
+          )}
+        </div>
+
+        <div className="archive-footer">
+          <button
+            type="button"
+            className="text-cta icon-trigger"
+            onClick={() => {
+              sound.playTabTick();
+              setQuery("");
+              onCategoryChange("Everything");
+              listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+          >
+            <ItalicGlide text={isFiltered ? "View all writing" : "All 8 recent articles shown"} />
+            <ArrowIcon size={15} />
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
