@@ -4393,3 +4393,77 @@ body.story-zen-mode::before {
   font-variant-numeric: tabular-nums;
   opacity: 0.82;
 }
+
+/* ==========================================================================
+   UNIVERSAL ICON + TEXT VERTICAL ALIGNMENT FIX
+   Eliminates baseline descender offset inside @animateicons wrapper <div>s
+   ========================================================================== */
+
+.wordmark,
+.masthead-control,
+.icon-trigger,
+.text-cta,
+.surprise-btn,
+.sunlit-meta-cat,
+.reader-meta,
+.reader-close,
+.reader-mug-btn,
+.footer-link-item,
+.footer-brand-large,
+.footer-top-btn,
+.shelf-word-btn,
+.room-eyebrow,
+.share-social-chip,
+.share-action-btn,
+.reaction-pill,
+.search-field {
+  align-items: center;
+}
+
+.wordmark svg,
+.masthead-control svg,
+.icon-trigger svg,
+.text-cta svg,
+.surprise-btn svg,
+.sunlit-meta-cat svg,
+.reader-meta svg,
+.reader-close svg,
+.reader-mug-btn svg,
+.footer-link-item svg,
+.footer-brand-large svg,
+.footer-top-btn svg,
+.shelf-word-btn svg,
+.room-eyebrow svg,
+.share-social-chip svg,
+.share-action-btn svg,
+.reaction-pill svg,
+.search-field svg,
+.book-tab-icon svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.wordmark > div,
+.masthead-control > div,
+.icon-trigger > div,
+.text-cta > div,
+.surprise-btn > div,
+.sunlit-meta-cat > div,
+.reader-meta > div,
+.reader-close > div,
+.reader-mug-btn > div,
+.footer-item-icon > div,
+.footer-brand-icon > div,
+.footer-top-btn > div,
+.shelf-word-icon > div,
+.room-eyebrow > div,
+.share-social-chip > div,
+.share-action-btn > div,
+.search-field > div,
+.book-tab-icon > div {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  flex-shrink: 0;
+}
