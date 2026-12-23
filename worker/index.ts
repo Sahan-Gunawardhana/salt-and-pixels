@@ -9,6 +9,32 @@ interface D1PreparedStatement {
 
 interface D1Database {
   prepare(query: string): D1PreparedStatement;
+  batch<T = unknown>(statements: D1PreparedStatement[]): Promise<T[]>;
+}
+
+let schemaInitPromise: Promise<void> | null = null;
+
+function ensureSchema(db: D1Database): Promise<void> {
+  if (!schemaInitPromise) {
+    schemaInitPromise = db
+      .batch([
+        db.prepare(
+          "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+        ),
+        db.prepare(
+          "CREATE TABLE IF NOT EXISTS reactions (post_id TEXT NOT NULL, key TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (post_id, key))"
+        ),
+        db.prepare(
+          "CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, issue TEXT NOT NULL DEFAULT 'No. 01', category TEXT NOT NULL, date TEXT NOT NULL, read_time TEXT NOT NULL DEFAULT '3 min', title TEXT NOT NULL, excerpt TEXT NOT NULL DEFAULT '', body_json TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)"
+        )
+      ])
+      .then(() => undefined)
+      .catch((err) => {
+        schemaInitPromise = null;
+        throw err;
+      });
+  }
+  return schemaInitPromise;
 }
 
 interface Env {
@@ -197,6 +223,8 @@ async function handleServerTime(request: Request, url: URL): Promise<Response> {
 }
 
 async function handleVisitors(request: Request, url: URL, env: Env, clientIp: string): Promise<Response> {
+  if (env.DB) await ensureSchema(env.DB);
+
   if (request.method === "POST") {
     if (!isSameOriginPost(request, url)) {
       return jsonResponse({ error: "Forbidden." }, 403);
@@ -236,6 +264,8 @@ async function handleVisitors(request: Request, url: URL, env: Env, clientIp: st
 }
 
 async function handleReactions(request: Request, url: URL, env: Env, clientIp: string): Promise<Response> {
+  if (env.DB) await ensureSchema(env.DB);
+
   if (request.method === "GET") {
     const id = (url.searchParams.get("id") || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
     if (!id) return jsonResponse({ counts: {} });

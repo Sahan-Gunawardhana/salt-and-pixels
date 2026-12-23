@@ -15,15 +15,11 @@
       "enabled": true
     }
   },
-  "limits": {
-    "cpu_ms": 50
-  }
-  // When you attach a Cloudflare D1 database later, uncomment and add your database_id:
-  // "d1_databases": [
-  //   {
-  //     "binding": "DB",
-  //     "database_name": "salt-and-pixels-db",
-  //     "database_id": "<your-d1-database-id>"
-  //   }
-  // ]
+  // Omitting database_id lets Wrangler automatically provision & bind D1 on deploy
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "salt-and-pixels-db"
+    }
+  ]
 }
