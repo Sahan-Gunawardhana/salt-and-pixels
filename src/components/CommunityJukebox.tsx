@@ -569,9 +569,21 @@ export function CommunityJukebox() {
             note: noteInput.trim()
           };
 
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      let hasCmsToken = false;
+      try {
+        const cmsToken = sessionStorage.getItem("salt-pixels-desk-session") || "";
+        if (cmsToken) {
+          headers["Authorization"] = `Bearer ${cmsToken}`;
+          hasCmsToken = true;
+        }
+      } catch {
+        // ignore
+      }
+
       const res = await fetch("/api/jukebox", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(payload)
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -600,7 +612,7 @@ export function CommunityJukebox() {
       setToInput("");
       setNoteInput("");
       setDrawerOpen(false);
-      if (!isLocalhost()) {
+      if (!isLocalhost() && !hasCmsToken) {
         setAddedToday(true);
         try {
           localStorage.setItem(DAILY_STORAGE_KEY, todayStr);

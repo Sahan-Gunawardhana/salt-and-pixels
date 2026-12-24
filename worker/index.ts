@@ -192,19 +192,60 @@ function checkRateLimit(
 }
 
 function isSameOriginPost(request: Request, url: URL): boolean {
-  const origin = request.headers.get("Origin");
-  if (!origin) return true; // allow same-origin requests without Origin header
-  try {
-    return new URL(origin).host === url.host;
-  } catch {
+  // Block cross-site Fetch/CSRF requests via Fetch Metadata header when present
+  const fetchSite = request.headers.get("Sec-Fetch-Site");
+  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
     return false;
   }
+  const origin = request.headers.get("Origin");
+  if (origin) {
+    try {
+      return new URL(origin).host === url.host;
+    } catch {
+      return false;
+    }
+  }
+  const referer = request.headers.get("Referer");
+  if (referer) {
+    try {
+      return new URL(referer).host === url.host;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Strip null bytes, control chars, Unicode bidi spoofing, zero-width chars & HTML tags before SQLite
+function sanitizeDbText(input: unknown, maxLen: number): string {
+  return String(input ?? "")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "")
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "")
+    .replace(/<[^>]*>/g, "")
+    .trim()
+    .slice(0, maxLen);
+}
+
+const FORBIDDEN_JSON_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function hasForbiddenKeys(val: unknown): boolean {
+  if (!val || typeof val !== "object") return false;
+  if (Array.isArray(val)) return val.some(hasForbiddenKeys);
+  for (const k of Object.keys(val as Record<string, unknown>)) {
+    if (FORBIDDEN_JSON_KEYS.has(k)) return true;
+    if (hasForbiddenKeys((val as Record<string, unknown>)[k])) return true;
+  }
+  return false;
 }
 
 async function readBoundedJson<T>(
   request: Request,
   maxBytes = MAX_POST_BYTES
 ): Promise<{ ok: true; data: T } | { ok: false; status: number; error: string }> {
+  const ct = (request.headers.get("Content-Type") || "").toLowerCase();
+  if (!ct.includes("application/json")) {
+    return { ok: false, status: 415, error: "Content-Type must be application/json." };
+  }
   const contentLength = Number(request.headers.get("Content-Length") || 0);
   if (contentLength > maxBytes) {
     return { ok: false, status: 413, error: "Payload too large." };
@@ -214,7 +255,11 @@ async function readBoundedJson<T>(
     return { ok: false, status: 413, error: "Payload too large." };
   }
   try {
-    return { ok: true, data: JSON.parse(text) as T };
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || hasForbiddenKeys(parsed)) {
+      return { ok: false, status: 400, error: "Invalid JSON payload." };
+    }
+    return { ok: true, data: parsed as T };
   } catch {
     return { ok: false, status: 400, error: "Invalid JSON." };
   }
@@ -1013,14 +1058,25 @@ async function handleCreatorMessages(
     return jsonResponse({ error: filterErr }, 400);
   }
 
-  const sender = rawSender.replace(/<[^>]*>/g, "");
-  const text = rawText.replace(/<[^>]*>/g, "");
+  const sender = sanitizeDbText(rawSender, 40);
+  const text = sanitizeDbText(rawText, 500);
 
   const id = `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const createdAt = Date.now();
 
   if (env.DB) {
     await ensureSchema(env.DB);
+    // Global daily write cap (60 notes/day) prevents botnet D1 storage exhaustion
+    const dayStart = Date.now() - 24 * 60 * 60 * 1000;
+    const dailyCount = await env.DB.prepare(
+      "SELECT COUNT(*) as total FROM messages WHERE created_at >= ?"
+    )
+      .bind(dayStart)
+      .first<{ total: number }>();
+    if ((dailyCount?.total ?? 0) >= 60) {
+      return jsonResponse({ error: "Letterbox is full for today — try again tomorrow." }, 429);
+    }
+
     await env.DB.prepare(
       "INSERT INTO messages (id, sender, text, read, created_at) VALUES (?, ?, ?, 0, ?)"
     )
@@ -1502,24 +1558,39 @@ async function handleJukebox(
       if (noteErr) return jsonResponse({ error: noteErr }, 400);
     }
 
-    const cleanTo = rawTo.replace(/<[^>]*>/g, "");
-    const cleanNote = rawNote.replace(/<[^>]*>/g, "");
+    const cleanTo = sanitizeDbText(rawTo, 32);
+    const cleanNote = sanitizeDbText(rawNote, 80);
     const cleanTag = classifySongByGenre(meta.genre || "");
     const packedNote = packTrackMeta(cleanTo, cleanTag, cleanNote);
 
     const ipHash = await hashDailyIp(clientIp, dayKey);
+    const authHeader = request.headers.get("Authorization") || "";
+    const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    const isAdminAuthor = bearer ? Boolean(await verifySessionToken(bearer, env)) : false;
 
     if (env.DB) {
-      const alreadyToday = await env.DB.prepare(
-        "SELECT id FROM jukebox WHERE day_key = ? AND ip_hash = ? LIMIT 1"
-      )
-        .bind(dayKey, ipHash)
-        .first<{ id: string }>();
-      if (alreadyToday) {
-        return jsonResponse(
-          { error: "You already dropped a song today — come back tomorrow for another spin." },
-          429
-        );
+      if (!isAdminAuthor) {
+        // Global daily write cap (50 songs/day) prevents botnet D1 storage exhaustion
+        const globalToday = await env.DB.prepare(
+          "SELECT COUNT(*) as total FROM jukebox WHERE day_key = ?"
+        )
+          .bind(dayKey)
+          .first<{ total: number }>();
+        if ((globalToday?.total ?? 0) >= 50) {
+          return jsonResponse({ error: "Playlist is full for today — come back tomorrow." }, 429);
+        }
+
+        const alreadyToday = await env.DB.prepare(
+          "SELECT id FROM jukebox WHERE day_key = ? AND ip_hash = ? LIMIT 1"
+        )
+          .bind(dayKey, ipHash)
+          .first<{ id: string }>();
+        if (alreadyToday) {
+          return jsonResponse(
+            { error: "You already dropped a song today — come back tomorrow for another spin." },
+            429
+          );
+        }
       }
       const dup = await env.DB.prepare(
         "SELECT id FROM jukebox WHERE provider = ? AND track_id = ? LIMIT 1"
@@ -1530,7 +1601,7 @@ async function handleJukebox(
         return jsonResponse({ error: "That track is already on the playlist!" }, 409);
       }
     } else {
-      if (memoryJukebox.some((t) => t.day_key === dayKey && t.ip_hash === ipHash)) {
+      if (!isAdminAuthor && memoryJukebox.some((t) => t.day_key === dayKey && t.ip_hash === ipHash)) {
         return jsonResponse(
           { error: "You already dropped a song today — come back tomorrow for another spin." },
           429
@@ -1670,7 +1741,7 @@ async function handleAdminRoutes(
     const account = ALLOWED_ACCOUNTS[email];
 
     if (!account) {
-      checkRateLimit(adminFailRateMap, clientIp, 10, 15 * 60_000);
+      checkRateLimit(adminFailRateMap, clientIp, 5, 15 * 60_000);
       return jsonResponse({ error: "Invalid credentials." }, 401);
     }
 
@@ -1686,7 +1757,7 @@ async function handleAdminRoutes(
     }
 
     if (!password || !timingSafeEqual(password, expectedPass)) {
-      checkRateLimit(adminFailRateMap, clientIp, 10, 15 * 60_000);
+      checkRateLimit(adminFailRateMap, clientIp, 5, 15 * 60_000);
       return jsonResponse({ error: "Invalid credentials." }, 401);
     }
 
@@ -1951,71 +2022,76 @@ async function handleAdminRoutes(
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
+    try {
+      const url = new URL(request.url);
 
-    if (url.pathname === "/robots.txt") {
-      return handleRobots(url);
-    }
+      if (url.pathname === "/robots.txt") {
+        return handleRobots(url);
+      }
 
-    // Actively block known AI training & content-scraping bots at the edge (403)
-    // while allowing Googlebot, Bingbot, DuckDuckBot, Applebot & social previews
-    if (isBlockedScraper(request)) {
-      return new Response("Forbidden.", {
-        status: 403,
-        headers: {
-          "Content-Type": "text/plain; charset=utf-8",
-          "X-Robots-Tag": "noindex, nofollow"
+      // Actively block known AI training & content-scraping bots at the edge (403)
+      // while allowing Googlebot, Bingbot, DuckDuckBot, Applebot & social previews
+      if (isBlockedScraper(request)) {
+        return new Response("Forbidden.", {
+          status: 403,
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "X-Robots-Tag": "noindex, nofollow"
+          }
+        });
+      }
+
+      if (url.pathname === "/rss.xml") {
+        return handleRssFeed(url, env);
+      }
+      if (url.pathname === "/sitemap.xml") {
+        return handleSitemap(url, env);
+      }
+
+      if (url.pathname.startsWith("/api/")) {
+        const clientIp = getClientKey(request);
+
+        // Global per-IP API burst protection (60 API requests/min)
+        const globalLimit = checkRateLimit(apiRateMap, clientIp, 60, RATE_WINDOW_MS);
+        if (!globalLimit.allowed) {
+          return jsonResponse(
+            { error: "Rate limit exceeded." },
+            429,
+            { "Retry-After": String(globalLimit.retryAfterSec) }
+          );
         }
-      });
+
+        if (url.pathname === "/api/server-time") {
+          return handleServerTime(request, url);
+        }
+        if (url.pathname === "/api/visitors") {
+          return handleVisitors(request, url, env, clientIp);
+        }
+        if (url.pathname === "/api/reactions") {
+          return handleReactions(request, url, env, clientIp);
+        }
+        if (url.pathname === "/api/posts") {
+          return handlePublicPosts(request, env);
+        }
+        if (url.pathname === "/api/messages") {
+          return handleCreatorMessages(request, url, env, clientIp);
+        }
+        if (url.pathname === "/api/jukebox/search") {
+          return handleJukeboxSearch(request, url);
+        }
+        if (url.pathname === "/api/jukebox") {
+          return handleJukebox(request, url, env, clientIp);
+        }
+        if (url.pathname.startsWith("/api/admin/")) {
+          return handleAdminRoutes(request, url, env, clientIp);
+        }
+        return jsonResponse({ error: "Not found." }, 404);
+      }
+
+      return env.ASSETS.fetch(request);
+    } catch {
+      // Never leak SQLite/D1 schema, stack traces, or internal errors to clients
+      return jsonResponse({ error: "Internal server error." }, 500);
     }
-
-    if (url.pathname === "/rss.xml") {
-      return handleRssFeed(url, env);
-    }
-    if (url.pathname === "/sitemap.xml") {
-      return handleSitemap(url, env);
-    }
-
-    if (url.pathname.startsWith("/api/")) {
-      const clientIp = getClientKey(request);
-
-      // Global per-IP API burst protection (60 API requests/min)
-      const globalLimit = checkRateLimit(apiRateMap, clientIp, 60, RATE_WINDOW_MS);
-      if (!globalLimit.allowed) {
-        return jsonResponse(
-          { error: "Rate limit exceeded." },
-          429,
-          { "Retry-After": String(globalLimit.retryAfterSec) }
-        );
-      }
-
-      if (url.pathname === "/api/server-time") {
-        return handleServerTime(request, url);
-      }
-      if (url.pathname === "/api/visitors") {
-        return handleVisitors(request, url, env, clientIp);
-      }
-      if (url.pathname === "/api/reactions") {
-        return handleReactions(request, url, env, clientIp);
-      }
-      if (url.pathname === "/api/posts") {
-        return handlePublicPosts(request, env);
-      }
-      if (url.pathname === "/api/messages") {
-        return handleCreatorMessages(request, url, env, clientIp);
-      }
-      if (url.pathname === "/api/jukebox/search") {
-        return handleJukeboxSearch(request, url);
-      }
-      if (url.pathname === "/api/jukebox") {
-        return handleJukebox(request, url, env, clientIp);
-      }
-      if (url.pathname.startsWith("/api/admin/")) {
-        return handleAdminRoutes(request, url, env, clientIp);
-      }
-      return jsonResponse({ error: "Not found." }, 404);
-    }
-
-    return env.ASSETS.fetch(request);
   }
 };
