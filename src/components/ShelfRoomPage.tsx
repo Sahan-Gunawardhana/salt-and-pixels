@@ -5,7 +5,14 @@ import { VolumeXIcon } from "@animateicons/react/lucide/volume-x-icon";
 import { CATEGORY_TILES, type Category, type Essay } from "../data/essays";
 import { ArrowIcon, CategoryIcon, DayNightIcon, SunIcon } from "./SilkyIcons";
 import { ItalicGlide } from "./ItalicGlide";
+import { RichBody } from "./RichBody";
 import { sound } from "../utils/sound";
+
+function plainSnippet(blocks: string[], fallback = ""): string {
+  const first = blocks.find((b) => !b.startsWith("```") && !/^[-*_]{3,}$/.test(b.trim()));
+  if (!first) return fallback;
+  return first.replace(/^(?:>|!|#{1,3}|[-*])\s+/gm, "").trim();
+}
 
 export const CATEGORY_SLUGS: Record<Category, string> = {
   "salt & ink.": "ink",
@@ -278,24 +285,11 @@ function InkPoetryRoom({
                   <h2 className="ink-exhibit-title">{poem.title}</h2>
                   <p className="ink-exhibit-note">{poem.excerpt}</p>
 
-                  <div className="ink-exhibit-stanzas">
-                    {poem.body.map((stanza, sIdx) => (
-                      <motion.p
-                        key={sIdx}
-                        className="ink-exhibit-stanza"
-                        initial={{ opacity: 0, y: 8, filter: "blur(3px)" }}
-                        whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                        viewport={{ once: true, amount: 0.2 }}
-                        transition={{
-                          duration: 0.5,
-                          delay: sIdx * 0.07,
-                          ease: [0.22, 1, 0.36, 1]
-                        }}
-                      >
-                        {stanza}
-                      </motion.p>
-                    ))}
-                  </div>
+                  <RichBody
+                    blocks={poem.body}
+                    className="ink-exhibit-stanzas"
+                    preserveLineBreaks
+                  />
 
                   <div className="ink-exhibit-actions">
                     <button
@@ -409,12 +403,15 @@ function SilenceHorizonRoom({
                 <h2 className="silence-band-title">
                   <ItalicGlide text={essay.title} />
                 </h2>
-                <p className="silence-band-body">{essay.body[0]}</p>
+                <p className="silence-band-body">{plainSnippet(essay.body, essay.excerpt)}</p>
                 <span className="room-read-more-btn">Read quietly →</span>
               </div>
 
               <blockquote className="silence-band-pull">
-                “{quote}”
+                <span className="rich-quote-mark" aria-hidden="true">
+                  “
+                </span>
+                <span>{quote}</span>
               </blockquote>
             </article>
           );
@@ -481,9 +478,12 @@ function CuriosityAtlasRoom({
               </h2>
               <p className="atlas-entry-dek">{essay.excerpt}</p>
               <div className="atlas-two-col-copy">
-                {essay.body.slice(0, 2).map((p, i) => (
-                  <p key={i}>{p.replace(/^>\s*/, "")}</p>
-                ))}
+                {essay.body
+                  .filter((b) => !b.startsWith("```") && !/^[-*_]{3,}$/.test(b.trim()))
+                  .slice(0, 2)
+                  .map((p, i) => (
+                    <p key={i}>{p.replace(/^(?:>|!|#{1,3}|[-*])\s+/gm, "")}</p>
+                  ))}
               </div>
               <span className="room-read-more-btn">Open full entry →</span>
             </div>
@@ -565,7 +565,7 @@ function ElsewhereRailRoom({
                 <ItalicGlide text={essay.title} />
               </h2>
               <p className="boarding-excerpt">{essay.excerpt}</p>
-              <p className="boarding-copy">{essay.body[0]}</p>
+              <p className="boarding-copy">{plainSnippet(essay.body)}</p>
             </div>
 
             <div className="boarding-tear-line" aria-hidden="true" />
@@ -665,7 +665,7 @@ function StaticConsoleRoom({
             </div>
             <h2 className="monitor-title">{active.title}</h2>
             <p className="monitor-dek">{active.excerpt}</p>
-            <p className="monitor-body">{active.body[0]}</p>
+            <p className="monitor-body">{plainSnippet(active.body)}</p>
             <button
               type="button"
               className="room-read-more-btn"

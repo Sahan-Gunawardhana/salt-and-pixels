@@ -2217,22 +2217,11 @@ body::before {
 .ink-exhibit-stanzas {
   display: flex;
   flex-direction: column;
-  gap: 26px;
-  padding-left: 24px;
-  border-left: 1.5px solid var(--rule-strong);
+  gap: 22px;
   margin-bottom: 30px;
-  transition: border-left-color 0.35s ease;
 }
 
-.ink-exhibit:hover .ink-exhibit-stanzas {
-  border-left-color: var(--shelf-accent);
-}
-
-.ink-exhibit-stanzas:hover .ink-exhibit-stanza:not(:hover) {
-  opacity: 0.38;
-}
-
-.ink-exhibit-stanza {
+.ink-exhibit-stanzas > p {
   margin: 0;
   white-space: pre-line;
   font-family: var(--font-serif);
@@ -2358,9 +2347,10 @@ body::before {
 }
 
 .silence-band-pull {
+  position: relative;
   margin: 0;
-  padding-left: 26px;
-  border-left: 1.5px solid var(--shelf-accent);
+  padding: 10px 0 10px 44px;
+  border-left: none;
   font-family: var(--font-serif);
   font-style: italic;
   font-size: clamp(1.25rem, 2.2vw, 1.65rem);
@@ -5404,13 +5394,14 @@ body.story-zen-mode::before {
 }
 
 .cms-preview-body blockquote {
-  margin: 22px 0;
-  padding-left: 18px;
-  border-left: 2px solid var(--accent-butter);
+  position: relative;
+  margin: 26px 0;
+  padding: 6px 0 6px 42px;
+  border-left: none;
   font-family: var(--font-serif);
   font-style: italic;
-  font-size: 1.15rem;
-  color: var(--muted);
+  font-size: 1.18rem;
+  color: var(--ink);
 }
 
 .cms-actions {
