@@ -1391,10 +1391,15 @@ async function handleJukebox(
     const parsedBody = await readBoundedJson<{
       url?: string;
       itunesTrackId?: string;
+      title?: string;
+      artist?: string;
+      thumb?: string;
+      previewUrl?: string;
+      viewUrl?: string;
+      genre?: string;
       toName?: string;
-      tag?: string;
       note?: string;
-    }>(request, 1024);
+    }>(request, 2048);
     if (!parsedBody.ok) return jsonResponse({ error: parsedBody.error }, parsedBody.status);
 
     let provider: "spotify" | "youtube" | "itunes";
@@ -1403,19 +1408,68 @@ async function handleJukebox(
     let meta: { title: string; artist: string; thumb: string; genre?: string };
 
     if (parsedBody.data.itunesTrackId) {
-      const looked = await lookupItunesTrack(String(parsedBody.data.itunesTrackId).trim());
-      if (!looked) {
-        return jsonResponse({ error: "Couldn't find that song. Try picking another result." }, 400);
+      const tid = String(parsedBody.data.itunesTrackId).trim();
+      if (!/^\d{4,16}$/.test(tid)) {
+        return jsonResponse({ error: "Invalid song selection." }, 400);
       }
-      provider = "itunes";
-      trackId = looked.trackId;
-      canonicalUrl = looked.canonicalUrl;
-      meta = {
-        title: looked.title,
-        artist: looked.artist,
-        thumb: looked.thumb,
-        genre: looked.genre
-      };
+      const looked = await lookupItunesTrack(tid);
+      if (looked) {
+        provider = "itunes";
+        trackId = looked.trackId;
+        canonicalUrl = looked.canonicalUrl;
+        meta = {
+          title: looked.title,
+          artist: looked.artist,
+          thumb: looked.thumb,
+          genre: looked.genre
+        };
+      } else {
+        // Fallback when Apple rate-limits Cloudflare datacenter IPs: strictly validate Apple-owned URLs
+        const cTitle = String(parsedBody.data.title || "").replace(/<[^>]*>/g, "").trim().slice(0, 120);
+        const cArtist = String(parsedBody.data.artist || "").replace(/<[^>]*>/g, "").trim().slice(0, 80);
+        if (!cTitle || !cArtist) {
+          return jsonResponse({ error: "Couldn't verify that song. Try picking another result." }, 400);
+        }
+        const safePreview = (() => {
+          try {
+            const u = new URL(String(parsedBody.data.previewUrl || ""));
+            return u.protocol === "https:" && u.hostname === "audio-ssl.itunes.apple.com"
+              ? u.toString().slice(0, 360)
+              : "";
+          } catch {
+            return "";
+          }
+        })();
+        const safeView = (() => {
+          try {
+            const u = new URL(String(parsedBody.data.viewUrl || ""));
+            return u.protocol === "https:" && (u.hostname === "music.apple.com" || u.hostname === "itunes.apple.com")
+              ? u.toString().slice(0, 300)
+              : "https://music.apple.com/";
+          } catch {
+            return "https://music.apple.com/";
+          }
+        })();
+        const safeThumb = (() => {
+          try {
+            const u = new URL(String(parsedBody.data.thumb || ""));
+            return u.protocol === "https:" && u.hostname.endsWith(".mzstatic.com")
+              ? u.toString().slice(0, 300)
+              : "";
+          } catch {
+            return "";
+          }
+        })();
+        provider = "itunes";
+        trackId = tid;
+        canonicalUrl = safePreview ? `${safePreview}|${safeView}` : safeView;
+        meta = {
+          title: cTitle,
+          artist: cArtist,
+          thumb: safeThumb,
+          genre: String(parsedBody.data.genre || "").replace(/<[^>]*>/g, "").trim().slice(0, 32)
+        };
+      }
     } else {
       const music = parseMusicLink(String(parsedBody.data.url || ""));
       if (!music) {

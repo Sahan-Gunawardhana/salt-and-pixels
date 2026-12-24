@@ -34,6 +34,7 @@ interface SearchResult {
   thumb: string;
   previewUrl: string;
   url: string;
+  genre?: string;
 }
 
 const DAILY_STORAGE_KEY = "salt-pixels-jukebox-day";
@@ -291,20 +292,48 @@ export function CommunityJukebox() {
     let cancelled = false;
     setSearching(true);
     const timer = window.setTimeout(() => {
-      fetch(`/api/jukebox/search?q=${encodeURIComponent(q)}`)
+      // Query Apple iTunes Search API directly from the visitor's browser (CORS * supported,
+      // avoids Apple blocking Cloudflare datacenter IPs & uses 0 Worker requests while typing)
+      fetch(
+        `https://itunes.apple.com/search?media=music&entity=song&limit=6&term=${encodeURIComponent(q)}`
+      )
         .then((r) => (r.ok ? r.json() : { results: [] }))
-        .then((data: { results?: SearchResult[] }) => {
-          if (!cancelled) {
-            setSearchResults(Array.isArray(data.results) ? data.results : []);
+        .then(
+          (data: {
+            results?: Array<{
+              trackId?: number;
+              trackName?: string;
+              artistName?: string;
+              primaryGenreName?: string;
+              artworkUrl100?: string;
+              previewUrl?: string;
+              trackViewUrl?: string;
+            }>;
+          }) => {
+            if (!cancelled) {
+              const mapped: SearchResult[] = (data.results || [])
+                .filter((r) => r.trackId && r.trackName && r.artistName)
+                .map((r) => ({
+                  provider: "itunes",
+                  trackId: String(r.trackId),
+                  title: String(r.trackName).slice(0, 120),
+                  artist: String(r.artistName).slice(0, 80),
+                  thumb: String(r.artworkUrl100 || "").replace("100x100bb", "200x200bb"),
+                  previewUrl: String(r.previewUrl || ""),
+                  url: String(r.trackViewUrl || "https://music.apple.com/"),
+                  genre: String(r.primaryGenreName || "").slice(0, 32)
+                }));
+              setSearchResults(mapped);
+            }
           }
-        })
+        )
         .catch(() => {
           if (!cancelled) setSearchResults([]);
         })
         .finally(() => {
           if (!cancelled) setSearching(false);
         });
-    }, 300);
+    }, 280);
 
     return () => {
       cancelled = true;
@@ -525,6 +554,12 @@ export function CommunityJukebox() {
       const payload = selectedSong
         ? {
             itunesTrackId: selectedSong.trackId,
+            title: selectedSong.title,
+            artist: selectedSong.artist,
+            thumb: selectedSong.thumb,
+            previewUrl: selectedSong.previewUrl,
+            viewUrl: selectedSong.url,
+            genre: selectedSong.genre || "",
             toName: cleanTo,
             note: noteInput.trim()
           }
