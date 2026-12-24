@@ -19,7 +19,7 @@ const CHAPTERS: Chapter[] = [
   { id: "featured", index: "02", label: "Latest" },
   { id: "categories", index: "03", label: "Rooms" },
   { id: "jukebox", index: "04", label: "Songs" },
-  { id: "letterbox", index: "05", label: "Note" },
+  { id: "note", index: "05", label: "Note" },
   { id: "writing", index: "06", label: "Writing" },
   { id: "footer", index: "07", label: "Index" }
 ];
@@ -68,7 +68,7 @@ function BookmarkPill({ chapter, isActive, onClick }: TabItemProps) {
         return <CompassIcon ref={iconRef as React.RefObject<CompassIconHandle>} size={16} />;
       case "jukebox":
         return <Disc3Icon ref={iconRef as React.RefObject<Disc3IconHandle>} size={16} />;
-      case "letterbox":
+      case "note":
         return <SendIcon ref={iconRef as React.RefObject<SendIconHandle>} size={16} />;
       case "writing":
         return <FeatherIcon ref={iconRef as React.RefObject<FeatherIconHandle>} size={16} />;
@@ -122,46 +122,63 @@ export function ChapterDock({ onJump }: ChapterDockProps) {
       rafId = 0;
       if (Date.now() < lockUntilRef.current) return;
 
+      if (window.scrollY <= 20) {
+        setActiveId("hero");
+        return;
+      }
+
       const scrollBottom = window.scrollY + window.innerHeight;
       const docHeight = document.documentElement.scrollHeight;
-      const footerEl = document.getElementById("footer");
-
-      // Activate Index when at the very bottom or when footer reaches mid-screen
-      if (
-        docHeight - scrollBottom < 48 ||
-        (footerEl && footerEl.getBoundingClientRect().top <= window.innerHeight * 0.55)
-      ) {
+      if (docHeight - scrollBottom <= 14) {
         setActiveId("footer");
         return;
       }
 
-      const focalLine = window.innerHeight * 0.4;
-      let current = CHAPTERS[0].id;
+      // Focal line at 38% down the viewport — hits every section cleanly in order (up & down)
+      const focal = window.innerHeight * 0.38;
+      let hit: string | null = null;
+      let lastAbove = CHAPTERS[0].id;
 
       for (const { id } of CHAPTERS) {
-        if (id === "footer") continue;
         const el = document.getElementById(id);
         if (!el) continue;
-        if (el.getBoundingClientRect().top <= focalLine) {
-          current = id;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= focal && rect.bottom > focal) {
+          hit = id;
+          break;
+        }
+        if (rect.top <= focal) {
+          lastAbove = id;
         }
       }
 
-      setActiveId(current);
+      setActiveId(hit ?? lastAbove);
     };
 
     const onScroll = () => {
       if (!rafId) rafId = requestAnimationFrame(computeActive);
     };
 
+    // Release click-jump lock immediately the moment the user scrolls manually
+    const onManualScroll = () => {
+      if (lockUntilRef.current > 0) {
+        lockUntilRef.current = 0;
+        onScroll();
+      }
+    };
+
     computeActive();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll, { passive: true });
+    window.addEventListener("wheel", onManualScroll, { passive: true });
+    window.addEventListener("touchmove", onManualScroll, { passive: true });
 
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
+      window.removeEventListener("wheel", onManualScroll);
+      window.removeEventListener("touchmove", onManualScroll);
     };
   }, []);
 
