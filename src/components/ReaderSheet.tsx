@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { Category, Essay } from "../data/essays";
 import { SharePopover } from "./SharePopover";
+import { RichBody } from "./RichBody";
 import { ArrowIcon, CategoryIcon, CloseIcon } from "./SilkyIcons";
 import { sound } from "../utils/sound";
 
@@ -241,15 +242,11 @@ export function ReaderSheet({ essay, direction, onClose, onPrev, onNext }: Reade
                   </h2>
                   <p className="reader-dek">{essay.excerpt}</p>
 
-                  <div className="reader-content" style={{ fontSize: `${fontSize}px` }}>
-                    {essay.body.map((block, i) =>
-                      block.startsWith("> ") ? (
-                        <blockquote key={i}>{block.slice(2)}</blockquote>
-                      ) : (
-                        <p key={i}>{block}</p>
-                      )
-                    )}
-                  </div>
+                  <RichBody
+                    blocks={essay.body}
+                    fontSize={fontSize}
+                    preserveLineBreaks={essay.category === "salt & ink."}
+                  />
 
                   {/* Live Server-Backed Reaction Bar */}
                   <div className="reader-reactions-block">

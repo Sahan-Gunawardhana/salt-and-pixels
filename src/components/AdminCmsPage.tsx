@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CATEGORY_TILES, type Category, type Essay } from "../data/essays";
 import { ArrowIcon, CategoryIcon, DayNightIcon, SunIcon } from "./SilkyIcons";
+import { RichBody, splitRichBlocks } from "./RichBody";
 import { sound } from "../utils/sound";
 
 const SESSION_KEY = "salt-pixels-desk-session";
@@ -12,6 +13,55 @@ const ROOM_DOT: Record<Category, string> = {
   "salt & curiosity.": "coral",
   "salt & elsewhere.": "sage",
   "salt & static.": "lavender"
+};
+
+const ROOM_GUIDE: Record<
+  Category,
+  {
+    layoutName: string;
+    hint: string;
+    titlePlaceholder: string;
+    excerptPlaceholder: string;
+    bodyPlaceholder: string;
+  }
+> = {
+  "salt & ink.": {
+    layoutName: "Poetry gallery wall",
+    hint: "Stanzas appear right on the wall, newest at the top. Blank line = new stanza.",
+    titlePlaceholder: "Poem title...",
+    excerptPlaceholder: "A small note under the title (optional)",
+    bodyPlaceholder: "Drop lines here.\n\nLeave an empty line between stanzas."
+  },
+  "salt & silence.": {
+    layoutName: "Horizon band",
+    hint: "Your first quote (> line) sits beside the piece on the shelf.",
+    titlePlaceholder: "Title...",
+    excerptPlaceholder: "One quiet line for the shelf (optional)",
+    bodyPlaceholder:
+      "Just start writing.\n\n> Start a line with > to highlight it as the pull quote."
+  },
+  "salt & curiosity.": {
+    layoutName: "Margin atlas",
+    hint: "Opens as a two-column encyclopedia spread with margin notes.",
+    titlePlaceholder: "Entry title...",
+    excerptPlaceholder: "Short dek under the heading (optional)",
+    bodyPlaceholder:
+      "Write what you found.\n\n## Add a section heading, or start a line with ! for a margin note."
+  },
+  "salt & elsewhere.": {
+    layoutName: "Boarding pass rail",
+    hint: "Sits as a horizontal travel dispatch card along the scenic rail.",
+    titlePlaceholder: "Place or dispatch title...",
+    excerptPlaceholder: "One postcard line from there (optional)",
+    bodyPlaceholder: "Write the trip note here..."
+  },
+  "salt & static.": {
+    layoutName: "Lab console",
+    hint: "Tunes in as a channel on the dark workbench monitor. Code blocks look great here.",
+    titlePlaceholder: "Experiment or build title...",
+    excerptPlaceholder: "One-line summary for the monitor (optional)",
+    bodyPlaceholder: "Write your workbench notes here.\n\nUse </> Code above for code blocks."
+  }
 };
 
 interface AdminCmsPageProps {
@@ -32,8 +82,6 @@ interface DraftForm {
   title: string;
   excerpt: string;
   bodyText: string;
-  date: string;
-  issue: string;
   published: boolean;
 }
 
@@ -44,8 +92,6 @@ function emptyDraft(category: Category = "salt & silence."): DraftForm {
     title: "",
     excerpt: "",
     bodyText: "",
-    date: "",
-    issue: "",
     published: true
   };
 }
@@ -57,8 +103,6 @@ function essayToDraft(post: Essay): DraftForm {
     title: post.title,
     excerpt: post.excerpt,
     bodyText: post.body.join("\n\n"),
-    date: post.date,
-    issue: post.issue,
     published: post.published !== false
   };
 }
@@ -73,6 +117,144 @@ function timeGreeting(name: string): string {
   if (h >= 12 && h < 17) return `hey ${name}`;
   if (h >= 17 && h < 21) return `evening, ${name}`;
   return `late night, ${name}`;
+}
+
+function formatTodayLabel(): string {
+  return new Date().toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric"
+  });
+}
+
+function RoomLayoutPreview({
+  category,
+  title,
+  excerpt,
+  blocks,
+  estMins
+}: {
+  category: Category;
+  title: string;
+  excerpt: string;
+  blocks: string[];
+  estMins: number;
+}) {
+  const safeTitle = title.trim() || "Untitled";
+  const today = formatTodayLabel();
+  const readTime = `${estMins} min`;
+  const firstPlain =
+    blocks.find((b) => !b.startsWith("```") && !b.startsWith("---") && !b.startsWith("##")) || "";
+  const safeExcerpt = excerpt.trim() || firstPlain.replace(/^[>!]\s*/, "").slice(0, 140);
+  const quoteBlock = blocks.find((b) => b.startsWith("> "))?.replace(/^>\s*/, "") || safeExcerpt;
+
+  if (category === "salt & ink.") {
+    return (
+      <div className="cms-room-preview cms-preview-ink">
+        <span className="cms-room-preview-roman" aria-hidden="true">
+          I
+        </span>
+        <p className="cms-room-preview-meta">
+          <span>{today}</span>
+          <span>·</span>
+          <span>{readTime}</span>
+        </p>
+        <h2 className="cms-room-preview-title">{safeTitle}</h2>
+        {safeExcerpt && <p className="cms-room-preview-dek">{safeExcerpt}</p>}
+        <div className="cms-preview-stanzas">
+          {blocks.length === 0 ? (
+            <p className="cms-empty-note">Your stanzas will sit right here on the wall.</p>
+          ) : (
+            <RichBody blocks={blocks} className="reader-content" preserveLineBreaks />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (category === "salt & silence.") {
+    return (
+      <div className="cms-room-preview cms-preview-silence">
+        <div className="cms-silence-left">
+          <span className="cms-room-preview-meta">01 · {today}</span>
+          <h2 className="cms-room-preview-title">{safeTitle}</h2>
+          <p className="cms-room-preview-copy">
+            {firstPlain.replace(/^[>!]\s*/, "") || "Your opening lines appear here."}
+          </p>
+          <span className="cms-preview-cta">Read quietly →</span>
+        </div>
+        <blockquote className="cms-silence-quote">
+          <span className="rich-quote-mark" aria-hidden="true">
+            “
+          </span>
+          <span>{quoteBlock || "A pull quote (> line) shows up here."}</span>
+        </blockquote>
+      </div>
+    );
+  }
+
+  if (category === "salt & curiosity.") {
+    return (
+      <div className="cms-room-preview cms-preview-atlas">
+        <aside className="cms-atlas-margin">
+          <span className="cms-atlas-fig">FIG. 01</span>
+          <span>
+            Filed {today} · {readTime}
+          </span>
+          <span className="cms-atlas-scribble">← worth a detour</span>
+        </aside>
+        <div className="cms-atlas-main">
+          <h2 className="cms-room-preview-title">{safeTitle}</h2>
+          {safeExcerpt && <p className="cms-room-preview-dek">{safeExcerpt}</p>}
+          <div className="cms-atlas-cols">
+            {blocks.slice(0, 2).map((b, i) => (
+              <p key={i}>{b.replace(/^[>!#-]\s*/, "")}</p>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (category === "salt & elsewhere.") {
+    return (
+      <div className="cms-room-preview cms-preview-elsewhere">
+        <div className="cms-boarding-top">
+          <span>DEPARTURE 01</span>
+          <span>{today}</span>
+        </div>
+        <div className="cms-boarding-mid">
+          <h2 className="cms-room-preview-title">{safeTitle}</h2>
+          {safeExcerpt && <p className="cms-room-preview-dek">{safeExcerpt}</p>}
+          <p className="cms-room-preview-copy">
+            {firstPlain.replace(/^[>!]\s*/, "") || "Your dispatch opening appears here."}
+          </p>
+        </div>
+        <div className="cms-boarding-stub">
+          <span>SEAT 1A · {readTime}</span>
+          <span>Read dispatch →</span>
+        </div>
+      </div>
+    );
+  }
+
+  // salt & static.
+  return (
+    <div className="cms-room-preview cms-preview-static">
+      <div className="cms-static-top">
+        <span>TUNED · CH.01</span>
+        <span>
+          {today} · {readTime}
+        </span>
+      </div>
+      <h2 className="cms-room-preview-title">{safeTitle}</h2>
+      {safeExcerpt && <p className="cms-room-preview-dek">{safeExcerpt}</p>}
+      <p className="cms-room-preview-copy">
+        {firstPlain.replace(/^[>!]\s*/, "") || "Workbench transmission preview."}
+      </p>
+      <span className="cms-preview-cta">Open full transmission →</span>
+    </div>
+  );
 }
 
 export function AdminCmsPage({
@@ -102,7 +284,7 @@ export function AdminCmsPage({
   const [searchQuery, setSearchQuery] = useState("");
   const [draft, setDraft] = useState<DraftForm>(() => emptyDraft());
   const [mode, setMode] = useState<"write" | "preview">("write");
-  const [showDetails, setShowDetails] = useState(false);
+  const [previewScope, setPreviewScope] = useState<"room" | "sheet">("room");
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ key: number; kind: "ok" | "err"; text: string } | null>(
@@ -254,7 +436,6 @@ export function AdminCmsPage({
     sound.playPageFlip();
     setDraft(emptyDraft(filterCat === "All" ? "salt & silence." : filterCat));
     setConfirmDelete(false);
-    setShowDetails(false);
     setMode("write");
   };
 
@@ -263,12 +444,8 @@ export function AdminCmsPage({
       showStatus("err", "Needs a title first.");
       return;
     }
-    const paragraphs = draft.bodyText
-      .replace(/\r\n/g, "\n")
-      .split(/\n{2,}/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-    if (paragraphs.length === 0) {
+    const blocks = splitRichBlocks(draft.bodyText);
+    if (blocks.length === 0) {
       showStatus("err", "Write a line or two before saving.");
       return;
     }
@@ -290,9 +467,7 @@ export function AdminCmsPage({
           category: draft.category,
           title: draft.title.trim(),
           excerpt: draft.excerpt.trim(),
-          body: paragraphs,
-          date: draft.date.trim(),
-          issue: draft.issue.trim(),
+          body: blocks,
           published: publishNow
         })
       });
@@ -357,21 +532,22 @@ export function AdminCmsPage({
     }
   };
 
-  const insertQuote = () => {
+  const insertBlock = (snippet: string, cursorBackOffset = 0) => {
     sound.playTabTick();
     const el = bodyRef.current;
-    const snippet = draft.bodyText.trim().length > 0 ? "\n\n> " : "> ";
+    const prefix = draft.bodyText.trim().length > 0 ? "\n\n" : "";
+    const full = `${prefix}${snippet}`;
     if (!el) {
-      setDraft((d) => ({ ...d, bodyText: d.bodyText + snippet }));
+      setDraft((d) => ({ ...d, bodyText: d.bodyText + full }));
       return;
     }
     const start = el.selectionStart ?? draft.bodyText.length;
     const end = el.selectionEnd ?? draft.bodyText.length;
-    const next = draft.bodyText.slice(0, start) + snippet + draft.bodyText.slice(end);
+    const next = draft.bodyText.slice(0, start) + full + draft.bodyText.slice(end);
     setDraft((d) => ({ ...d, bodyText: next }));
     window.requestAnimationFrame(() => {
       el.focus();
-      const pos = start + snippet.length;
+      const pos = start + full.length - cursorBackOffset;
       el.setSelectionRange(pos, pos);
     });
   };
@@ -407,19 +583,10 @@ export function AdminCmsPage({
 
   const liveCount = useMemo(() => posts.filter((p) => p.published !== false).length, [posts]);
   const draftCount = posts.length - liveCount;
-
-  const previewParagraphs = useMemo(
-    () =>
-      draft.bodyText
-        .replace(/\r\n/g, "\n")
-        .split(/\n{2,}/)
-        .map((p) => p.trim())
-        .filter(Boolean),
-    [draft.bodyText]
-  );
-
+  const previewBlocks = useMemo(() => splitRichBlocks(draft.bodyText), [draft.bodyText]);
   const words = countWords(draft.bodyText);
   const estMins = Math.max(1, Math.round(words / 200));
+  const roomGuide = ROOM_GUIDE[draft.category];
 
   if (!user) {
     return (
@@ -687,7 +854,7 @@ export function AdminCmsPage({
           </div>
         </aside>
 
-        {/* Right Column — Quiet Writing Sheet */}
+        {/* Right Column — Room-Aware Writing Sheet & Live Preview */}
         <main className="cms-editor">
           <div className="cms-editor-bar">
             <div className="cms-room-picker" role="radiogroup" aria-label="Pick a shelf">
@@ -748,6 +915,10 @@ export function AdminCmsPage({
             </div>
           </div>
 
+          <p className="cms-room-hint">
+            <strong>{roomGuide.layoutName}</strong> — {roomGuide.hint}
+          </p>
+
           <AnimatePresence mode="wait">
             {mode === "write" ? (
               <motion.div
@@ -761,7 +932,7 @@ export function AdminCmsPage({
                 <input
                   type="text"
                   className="cms-title-input"
-                  placeholder="Title..."
+                  placeholder={roomGuide.titlePlaceholder}
                   value={draft.title}
                   onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
                 />
@@ -769,108 +940,123 @@ export function AdminCmsPage({
                 <input
                   type="text"
                   className="cms-excerpt-input"
-                  placeholder="A short line for the shelf (leave blank if you'd rather skip)"
+                  placeholder={roomGuide.excerptPlaceholder}
                   value={draft.excerpt}
                   onChange={(e) => setDraft((d) => ({ ...d, excerpt: e.target.value }))}
                 />
 
                 <div className="cms-toolbar">
-                  <button type="button" className="cms-tool-btn" onClick={insertQuote}>
-                    “ Add a quote
+                  <button type="button" className="cms-tool-btn" onClick={() => insertBlock("> ")}>
+                    “ Quote
                   </button>
                   <button
                     type="button"
                     className="cms-tool-btn"
-                    onClick={() => {
-                      sound.playTabTick();
-                      setShowDetails((v) => !v);
-                    }}
+                    onClick={() => insertBlock("```js\n\n```", 4)}
                   >
-                    {showDetails ? "Hide date & issue" : "Date & issue"}
+                    &lt;/&gt; Code
+                  </button>
+                  <button type="button" className="cms-tool-btn" onClick={() => insertBlock("## ")}>
+                    H2 Heading
+                  </button>
+                  <button type="button" className="cms-tool-btn" onClick={() => insertBlock("- ")}>
+                    • List
+                  </button>
+                  <button type="button" className="cms-tool-btn" onClick={() => insertBlock("! ")}>
+                    Note
+                  </button>
+                  <button type="button" className="cms-tool-btn" onClick={() => insertBlock("---")}>
+                    · · ·
                   </button>
                   <span className="cms-tool-hint">
-                    {words > 0 ? `${words} words · ~${estMins} min` : "⌘S save · ⌘↵ put up"}
+                    {words > 0 ? `${words} words · ~${estMins} min` : "Date & issue auto-set"}
                   </span>
                 </div>
-
-                <AnimatePresence>
-                  {showDetails && (
-                    <motion.div
-                      className="cms-meta-row"
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: "auto" }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                    >
-                      <label className="cms-meta-field">
-                        <span>Date</span>
-                        <input
-                          type="text"
-                          className="cms-input cms-input-sm"
-                          placeholder="Today"
-                          value={draft.date}
-                          onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))}
-                        />
-                      </label>
-
-                      <label className="cms-meta-field">
-                        <span>Issue no.</span>
-                        <input
-                          type="text"
-                          className="cms-input cms-input-sm"
-                          placeholder="Auto"
-                          value={draft.issue}
-                          onChange={(e) => setDraft((d) => ({ ...d, issue: e.target.value }))}
-                        />
-                      </label>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
 
                 <textarea
                   ref={bodyRef}
                   className="cms-body-input"
-                  placeholder={
-                    draft.category === "salt & ink."
-                      ? "Drop lines here.\n\nLeave an empty line between stanzas."
-                      : "Just start writing.\n\nLeave an empty line for a new paragraph, or start a line with > for a quote."
-                  }
+                  placeholder={roomGuide.bodyPlaceholder}
                   value={draft.bodyText}
                   onChange={(e) => setDraft((d) => ({ ...d, bodyText: e.target.value }))}
                 />
               </motion.div>
             ) : (
-              <motion.article
+              <motion.div
                 key="preview"
-                className="cms-preview"
+                className="cms-preview-wrap"
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               >
-                <p className="cms-preview-meta">
-                  <span>{draft.category}</span>
-                  <span>·</span>
-                  <span>{draft.date || "Today"}</span>
-                  <span>·</span>
-                  <span>~{estMins} min</span>
-                </p>
-                <h1 className="cms-preview-title">{draft.title || "Untitled"}</h1>
-                {draft.excerpt && <p className="cms-preview-excerpt">{draft.excerpt}</p>}
-                <div className="cms-preview-body">
-                  {previewParagraphs.length === 0 ? (
-                    <p className="cms-empty-note">Nothing written yet.</p>
-                  ) : (
-                    previewParagraphs.map((para, idx) =>
-                      para.startsWith("> ") ? (
-                        <blockquote key={idx}>{para.slice(2)}</blockquote>
-                      ) : (
-                        <p key={idx}>{para}</p>
-                      )
-                    )
-                  )}
+                <div className="cms-preview-switch">
+                  <button
+                    type="button"
+                    className={`cms-chip ${previewScope === "room" ? "is-active" : ""}`}
+                    onClick={() => {
+                      sound.playTabTick();
+                      setPreviewScope("room");
+                    }}
+                  >
+                    {previewScope === "room" && (
+                      <motion.span
+                        layoutId="cms-preview-scope-bg"
+                        className="cms-chip-bg"
+                        transition={{ type: "spring", stiffness: 440, damping: 32 }}
+                      />
+                    )}
+                    <span className="cms-chip-label">In {draft.category}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`cms-chip ${previewScope === "sheet" ? "is-active" : ""}`}
+                    onClick={() => {
+                      sound.playTabTick();
+                      setPreviewScope("sheet");
+                    }}
+                  >
+                    {previewScope === "sheet" && (
+                      <motion.span
+                        layoutId="cms-preview-scope-bg"
+                        className="cms-chip-bg"
+                        transition={{ type: "spring", stiffness: 440, damping: 32 }}
+                      />
+                    )}
+                    <span className="cms-chip-label">Full reading sheet</span>
+                  </button>
                 </div>
-              </motion.article>
+
+                {previewScope === "room" ? (
+                  <RoomLayoutPreview
+                    category={draft.category}
+                    title={draft.title}
+                    excerpt={draft.excerpt}
+                    blocks={previewBlocks}
+                    estMins={estMins}
+                  />
+                ) : (
+                  <article className="cms-preview">
+                    <p className="cms-preview-meta">
+                      <span>{draft.category}</span>
+                      <span>·</span>
+                      <span>{formatTodayLabel()}</span>
+                      <span>·</span>
+                      <span>~{estMins} min</span>
+                    </p>
+                    <h1 className="cms-preview-title">{draft.title || "Untitled"}</h1>
+                    {draft.excerpt && <p className="cms-preview-excerpt">{draft.excerpt}</p>}
+                    {previewBlocks.length === 0 ? (
+                      <p className="cms-empty-note">Nothing written yet.</p>
+                    ) : (
+                      <RichBody
+                        blocks={previewBlocks}
+                        preserveLineBreaks={draft.category === "salt & ink."}
+                      />
+                    )}
+                  </article>
+                )}
+              </motion.div>
             )}
           </AnimatePresence>
 

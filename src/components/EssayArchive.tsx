@@ -375,21 +375,31 @@ export function EssayArchive({
           )}
         </div>
 
-        <div className="archive-footer">
-          <button
-            type="button"
-            className="text-cta icon-trigger"
-            onClick={() => {
-              sound.playTabTick();
-              setQuery("");
-              onCategoryChange("Everything");
-              listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-          >
-            <ItalicGlide text={isFiltered ? "View all writing" : "All 8 recent articles shown"} />
-            <ArrowIcon size={15} />
-          </button>
-        </div>
+        {(isFiltered || filtered.length > 0) && (
+          <div className="archive-footer">
+            <button
+              type="button"
+              className="text-cta icon-trigger"
+              onClick={() => {
+                sound.playTabTick();
+                setQuery("");
+                onCategoryChange("Everything");
+                listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+            >
+              <ItalicGlide
+                text={
+                  isFiltered
+                    ? "View all writing"
+                    : filtered.length === 1
+                      ? "1 article on the shelf"
+                      : `All ${filtered.length} articles shown`
+                }
+              />
+              <ArrowIcon size={15} />
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

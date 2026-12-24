@@ -171,12 +171,34 @@ function serverClockPlugin(): Plugin {
 
   const parseBodyParagraphs = (raw: unknown): string[] => {
     if (Array.isArray(raw)) return raw.map((s) => String(s).trim()).filter(Boolean).slice(0, 200);
-    return String(raw ?? "")
-      .replace(/\r\n/g, "\n")
-      .split(/\n{2,}/)
-      .map((p) => p.trim())
-      .filter(Boolean)
-      .slice(0, 200);
+    const lines = String(raw ?? "").replace(/\r\n/g, "\n").split("\n");
+    const blocks: string[] = [];
+    let buf: string[] = [];
+    let inFence = false;
+    const flush = () => {
+      const joined = buf.join("\n").trim();
+      if (joined) blocks.push(joined);
+      buf = [];
+    };
+    for (const line of lines) {
+      if (line.trim().startsWith("```")) {
+        if (!inFence) {
+          flush();
+          inFence = true;
+          buf.push(line);
+        } else {
+          buf.push(line);
+          flush();
+          inFence = false;
+        }
+        continue;
+      }
+      if (inFence) buf.push(line);
+      else if (line.trim() === "") flush();
+      else buf.push(line);
+    }
+    flush();
+    return blocks.slice(0, 200);
   };
 
   const estimateReadTime = (paragraphs: string[]): string => {
