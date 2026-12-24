@@ -6,21 +6,6 @@ import { sound } from "../utils/sound";
 
 const SESSION_KEY = "salt-pixels-desk-session";
 
-const DESK_AUTHORS = [
-  {
-    name: "Sahan",
-    email: "t.sahan.gunawardhana@gmail.com",
-    initial: "S",
-    tint: "butter"
-  },
-  {
-    name: "Senali",
-    email: "senalilakshrini@gmail.com",
-    initial: "S",
-    tint: "coral"
-  }
-] as const;
-
 const ROOM_DOT: Record<Category, string> = {
   "salt & ink.": "butter",
   "salt & silence.": "sky",
@@ -96,7 +81,7 @@ export function AdminCmsPage({
     }
   });
   const [user, setUser] = useState<DeskUser | null>(null);
-  const [emailInput, setEmailInput] = useState<string>(DESK_AUTHORS[0].email);
+  const [emailInput, setEmailInput] = useState<string>("");
   const [passInput, setPassInput] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [needsSetup, setNeedsSetup] = useState(false);
@@ -171,6 +156,16 @@ export function AdminCmsPage({
       setCheckingAuth(false);
     }
   };
+
+  useEffect(() => {
+    const meta = document.createElement("meta");
+    meta.name = "robots";
+    meta.content = "noindex, nofollow";
+    document.head.appendChild(meta);
+    return () => {
+      document.head.removeChild(meta);
+    };
+  }, []);
 
   useEffect(() => {
     if (token) {
@@ -454,44 +449,11 @@ export function AdminCmsPage({
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="cms-lock-head">
-              <span className="cms-kicker">WRITING DESK · PRIVATE</span>
-              <h1 className="cms-lock-title">Sign in to salt &amp; pixels</h1>
+              <span className="cms-kicker">PRIVATE DESK</span>
+              <h1 className="cms-lock-title">Sign in</h1>
               <p className="cms-lock-sub">
-                Pick your account below and enter your password. RSS, sitemap, and D1 sync run automatically.
+                Enter your email and password to open the writing desk.
               </p>
-            </div>
-
-            <div className="cms-account-pills" role="radiogroup" aria-label="Choose author account">
-              {DESK_AUTHORS.map((author) => {
-                const selected = emailInput.toLowerCase() === author.email;
-                return (
-                  <button
-                    key={author.email}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    className={`cms-account-pill ${selected ? "is-selected" : ""}`}
-                    onClick={() => {
-                      sound.playTabTick();
-                      setEmailInput(author.email);
-                      setAuthError(null);
-                    }}
-                  >
-                    {selected && (
-                      <motion.span
-                        layoutId="cms-account-active-bg"
-                        className="cms-account-pill-bg"
-                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                      />
-                    )}
-                    <span className={`cms-avatar cms-avatar-${author.tint}`}>{author.initial}</span>
-                    <span className="cms-account-info">
-                      <strong>{author.name}</strong>
-                      <span>{author.email}</span>
-                    </span>
-                  </button>
-                );
-              })}
             </div>
 
             <div className="cms-field-stack">
@@ -500,9 +462,11 @@ export function AdminCmsPage({
                 <input
                   type="email"
                   className="cms-input"
+                  placeholder="you@example.com"
                   value={emailInput}
                   onChange={(e) => setEmailInput(e.target.value)}
                   autoComplete="email"
+                  autoFocus
                   disabled={checkingAuth}
                 />
               </label>
@@ -512,11 +476,10 @@ export function AdminCmsPage({
                 <input
                   type="password"
                   className="cms-input"
-                  placeholder="Enter your desk password"
+                  placeholder="Password"
                   value={passInput}
                   onChange={(e) => setPassInput(e.target.value)}
                   autoComplete="current-password"
-                  autoFocus
                   disabled={checkingAuth}
                 />
               </label>

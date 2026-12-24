@@ -341,13 +341,13 @@ ${items}
         const account = ALLOWED_ACCOUNTS[email];
         if (!account) {
           res.statusCode = 401;
-          res.end(JSON.stringify({ error: "That email isn't on the desk list." }));
+          res.end(JSON.stringify({ error: "Invalid credentials." }));
           return;
         }
         const expected = (process.env[account.envKey] || process.env.ADMIN_TOKEN || "dev").trim();
         if (!password || password !== expected) {
           res.statusCode = 401;
-          res.end(JSON.stringify({ error: "Wrong password. (Local dev default is \"dev\".)" }));
+          res.end(JSON.stringify({ error: "Invalid credentials." }));
           return;
         }
         const token = signDevToken(email, account.name);

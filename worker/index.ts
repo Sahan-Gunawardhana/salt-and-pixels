@@ -468,7 +468,6 @@ ${postUrls}
 function handleRobots(url: URL): Response {
   const txt = `User-agent: *
 Allow: /
-Disallow: /admin
 Disallow: /api/
 
 Sitemap: ${url.origin}/sitemap.xml
@@ -762,14 +761,14 @@ async function handleAdminRoutes(
 
     if (!account) {
       checkRateLimit(adminFailRateMap, clientIp, 10, 15 * 60_000);
-      return jsonResponse({ error: "That email isn't on the desk list." }, 401);
+      return jsonResponse({ error: "Invalid credentials." }, 401);
     }
 
     const expectedPass = env[account.secretKey]?.trim() || env.ADMIN_TOKEN?.trim();
     if (!expectedPass) {
       return jsonResponse(
         {
-          error: `Set the ${account.secretKey} secret in Cloudflare Dashboard → Settings → Variables and Secrets to unlock ${account.name}'s account.`,
+          error: `Account password secret is not configured yet in Cloudflare Secrets.`,
           needsSetup: true
         },
         503
@@ -778,7 +777,7 @@ async function handleAdminRoutes(
 
     if (!password || !timingSafeEqual(password, expectedPass)) {
       checkRateLimit(adminFailRateMap, clientIp, 10, 15 * 60_000);
-      return jsonResponse({ error: "Wrong password." }, 401);
+      return jsonResponse({ error: "Invalid credentials." }, 401);
     }
 
     adminFailRateMap.delete(clientIp);

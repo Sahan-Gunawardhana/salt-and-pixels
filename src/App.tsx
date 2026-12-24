@@ -43,9 +43,11 @@ function readStoredTheme(): boolean | null {
   return null;
 }
 
+const SECRET_DESK_SLUG = "_studio-9x4k2m";
+
 function resolveRoute(): AppRoute {
   const clean = window.location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
-  if (clean === "admin") return "admin";
+  if (clean === SECRET_DESK_SLUG) return "admin";
   const cat = categoryFromPathname(window.location.pathname);
   if (cat) return cat;
   return "home";
@@ -152,7 +154,11 @@ export function App() {
   const navigateTo = (target: AppRoute) => {
     if (target === route) return;
     const nextPath =
-      target === "home" ? "/" : target === "admin" ? "/admin" : `/${CATEGORY_SLUGS[target]}`;
+      target === "home"
+        ? "/"
+        : target === "admin"
+          ? `/${SECRET_DESK_SLUG}`
+          : `/${CATEGORY_SLUGS[target]}`;
     window.history.pushState({}, "", nextPath);
     setRoute(target);
     window.scrollTo({ top: 0 });
