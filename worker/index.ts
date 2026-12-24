@@ -40,8 +40,18 @@ function ensureSchema(db: D1Database): Promise<void> {
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   DB?: D1Database;
+  PASS_SAHAN?: string;
+  PASS_SENALI?: string;
+  SESSION_SECRET?: string;
   ADMIN_TOKEN?: string;
 }
+
+const ALLOWED_ACCOUNTS: Record<string, { name: string; secretKey: "PASS_SAHAN" | "PASS_SENALI" }> = {
+  "t.sahan.gunawardhana@gmail.com": { name: "Sahan", secretKey: "PASS_SAHAN" },
+  "senalilakshrini@gmail.com": { name: "Senali", secretKey: "PASS_SENALI" }
+};
+
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 const ANCHOR_SLOT = Math.floor(Date.UTC(2026, 0, 1) / THIRTY_MINUTES_MS);
@@ -227,38 +237,249 @@ function parseBodyParagraphs(raw: unknown): string[] {
     .slice(0, 200);
 }
 
-function checkAdminAuth(request: Request, env: Env, clientIp: string): Response | null {
-  const expected = env.ADMIN_TOKEN?.trim();
-  if (!expected) {
-    return jsonResponse(
-      {
-        error:
-          "ADMIN_TOKEN secret is not set yet. In Cloudflare Dashboard → salt-and-pixels → Settings → Variables and Secrets, add a Secret named ADMIN_TOKEN.",
-        needsSetup: true
-      },
-      503
-    );
-  }
+async function deriveSigningKey(env: Env): Promise<CryptoKey | null> {
+  const seed =
+    env.SESSION_SECRET?.trim() ||
+    [env.PASS_SAHAN?.trim(), env.PASS_SENALI?.trim(), env.ADMIN_TOKEN?.trim()]
+      .filter(Boolean)
+      .join(":");
+  if (!seed) return null;
+  const enc = new TextEncoder();
+  const hash = await crypto.subtle.digest("SHA-256", enc.encode(`salt-pixels-v1:${seed}`));
+  return crypto.subtle.importKey("raw", hash, { name: "HMAC", hash: "SHA-256" }, false, [
+    "sign",
+    "verify"
+  ]);
+}
 
-  const failEntry = adminFailRateMap.get(clientIp);
-  if (failEntry && Date.now() <= failEntry.resetAt && failEntry.count >= 10) {
-    const retryAfterSec = Math.max(1, Math.ceil((failEntry.resetAt - Date.now()) / 1000));
-    return jsonResponse(
-      { error: "Too many failed unlock attempts. Try again in a few minutes." },
-      429,
-      { "Retry-After": String(retryAfterSec) }
-    );
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function fromBase64Url(str: string): Uint8Array | null {
+  try {
+    const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (str.length % 4)) % 4);
+    const binary = atob(padded);
+    const out = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+async function issueSessionToken(email: string, name: string, env: Env): Promise<string | null> {
+  const key = await deriveSigningKey(env);
+  if (!key) return null;
+  const payload = JSON.stringify({ email, name, exp: Date.now() + SESSION_TTL_MS });
+  const payloadB64 = toBase64Url(new TextEncoder().encode(payload));
+  const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadB64));
+  const sigB64 = toBase64Url(new Uint8Array(sigBuf));
+  return `${payloadB64}.${sigB64}`;
+}
+
+async function verifySessionToken(
+  token: string,
+  env: Env
+): Promise<{ email: string; name: string } | null> {
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [payloadB64, sigB64] = parts;
+  const key = await deriveSigningKey(env);
+  if (!key) return null;
+  const sigBytes = fromBase64Url(sigB64);
+  if (!sigBytes) return null;
+  const ok = await crypto.subtle.verify(
+    "HMAC",
+    key,
+    sigBytes,
+    new TextEncoder().encode(payloadB64)
+  );
+  if (!ok) return null;
+  const payloadBytes = fromBase64Url(payloadB64);
+  if (!payloadBytes) return null;
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(payloadBytes)) as {
+      email?: string;
+      name?: string;
+      exp?: number;
+    };
+    if (!parsed.email || !parsed.exp || Date.now() > parsed.exp) return null;
+    if (!ALLOWED_ACCOUNTS[parsed.email.toLowerCase()]) return null;
+    return { email: parsed.email.toLowerCase(), name: parsed.name || "Author" };
+  } catch {
+    return null;
+  }
+}
+
+async function checkAdminSession(
+  request: Request,
+  env: Env
+): Promise<{ user: { email: string; name: string } } | { error: Response }> {
+  const hasAnySecret = Boolean(
+    env.PASS_SAHAN?.trim() || env.PASS_SENALI?.trim() || env.ADMIN_TOKEN?.trim()
+  );
+  if (!hasAnySecret) {
+    return {
+      error: jsonResponse(
+        {
+          error:
+            "Account passwords aren't set yet. In Cloudflare Dashboard → salt-and-pixels → Settings → Variables and Secrets, add Secrets named PASS_SAHAN and PASS_SENALI.",
+          needsSetup: true
+        },
+        503
+      )
+    };
   }
 
   const header = request.headers.get("Authorization") || "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-  if (!token || !timingSafeEqual(token, expected)) {
-    checkRateLimit(adminFailRateMap, clientIp, 10, 15 * 60_000);
-    return jsonResponse({ error: "Wrong passphrase." }, 401);
+  if (!token) {
+    return { error: jsonResponse({ error: "Please sign in." }, 401) };
   }
 
-  adminFailRateMap.delete(clientIp);
-  return null;
+  const user = await verifySessionToken(token, env);
+  if (!user) {
+    return { error: jsonResponse({ error: "Session expired. Please sign in again." }, 401) };
+  }
+  return { user };
+}
+
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+async function loadPublishedPosts(env: Env) {
+  if (env.DB) {
+    await ensureSchema(env.DB);
+    const { results } = await env.DB.prepare(
+      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
+    ).all<DbPostRow>();
+    return results.map(rowToPost);
+  }
+  return Array.from(memoryPosts.values())
+    .filter((p) => p.published === 1)
+    .sort((a, b) => b.created_at - a.created_at)
+    .map(rowToPost);
+}
+
+async function handleRssFeed(url: URL, env: Env): Promise<Response> {
+  const posts = await loadPublishedPosts(env);
+  const origin = url.origin;
+  const lastBuild = posts[0]?.createdAt
+    ? new Date(posts[0].createdAt).toUTCString()
+    : new Date().toUTCString();
+
+  const items = posts
+    .map((p) => {
+      const link = `${origin}/#${encodeURIComponent(p.id)}`;
+      const pubDate = p.createdAt ? new Date(p.createdAt).toUTCString() : new Date().toUTCString();
+      const htmlBody = p.body
+        .map((para) =>
+          para.startsWith("> ")
+            ? `<blockquote>${escapeXml(para.slice(2))}</blockquote>`
+            : `<p>${escapeXml(para)}</p>`
+        )
+        .join("");
+      return `    <item>
+      <title>${escapeXml(p.title)}</title>
+      <link>${escapeXml(link)}</link>
+      <guid isPermaLink="true">${escapeXml(link)}</guid>
+      <pubDate>${pubDate}</pubDate>
+      <category>${escapeXml(p.category)}</category>
+      <description>${escapeXml(p.excerpt)}</description>
+      <content:encoded><![CDATA[${htmlBody}]]></content:encoded>
+    </item>`;
+    })
+    .join("\n");
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>salt &amp; pixels</title>
+    <link>${escapeXml(origin)}</link>
+    <description>Personal blog for quiet thoughts, poems, trip notes, research rabbit holes, and small experiments.</description>
+    <language>en</language>
+    <lastBuildDate>${lastBuild}</lastBuildDate>
+    <atom:link href="${escapeXml(origin)}/rss.xml" rel="self" type="application/rss+xml" />
+${items}
+  </channel>
+</rss>`;
+
+  return new Response(xml, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/rss+xml; charset=utf-8",
+      "Cache-Control": "public, max-age=120, s-maxage=300",
+      "X-Content-Type-Options": "nosniff"
+    }
+  });
+}
+
+async function handleSitemap(url: URL, env: Env): Promise<Response> {
+  const posts = await loadPublishedPosts(env);
+  const origin = url.origin;
+  const staticPaths = ["/", "/ink", "/silence", "/curiosity", "/elsewhere", "/static"];
+  const staticUrls = staticPaths
+    .map(
+      (p) => `  <url>
+    <loc>${escapeXml(`${origin}${p}`)}</loc>
+    <changefreq>weekly</changefreq>
+  </url>`
+    )
+    .join("\n");
+
+  const postUrls = posts
+    .map((p) => {
+      const lastmod = p.createdAt
+        ? new Date(p.createdAt).toISOString().slice(0, 10)
+        : new Date().toISOString().slice(0, 10);
+      return `  <url>
+    <loc>${escapeXml(`${origin}/#${encodeURIComponent(p.id)}`)}</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>monthly</changefreq>
+  </url>`;
+    })
+    .join("\n");
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${staticUrls}
+${postUrls}
+</urlset>`;
+
+  return new Response(xml, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/xml; charset=utf-8",
+      "Cache-Control": "public, max-age=300, s-maxage=600",
+      "X-Content-Type-Options": "nosniff"
+    }
+  });
+}
+
+function handleRobots(url: URL): Response {
+  const txt = `User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+Sitemap: ${url.origin}/sitemap.xml
+`;
+  return new Response(txt, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=3600, s-maxage=3600"
+    }
+  });
 }
 
 function computeSeason(dt: DateTime, tz: string): Season {
@@ -502,15 +723,75 @@ async function handleAdminRoutes(
   env: Env,
   clientIp: string
 ): Promise<Response> {
-  const authError = checkAdminAuth(request, env, clientIp);
-  if (authError) return authError;
-
   if (request.method !== "GET" && !isSameOriginPost(request, url)) {
     return jsonResponse({ error: "Forbidden." }, 403);
   }
 
-  if (url.pathname === "/api/admin/verify" && request.method === "POST") {
-    return jsonResponse({ ok: true });
+  // POST /api/admin/login — email + password login for the 2 allowlisted accounts
+  if (url.pathname === "/api/admin/login" && request.method === "POST") {
+    const hasAnySecret = Boolean(
+      env.PASS_SAHAN?.trim() || env.PASS_SENALI?.trim() || env.ADMIN_TOKEN?.trim()
+    );
+    if (!hasAnySecret) {
+      return jsonResponse(
+        {
+          error:
+            "Account passwords aren't set yet. In Cloudflare Dashboard → salt-and-pixels → Settings → Variables and Secrets, add Secrets named PASS_SAHAN and PASS_SENALI.",
+          needsSetup: true
+        },
+        503
+      );
+    }
+
+    const failEntry = adminFailRateMap.get(clientIp);
+    if (failEntry && Date.now() <= failEntry.resetAt && failEntry.count >= 10) {
+      const retryAfterSec = Math.max(1, Math.ceil((failEntry.resetAt - Date.now()) / 1000));
+      return jsonResponse(
+        { error: "Too many failed sign-in attempts. Try again in a few minutes." },
+        429,
+        { "Retry-After": String(retryAfterSec) }
+      );
+    }
+
+    const parsed = await readBoundedJson<{ email?: string; password?: string }>(request);
+    if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
+
+    const email = String(parsed.data.email || "").trim().toLowerCase();
+    const password = String(parsed.data.password || "").trim();
+    const account = ALLOWED_ACCOUNTS[email];
+
+    if (!account) {
+      checkRateLimit(adminFailRateMap, clientIp, 10, 15 * 60_000);
+      return jsonResponse({ error: "That email isn't on the desk list." }, 401);
+    }
+
+    const expectedPass = env[account.secretKey]?.trim() || env.ADMIN_TOKEN?.trim();
+    if (!expectedPass) {
+      return jsonResponse(
+        {
+          error: `Set the ${account.secretKey} secret in Cloudflare Dashboard → Settings → Variables and Secrets to unlock ${account.name}'s account.`,
+          needsSetup: true
+        },
+        503
+      );
+    }
+
+    if (!password || !timingSafeEqual(password, expectedPass)) {
+      checkRateLimit(adminFailRateMap, clientIp, 10, 15 * 60_000);
+      return jsonResponse({ error: "Wrong password." }, 401);
+    }
+
+    adminFailRateMap.delete(clientIp);
+    const token = await issueSessionToken(email, account.name, env);
+    if (!token) return jsonResponse({ error: "Could not create session." }, 500);
+    return jsonResponse({ token, user: { email, name: account.name } });
+  }
+
+  const session = await checkAdminSession(request, env);
+  if ("error" in session) return session.error;
+
+  if (url.pathname === "/api/admin/me" && request.method === "GET") {
+    return jsonResponse({ user: session.user });
   }
 
   if (env.DB) await ensureSchema(env.DB);
@@ -700,6 +981,16 @@ async function handleAdminRoutes(
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (url.pathname === "/rss.xml") {
+      return handleRssFeed(url, env);
+    }
+    if (url.pathname === "/sitemap.xml") {
+      return handleSitemap(url, env);
+    }
+    if (url.pathname === "/robots.txt") {
+      return handleRobots(url);
+    }
 
     if (url.pathname.startsWith("/api/")) {
       const clientIp = getClientKey(request);

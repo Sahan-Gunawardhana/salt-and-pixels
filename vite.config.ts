@@ -217,24 +217,159 @@ function serverClockPlugin(): Plugin {
     res.end(JSON.stringify({ posts }));
   };
 
+  const ALLOWED_ACCOUNTS: Record<string, { name: string; envKey: string }> = {
+    "t.sahan.gunawardhana@gmail.com": { name: "Sahan", envKey: "PASS_SAHAN" },
+    "senalilakshrini@gmail.com": { name: "Senali", envKey: "PASS_SENALI" }
+  };
+
+  const DEV_SIGNING_SECRET = process.env.SESSION_SECRET || "salt-pixels-local-dev-secret";
+
+  const signDevToken = (email: string, name: string): string => {
+    const payloadB64 = Buffer.from(
+      JSON.stringify({ email, name, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 })
+    ).toString("base64url");
+    const sig = crypto
+      .createHmac("sha256", DEV_SIGNING_SECRET)
+      .update(payloadB64)
+      .digest("base64url");
+    return `${payloadB64}.${sig}`;
+  };
+
+  const verifyDevToken = (token: string): { email: string; name: string } | null => {
+    const [payloadB64, sig] = token.split(".");
+    if (!payloadB64 || !sig) return null;
+    const expected = crypto
+      .createHmac("sha256", DEV_SIGNING_SECRET)
+      .update(payloadB64)
+      .digest("base64url");
+    if (sig !== expected) return null;
+    try {
+      const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as {
+        email?: string;
+        name?: string;
+        exp?: number;
+      };
+      if (!parsed.email || !parsed.exp || Date.now() > parsed.exp) return null;
+      if (!ALLOWED_ACCOUNTS[parsed.email.toLowerCase()]) return null;
+      return { email: parsed.email.toLowerCase(), name: parsed.name || "Author" };
+    } catch {
+      return null;
+    }
+  };
+
+  const escapeXml = (str: string): string =>
+    str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+
+  const rssHandler = (req: IncomingMessage, res: ServerResponse) => {
+    const origin = `http://${req.headers.host || "localhost:5173"}`;
+    const posts = loadPosts()
+      .filter((p) => p.published)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    const lastBuild = posts[0]?.createdAt
+      ? new Date(posts[0].createdAt).toUTCString()
+      : new Date().toUTCString();
+    const items = posts
+      .map((p) => {
+        const link = `${origin}/#${encodeURIComponent(p.id)}`;
+        const pubDate = new Date(p.createdAt || Date.now()).toUTCString();
+        const htmlBody = p.body
+          .map((para) =>
+            para.startsWith("> ")
+              ? `<blockquote>${escapeXml(para.slice(2))}</blockquote>`
+              : `<p>${escapeXml(para)}</p>`
+          )
+          .join("");
+        return `    <item>
+      <title>${escapeXml(p.title)}</title>
+      <link>${escapeXml(link)}</link>
+      <guid isPermaLink="true">${escapeXml(link)}</guid>
+      <pubDate>${pubDate}</pubDate>
+      <category>${escapeXml(p.category)}</category>
+      <description>${escapeXml(p.excerpt)}</description>
+      <content:encoded><![CDATA[${htmlBody}]]></content:encoded>
+    </item>`;
+      })
+      .join("\n");
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>salt &amp; pixels</title>
+    <link>${escapeXml(origin)}</link>
+    <description>Personal blog for quiet thoughts, poems, trip notes, research rabbit holes, and small experiments.</description>
+    <language>en</language>
+    <lastBuildDate>${lastBuild}</lastBuildDate>
+    <atom:link href="${escapeXml(origin)}/rss.xml" rel="self" type="application/rss+xml" />
+${items}
+  </channel>
+</rss>`;
+    res.setHeader("Content-Type", "application/rss+xml; charset=utf-8");
+    res.end(xml);
+  };
+
+  const sitemapHandler = (req: IncomingMessage, res: ServerResponse) => {
+    const origin = `http://${req.headers.host || "localhost:5173"}`;
+    const posts = loadPosts()
+      .filter((p) => p.published)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    const staticUrls = ["/", "/ink", "/silence", "/curiosity", "/elsewhere", "/static"]
+      .map((p) => `  <url><loc>${escapeXml(`${origin}${p}`)}</loc></url>`)
+      .join("\n");
+    const postUrls = posts
+      .map((p) => `  <url><loc>${escapeXml(`${origin}/#${encodeURIComponent(p.id)}`)}</loc></url>`)
+      .join("\n");
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.end(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${staticUrls}\n${postUrls}\n</urlset>`);
+  };
+
   const adminPostsHandler = async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader("Content-Type", "application/json");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
 
-    const expected = (process.env.ADMIN_TOKEN || "dev").trim();
-    const header = String(req.headers.authorization || "");
-    const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-    if (!token || token !== expected) {
-      res.statusCode = 401;
-      res.end(JSON.stringify({ error: "Wrong passphrase. (Local dev default is \"dev\".)" }));
+    const reqPath = (req.url || "/").split("?")[0];
+
+    if (reqPath === "/login" && req.method === "POST") {
+      try {
+        const data = await readJsonBody(req);
+        const email = String(data.email || "").trim().toLowerCase();
+        const password = String(data.password || "").trim();
+        const account = ALLOWED_ACCOUNTS[email];
+        if (!account) {
+          res.statusCode = 401;
+          res.end(JSON.stringify({ error: "That email isn't on the desk list." }));
+          return;
+        }
+        const expected = (process.env[account.envKey] || process.env.ADMIN_TOKEN || "dev").trim();
+        if (!password || password !== expected) {
+          res.statusCode = 401;
+          res.end(JSON.stringify({ error: "Wrong password. (Local dev default is \"dev\".)" }));
+          return;
+        }
+        const token = signDevToken(email, account.name);
+        res.end(JSON.stringify({ token, user: { email, name: account.name } }));
+      } catch {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: "Invalid request." }));
+      }
       return;
     }
 
-    const reqPath = (req.url || "/").split("?")[0];
+    const header = String(req.headers.authorization || "");
+    const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+    const user = verifyDevToken(token);
+    if (!user) {
+      res.statusCode = 401;
+      res.end(JSON.stringify({ error: "Please sign in." }));
+      return;
+    }
 
-    if (reqPath === "/verify" && req.method === "POST") {
-      res.end(JSON.stringify({ ok: true }));
+    if (reqPath === "/me" && req.method === "GET") {
+      res.end(JSON.stringify({ user }));
       return;
     }
 
@@ -674,6 +809,8 @@ function serverClockPlugin(): Plugin {
       server.middlewares.use("/api/notes", notesHandler);
       server.middlewares.use("/api/visitors", visitorsHandler);
       server.middlewares.use("/api/reactions", reactionsHandler);
+      server.middlewares.use("/rss.xml", rssHandler);
+      server.middlewares.use("/sitemap.xml", sitemapHandler);
       server.middlewares.use("/api/posts", publicPostsHandler);
       server.middlewares.use("/api/admin", adminPostsHandler);
     },
@@ -683,6 +820,8 @@ function serverClockPlugin(): Plugin {
       server.middlewares.use("/api/notes", notesHandler);
       server.middlewares.use("/api/visitors", visitorsHandler);
       server.middlewares.use("/api/reactions", reactionsHandler);
+      server.middlewares.use("/rss.xml", rssHandler);
+      server.middlewares.use("/sitemap.xml", sitemapHandler);
       server.middlewares.use("/api/posts", publicPostsHandler);
       server.middlewares.use("/api/admin", adminPostsHandler);
     }
