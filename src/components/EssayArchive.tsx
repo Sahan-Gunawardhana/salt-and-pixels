@@ -272,7 +272,7 @@ export function EssayArchive({
           <div className="archive-heading-with-greeter">
             <div>
               <p className="kicker kicker-with-pixel reveal-fade">
-                <span>04</span>
+                <span>06</span>
                 <span className="desk-status">
                   · {essays.length} posts
                 </span>

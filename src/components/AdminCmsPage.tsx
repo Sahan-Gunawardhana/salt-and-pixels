@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { CATEGORY_TILES, type Category, type Essay } from "../data/essays";
 import { ArrowIcon, CategoryIcon, DayNightIcon, SunIcon } from "./SilkyIcons";
 import { RichBody, splitRichBlocks } from "./RichBody";
+import { extractSafeLinkPreviews } from "../utils/noteSafety";
 import { sound } from "../utils/sound";
 
 const SESSION_KEY = "salt-pixels-desk-session";
@@ -74,6 +75,24 @@ interface AdminCmsPageProps {
 interface DeskUser {
   email: string;
   name: string;
+}
+
+interface CreatorMessage {
+  id: string;
+  sender: string;
+  text: string;
+  read: boolean;
+  createdAt: number;
+}
+
+interface JukeboxItem {
+  id: string;
+  provider: "spotify" | "youtube";
+  url: string;
+  title: string;
+  artist: string;
+  note: string;
+  createdAt: number;
 }
 
 interface DraftForm {
@@ -279,6 +298,9 @@ export function AdminCmsPage({
   const [shakeKey, setShakeKey] = useState(0);
 
   const [posts, setPosts] = useState<Essay[]>([]);
+  const [messages, setMessages] = useState<CreatorMessage[]>([]);
+  const [jukeboxTracks, setJukeboxTracks] = useState<JukeboxItem[]>([]);
+  const [deskTab, setDeskTab] = useState<"pages" | "inbox" | "mixtape">("pages");
   const [loadingPosts, setLoadingPosts] = useState(false);
   const [filterCat, setFilterCat] = useState<"All" | Category>("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -303,7 +325,7 @@ export function AdminCmsPage({
   const loadAdminSession = async (authToken: string) => {
     setLoadingPosts(true);
     try {
-      const [meRes, postsRes] = await Promise.all([
+      const [meRes, postsRes, msgsRes, jukeRes] = await Promise.all([
         fetch("/api/admin/me", {
           headers: { Authorization: `Bearer ${authToken}` },
           cache: "no-store"
@@ -311,7 +333,12 @@ export function AdminCmsPage({
         fetch("/api/admin/posts", {
           headers: { Authorization: `Bearer ${authToken}` },
           cache: "no-store"
-        })
+        }),
+        fetch("/api/admin/messages", {
+          headers: { Authorization: `Bearer ${authToken}` },
+          cache: "no-store"
+        }),
+        fetch("/api/jukebox", { cache: "no-store" })
       ]);
 
       if (meRes.status === 401 || meRes.status === 503 || postsRes.status === 401) {
@@ -333,8 +360,16 @@ export function AdminCmsPage({
 
       const meData = (await meRes.json()) as { user?: DeskUser };
       const postsData = (await postsRes.json()) as { posts?: Essay[] };
+      const msgsData = msgsRes.ok
+        ? ((await msgsRes.json()) as { messages?: CreatorMessage[] })
+        : { messages: [] };
+      const jukeData = jukeRes.ok
+        ? ((await jukeRes.json()) as { tracks?: JukeboxItem[] })
+        : { tracks: [] };
       if (meData.user) setUser(meData.user);
       setPosts(Array.isArray(postsData.posts) ? postsData.posts : []);
+      setMessages(Array.isArray(msgsData.messages) ? msgsData.messages : []);
+      setJukeboxTracks(Array.isArray(jukeData.tracks) ? jukeData.tracks : []);
       setAuthError(null);
       setNeedsSetup(false);
       return true;
@@ -581,6 +616,35 @@ export function AdminCmsPage({
     );
   }, [posts, filterCat, searchQuery]);
 
+  const handleMarkMessageRead = async (id: string) => {
+    sound.playTabTick();
+    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, read: true } : m)));
+    fetch(`/api/admin/messages/${id}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}` }
+    }).catch(() => {});
+  };
+
+  const handleDeleteMessage = async (id: string) => {
+    sound.playTabTick();
+    setMessages((prev) => prev.filter((m) => m.id !== id));
+    fetch(`/api/admin/messages/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` }
+    }).catch(() => {});
+  };
+
+  const handleDeleteTrack = async (id: string) => {
+    sound.playTabTick();
+    setJukeboxTracks((prev) => prev.filter((t) => t.id !== id));
+    fetch(`/api/admin/jukebox/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` }
+    }).catch(() => {});
+  };
+
+  const unreadMsgCount = useMemo(() => messages.filter((m) => !m.read).length, [messages]);
+
   const liveCount = useMemo(() => posts.filter((p) => p.published !== false).length, [posts]);
   const draftCount = posts.length - liveCount;
   const previewBlocks = useMemo(() => splitRichBlocks(draft.bodyText), [draft.bodyText]);
@@ -693,6 +757,61 @@ export function AdminCmsPage({
         </div>
 
         <div className="cms-topbar-right">
+          <div className="cms-mode-tabs">
+            <button
+              type="button"
+              className={`cms-mode-btn ${deskTab === "pages" ? "is-active" : ""}`}
+              onClick={() => {
+                sound.playTabTick();
+                setDeskTab("pages");
+              }}
+            >
+              {deskTab === "pages" && (
+                <motion.span
+                  layoutId="cms-desk-tab-bg"
+                  className="cms-mode-btn-bg"
+                  transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                />
+              )}
+              <span className="cms-mode-label">Pages</span>
+            </button>
+            <button
+              type="button"
+              className={`cms-mode-btn ${deskTab === "inbox" ? "is-active" : ""}`}
+              onClick={() => {
+                sound.playTabTick();
+                setDeskTab("inbox");
+              }}
+            >
+              {deskTab === "inbox" && (
+                <motion.span
+                  layoutId="cms-desk-tab-bg"
+                  className="cms-mode-btn-bg"
+                  transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                />
+              )}
+              <span className="cms-mode-label">
+                Letterbox{unreadMsgCount > 0 ? ` (${unreadMsgCount})` : ""}
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`cms-mode-btn ${deskTab === "mixtape" ? "is-active" : ""}`}
+              onClick={() => {
+                sound.playTabTick();
+                setDeskTab("mixtape");
+              }}
+            >
+              {deskTab === "mixtape" && (
+                <motion.span
+                  layoutId="cms-desk-tab-bg"
+                  className="cms-mode-btn-bg"
+                  transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                />
+              )}
+              <span className="cms-mode-label">Mixtape</span>
+            </button>
+          </div>
           <button type="button" className="room-control-btn" onClick={onToggleNight}>
             <DayNightIcon size={15} />
             <span>{isNight ? "Night" : "Day"}</span>
@@ -719,6 +838,153 @@ export function AdminCmsPage({
         )}
       </AnimatePresence>
 
+      {deskTab === "mixtape" ? (
+        <main className="cms-inbox-wrap">
+          <div className="cms-inbox-head">
+            <h1 className="cms-inbox-title">Shared mixtape</h1>
+            <p className="cms-inbox-sub">
+              Songs visitors dropped on the jukebox. Remove any track here if needed.
+            </p>
+          </div>
+
+          {jukeboxTracks.length === 0 ? (
+            <div className="cms-empty-box">
+              <p className="cms-empty-note">No tracks on the mixtape yet.</p>
+            </div>
+          ) : (
+            <div className="cms-inbox-list">
+              <AnimatePresence initial={false}>
+                {jukeboxTracks.map((t) => (
+                  <motion.article
+                    key={t.id}
+                    layout
+                    className="cms-msg-card"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={{ duration: 0.24 }}
+                  >
+                    <div className="cms-msg-top">
+                      <span className="cms-msg-sender">{t.title}</span>
+                      <span className="cms-msg-time">{t.provider}</span>
+                    </div>
+                    <p className="cms-msg-text">
+                      {t.artist}
+                      {t.note ? ` · “${t.note}”` : ""}
+                    </p>
+                    <div className="cms-msg-actions">
+                      <a
+                        href={t.url}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        className="cms-tool-btn"
+                      >
+                        Open ↗
+                      </a>
+                      <button
+                        type="button"
+                        className="cms-tool-btn"
+                        onClick={() => handleDeleteTrack(t.id)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </motion.article>
+                ))}
+              </AnimatePresence>
+            </div>
+          )}
+        </main>
+      ) : deskTab === "inbox" ? (
+        <main className="cms-inbox-wrap">
+          <div className="cms-inbox-head">
+            <h1 className="cms-inbox-title">Letterbox</h1>
+            <p className="cms-inbox-sub">
+              Private notes visitors dropped on the desk. Only you and Senali can see these.
+            </p>
+          </div>
+
+          {messages.length === 0 ? (
+            <div className="cms-empty-box">
+              <p className="cms-empty-note">No notes in the letterbox yet.</p>
+            </div>
+          ) : (
+            <div className="cms-inbox-list">
+              <AnimatePresence initial={false}>
+                {messages.map((msg) => (
+                  <motion.article
+                    key={msg.id}
+                    layout
+                    className={`cms-msg-card ${msg.read ? "is-read" : "is-unread"}`}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={{ duration: 0.25 }}
+                  >
+                    <div className="cms-msg-top">
+                      <span className="cms-msg-sender">{msg.sender || "Anonymous"}</span>
+                      <span className="cms-msg-time">
+                        {new Date(msg.createdAt).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit"
+                        })}
+                      </span>
+                    </div>
+                    <p className="cms-msg-text">{msg.text}</p>
+                    {(() => {
+                      const links = extractSafeLinkPreviews(msg.text);
+                      if (links.length === 0) return null;
+                      return (
+                        <div className="letterbox-link-previews">
+                          {links.map((link) => (
+                            <a
+                              key={link.url}
+                              href={link.url}
+                              target="_blank"
+                              rel="noopener noreferrer nofollow"
+                              className="link-preview-card is-clickable"
+                            >
+                              <span className="link-preview-badge" aria-hidden="true">
+                                {link.badge}
+                              </span>
+                              <div className="link-preview-meta">
+                                <span className="link-preview-site">
+                                  {link.siteName} · {link.kindLabel}
+                                </span>
+                                <span className="link-preview-path">{link.pathLabel}</span>
+                              </div>
+                            </a>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                    <div className="cms-msg-actions">
+                      {!msg.read && (
+                        <button
+                          type="button"
+                          className="cms-tool-btn"
+                          onClick={() => handleMarkMessageRead(msg.id)}
+                        >
+                          Mark read
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="cms-tool-btn"
+                        onClick={() => handleDeleteMessage(msg.id)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </motion.article>
+                ))}
+              </AnimatePresence>
+            </div>
+          )}
+        </main>
+      ) : (
       <div className="cms-layout">
         {/* Left Sidebar — Notebook Pages */}
         <aside className="cms-sidebar">
@@ -1104,6 +1370,7 @@ export function AdminCmsPage({
           </footer>
         </main>
       </div>
+      )}
     </div>
   );
 }

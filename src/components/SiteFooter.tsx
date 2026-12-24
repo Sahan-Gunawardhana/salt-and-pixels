@@ -97,6 +97,7 @@ interface SiteFooterProps {
   onScrollTo: (sectionId: string) => void;
   onSelectCategory: (cat: "Everything" | Category) => void;
   onOpenAbout: () => void;
+  onOpenStory?: () => void;
   onCopyRss: () => void;
   onRandomArticle: () => void;
 }
@@ -109,6 +110,7 @@ export function SiteFooter({
   onScrollTo,
   onSelectCategory,
   onOpenAbout,
+  onOpenStory,
   onCopyRss,
   onRandomArticle
 }: SiteFooterProps) {
@@ -118,6 +120,7 @@ export function SiteFooter({
   const brandSunRef = useRef<SunIconHandle>(null);
   const upRef = useRef<ArrowUpIconHandle>(null);
   const aboutRef = useRef<CoffeeIconHandle>(null);
+  const storyRef = useRef<BookOpenIconHandle>(null);
   const archiveRef = useRef<BookmarkIconHandle>(null);
   const rssRef = useRef<RssIconHandle>(null);
   const sparkRef = useRef<SparklesIconHandle>(null);
@@ -253,6 +256,26 @@ export function SiteFooter({
                 </span>
                 <ItalicGlide text="Archive" className="hl-swipe" />
               </a>
+
+              {onOpenStory && (
+                <a
+                  href="/story"
+                  data-hl="butter"
+                  className="footer-link-item"
+                  onMouseEnter={() => storyRef.current?.startAnimation()}
+                  onMouseLeave={() => storyRef.current?.stopAnimation()}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    sound.playTabTick();
+                    onOpenStory();
+                  }}
+                >
+                  <span className="footer-item-icon" aria-hidden="true">
+                    <BookOpenIcon ref={storyRef} size={16} />
+                  </span>
+                  <ItalicGlide text="Read a story" className="hl-swipe" />
+                </a>
+              )}
 
               <button
                 type="button"

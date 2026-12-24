@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import Lenis from "lenis";
 import { Volume2Icon } from "@animateicons/react/lucide/volume-2-icon";
 import { VolumeXIcon } from "@animateicons/react/lucide/volume-x-icon";
 import { ESSAYS, type Category, type Essay } from "./data/essays";
@@ -15,9 +15,7 @@ import { DepixelHeading } from "./components/DepixelHeading";
 import { LatestTicket } from "./components/LatestTicket";
 import { CategoriesSection } from "./components/CategoriesSection";
 import { EssayArchive } from "./components/EssayArchive";
-import { ReaderSheet } from "./components/ReaderSheet";
-import { ShelfRoomPage, CATEGORY_SLUGS, categoryFromPathname } from "./components/ShelfRoomPage";
-import { AdminCmsPage } from "./components/AdminCmsPage";
+import { CATEGORY_SLUGS, categoryFromPathname } from "./utils/routes";
 import { SiteFooter } from "./components/SiteFooter";
 import {
   CloseIcon,
@@ -26,9 +24,28 @@ import {
 } from "./components/SilkyIcons";
 import { sound } from "./utils/sound";
 
+const CommunityJukebox = lazy(() =>
+  import("./components/CommunityJukebox").then((m) => ({ default: m.CommunityJukebox }))
+);
+const CreatorNoteSection = lazy(() =>
+  import("./components/CreatorNoteSection").then((m) => ({ default: m.CreatorNoteSection }))
+);
+const ReaderSheet = lazy(() =>
+  import("./components/ReaderSheet").then((m) => ({ default: m.ReaderSheet }))
+);
+const ShelfRoomPage = lazy(() =>
+  import("./components/ShelfRoomPage").then((m) => ({ default: m.ShelfRoomPage }))
+);
+const AdminCmsPage = lazy(() =>
+  import("./components/AdminCmsPage").then((m) => ({ default: m.AdminCmsPage }))
+);
+const StoryReaderPage = lazy(() =>
+  import("./components/StoryReaderPage").then((m) => ({ default: m.StoryReaderPage }))
+);
+
 gsap.registerPlugin(ScrollTrigger);
 
-type AppRoute = "home" | "admin" | Category;
+type AppRoute = "home" | "admin" | "story" | Category;
 
 const THEME_STORAGE_KEY = "salt-pixels-theme";
 
@@ -44,10 +61,12 @@ function readStoredTheme(): boolean | null {
 }
 
 const SECRET_DESK_SLUG = "_studio-9x4k2m";
+const FEATURE_STORY_READER = false;
 
 function resolveRoute(): AppRoute {
   const clean = window.location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
   if (clean === SECRET_DESK_SLUG) return "admin";
+  if (FEATURE_STORY_READER && (clean === "story" || clean === "read")) return "story";
   const cat = categoryFromPathname(window.location.pathname);
   if (cat) return cat;
   return "home";
@@ -75,7 +94,6 @@ export function App() {
   const [rssCopied, setRssCopied] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [visitorCount, setVisitorCount] = useState<number | null>(null);
-  const lenisRef = useRef<Lenis | null>(null);
   const userToggledTheme = useRef(storedTheme !== null);
 
   // Privacy-first visitor count (zero cookies, zero tracking)
@@ -158,7 +176,9 @@ export function App() {
         ? "/"
         : target === "admin"
           ? `/${SECRET_DESK_SLUG}`
-          : `/${CATEGORY_SLUGS[target]}`;
+          : target === "story"
+            ? "/story"
+            : `/${CATEGORY_SLUGS[target]}`;
     window.history.pushState({}, "", nextPath);
     setRoute(target);
     window.scrollTo({ top: 0 });
@@ -177,63 +197,160 @@ export function App() {
     document.documentElement.setAttribute("data-season", season);
   }, [season]);
 
-  // Instant, smooth Day/Night toggle with subtle translucent radial pulse & localStorage persistence
+  // Butter-smooth GPU-composited circular Day/Night spread from the exact button clicked
   const handleToggleDayNight = (e: React.MouseEvent<HTMLButtonElement>) => {
     sound.playTabTick();
     userToggledTheme.current = true;
     const nextNight = !isNight;
-    setIsNight(nextNight);
 
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, nextNight ? "night" : "day");
-    } catch {
-      // ignore
-    }
+    const applyTheme = () => {
+      document.documentElement.setAttribute("data-theme", nextNight ? "night" : "day");
+      sound.setNightMode(nextNight);
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, nextNight ? "night" : "day");
+      } catch {
+        // ignore
+      }
+      flushSync(() => {
+        setIsNight(nextNight);
+      });
+    };
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return;
-
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = rect.left + rect.width / 2;
-    const y = rect.top + rect.height / 2;
+    const x = e.clientX || rect.left + rect.width / 2;
+    const y = e.clientY || rect.top + rect.height / 2;
     const radius = Math.hypot(
       Math.max(x, window.innerWidth - x),
       Math.max(y, window.innerHeight - y)
     );
 
+    const docWithVT = document as Document & {
+      startViewTransition?: (cb: () => void) => {
+        ready: Promise<void>;
+        finished: Promise<void>;
+      };
+    };
+
+    if (!reduced && typeof docWithVT.startViewTransition === "function") {
+      document.documentElement.classList.add("theme-switching");
+      const transition = docWithVT.startViewTransition(() => {
+        applyTheme();
+      });
+      transition.ready
+        .then(() => {
+          document.documentElement.animate(
+            {
+              clipPath: [
+                `circle(0px at ${x}px ${y}px)`,
+                `circle(${radius}px at ${x}px ${y}px)`
+              ]
+            },
+            {
+              duration: 500,
+              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+              fill: "forwards",
+              pseudoElement: "::view-transition-new(root)"
+            }
+          );
+        })
+        .catch(() => {});
+      transition.finished
+        .finally(() => {
+          document.documentElement.classList.remove("theme-switching");
+        })
+        .catch(() => {});
+      return;
+    }
+
+    // Fallback for browsers without View Transitions API
+    applyTheme();
+    if (reduced) return;
+
     const key = Date.now();
     setThemeRipple({ key, x, y, radius, toNight: nextNight });
-
     window.setTimeout(() => {
       setThemeRipple((cur) => (cur && cur.key === key ? null : cur));
     }, 440);
   };
 
+  // Dynamic per-page SEO title, description & canonical URL for Google discovery
+  useEffect(() => {
+    const baseTitle = "salt & pixels — essays, poetry, travel notes & quiet thoughts";
+    const baseDesc =
+      "salt & pixels is an independent personal notebook of essays, poetry, travel notes, technology reflections, research rabbit holes, and songs left for someone.";
+    let nextTitle = baseTitle;
+    let nextDesc = baseDesc;
+    let canonicalPath = "/";
+
+    if (route === "admin") {
+      nextTitle = "Writing desk — salt & pixels";
+      canonicalPath = "/_studio-9x4k2m";
+    } else if (route === "story") {
+      nextTitle = "Read a story — salt & pixels";
+      nextDesc = "A quiet, distraction-free space to paste and read stories.";
+      canonicalPath = "/story";
+    } else if (activeEssay) {
+      nextTitle = `${activeEssay.title} — salt & pixels`;
+      nextDesc = activeEssay.excerpt || baseDesc;
+      canonicalPath = `/#${encodeURIComponent(activeEssay.id)}`;
+    } else if (route !== "home") {
+      const roomLabels: Record<string, { title: string; desc: string }> = {
+        ink: {
+          title: "salt & ink. — poetry & verse · salt & pixels",
+          desc: "Short poems, stanzas, and quiet verse from salt & pixels."
+        },
+        silence: {
+          title: "salt & silence. — personal essays & thoughts · salt & pixels",
+          desc: "Quiet essays, late-night thoughts, and personal reflections from salt & pixels."
+        },
+        curiosity: {
+          title: "salt & curiosity. — research notes & rabbit holes · salt & pixels",
+          desc: "Deep dives, research notes, and curious rabbit holes from salt & pixels."
+        },
+        elsewhere: {
+          title: "salt & elsewhere. — travel notes & postcards · salt & pixels",
+          desc: "Trip notes, places visited, and travel postcards from salt & pixels."
+        },
+        static: {
+          title: "salt & static. — technology & small experiments · salt & pixels",
+          desc: "Notes on software, design, technology, and small web experiments from salt & pixels."
+        }
+      };
+      const meta = roomLabels[route];
+      if (meta) {
+        nextTitle = meta.title;
+        nextDesc = meta.desc;
+        canonicalPath = `/${route}`;
+      }
+    }
+
+    document.title = nextTitle;
+    const descEl = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (descEl) descEl.content = nextDesc;
+
+    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement("link");
+      canonical.rel = "canonical";
+      document.head.appendChild(canonical);
+    }
+    canonical.href = `${window.location.origin}${canonicalPath}`;
+  }, [route, activeEssay]);
+
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return;
+    if (reduced || route !== "home") return;
 
-    const lenis = new Lenis({
-      lerp: 0.068,
-      wheelMultiplier: 0.85,
-      smoothWheel: true
-    });
-    lenisRef.current = lenis;
-
-    lenis.on("scroll", ScrollTrigger.update);
-    const tick = (time: number) => lenis.raf(time * 1000);
-    gsap.ticker.add(tick);
-    gsap.ticker.lagSmoothing(0);
-
-    const ctx = route === "home" ? gsap.context(() => {
+    const ctx = gsap.context(() => {
       document.querySelectorAll<HTMLElement>(".reveal-fade").forEach((el) => {
         gsap.fromTo(
           el,
-          { y: 18, opacity: 0 },
+          { y: 16, opacity: 0 },
           {
             y: 0,
             opacity: 1,
-            duration: 0.8,
+            duration: 0.65,
             ease: "power3.out",
             clearProps: "opacity,transform",
             scrollTrigger: { trigger: el, start: "top 92%", once: true }
@@ -244,57 +361,50 @@ export function App() {
       document.querySelectorAll<HTMLElement>(".scroll-scale-card").forEach((card) => {
         gsap.fromTo(
           card,
-          { scale: 0.94, y: 34, opacity: 0.4 },
+          { y: 20, opacity: 0 },
           {
-            scale: 1,
             y: 0,
             opacity: 1,
-            ease: "none",
-            scrollTrigger: { trigger: card, start: "top 95%", end: "clamp(top 50%)", scrub: true }
+            duration: 0.65,
+            ease: "power3.out",
+            clearProps: "opacity,transform",
+            scrollTrigger: { trigger: card, start: "top 92%", once: true }
           }
         );
       });
 
       gsap.fromTo(
         ".essay-row",
-        { y: 20, opacity: 0.2, filter: "blur(3px)" },
+        { y: 16, opacity: 0 },
         {
           y: 0,
           opacity: 1,
-          filter: "blur(0px)",
-          stagger: 0.05,
-          ease: "none",
-          clearProps: "filter,opacity,transform",
-          scrollTrigger: { trigger: ".essay-list", start: "top 94%", end: "clamp(top 46%)", scrub: true }
+          duration: 0.55,
+          stagger: 0.04,
+          ease: "power3.out",
+          clearProps: "opacity,transform",
+          scrollTrigger: { trigger: ".essay-list", start: "top 92%", once: true }
         }
       );
-    }) : null;
+    });
 
     return () => {
-      ctx?.revert();
-      gsap.ticker.remove(tick);
-      lenis.destroy();
-      lenisRef.current = null;
+      ctx.revert();
     };
   }, [route]);
 
-  // Pause Lenis smooth-scroll while a sheet is open so native wheel/touch scrolling inside the sheet works
+  // Gently recede desk behind open stacked paper sheet
   useEffect(() => {
-    if (activeEssay || aboutOpen) {
-      lenisRef.current?.stop();
-    } else {
-      lenisRef.current?.start();
-    }
-  }, [activeEssay, aboutOpen]);
+    document.documentElement.toggleAttribute("data-sheet-open", Boolean(activeEssay));
+    return () => {
+      document.documentElement.removeAttribute("data-sheet-open");
+    };
+  }, [activeEssay]);
 
   const scrollToSection = (sectionId: string) => {
     const el = document.getElementById(sectionId);
     if (!el) return;
-    if (lenisRef.current) {
-      lenisRef.current.scrollTo(el, { offset: 0 });
-    } else {
-      el.scrollIntoView({ behavior: "smooth" });
-    }
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const handleStepEssay = (dir: -1 | 1) => {
@@ -319,6 +429,16 @@ export function App() {
     window.setTimeout(() => setRssCopied(false), 2200);
   };
 
+  const activeIdx = activeEssay ? essays.findIndex((e) => e.id === activeEssay.id) : -1;
+  const prevEssay =
+    activeIdx >= 0 && essays.length > 1
+      ? essays[(activeIdx - 1 + essays.length) % essays.length]
+      : null;
+  const nextEssay =
+    activeIdx >= 0 && essays.length > 1
+      ? essays[(activeIdx + 1) % essays.length]
+      : null;
+
   const lead = essays[0] ?? null;
 
   if (route === "admin") {
@@ -337,17 +457,27 @@ export function App() {
             aria-hidden="true"
           />
         )}
-        <AdminCmsPage
-          isNight={isNight}
-          onToggleNight={handleToggleDayNight}
-          onBackHome={() => navigateTo("home")}
-          onPostsChanged={fetchLivePosts}
-        />
+        <Suspense fallback={null}>
+          <AdminCmsPage
+            isNight={isNight}
+            onToggleNight={handleToggleDayNight}
+            onBackHome={() => navigateTo("home")}
+            onPostsChanged={fetchLivePosts}
+          />
+        </Suspense>
       </>
     );
   }
 
-  if (route !== "home") {
+  if (FEATURE_STORY_READER && route === "story") {
+    return (
+      <Suspense fallback={null}>
+        <StoryReaderPage onBackHome={() => navigateTo("home")} />
+      </Suspense>
+    );
+  }
+
+  if (route !== "home" && route !== "story") {
     return (
       <>
         <CursorBee />
@@ -365,24 +495,30 @@ export function App() {
             aria-hidden="true"
           />
         )}
-        <ShelfRoomPage
-          category={route}
-          essays={essays}
-          isNight={isNight}
-          onToggleNight={handleToggleDayNight}
-          soundOn={soundOn}
-          onToggleSound={() => setSoundOn(sound.toggle())}
-          onBackHome={() => navigateTo("home")}
-          onSwitchRoom={(cat) => navigateTo(cat)}
-          onOpenEssay={setActiveEssay}
-        />
-        <ReaderSheet
-          essay={activeEssay}
-          direction={sheetDir}
-          onClose={() => setActiveEssay(null)}
-          onPrev={() => handleStepEssay(-1)}
-          onNext={() => handleStepEssay(1)}
-        />
+        <Suspense fallback={null}>
+          <ShelfRoomPage
+            category={route}
+            essays={essays}
+            isNight={isNight}
+            onToggleNight={handleToggleDayNight}
+            soundOn={soundOn}
+            onToggleSound={() => setSoundOn(sound.toggle())}
+            onBackHome={() => navigateTo("home")}
+            onSwitchRoom={(cat) => navigateTo(cat)}
+            onOpenEssay={setActiveEssay}
+          />
+        </Suspense>
+        <Suspense fallback={null}>
+          <ReaderSheet
+            essay={activeEssay}
+            prevEssay={prevEssay}
+            nextEssay={nextEssay}
+            direction={sheetDir}
+            onClose={() => setActiveEssay(null)}
+            onPrev={() => handleStepEssay(-1)}
+            onNext={() => handleStepEssay(1)}
+          />
+        </Suspense>
       </>
     );
   }
@@ -424,6 +560,20 @@ export function App() {
             {soundOn ? <Volume2Icon size={16} /> : <VolumeXIcon size={16} />}
             <span>{soundOn ? "Sound on" : "Sound"}</span>
           </button>
+
+          {FEATURE_STORY_READER && (
+            <a
+              href="/story"
+              className="masthead-link"
+              onClick={(e) => {
+                e.preventDefault();
+                sound.playTabTick();
+                navigateTo("story");
+              }}
+            >
+              Read
+            </a>
+          )}
 
           <a
             href="#writing"
@@ -520,7 +670,17 @@ export function App() {
           onSelectCategory={(cat) => navigateTo(cat)}
         />
 
-        {/* 04. Recent writing — 8 most recent articles with search, filter & view all */}
+        {/* 04. Leave a song for someone (lazy-loaded) */}
+        <Suspense fallback={null}>
+          <CommunityJukebox />
+        </Suspense>
+
+        {/* 05. Letterbox — Private notes for the creator (lazy-loaded) */}
+        <Suspense fallback={null}>
+          <CreatorNoteSection />
+        </Suspense>
+
+        {/* 06. Recent writing — 8 most recent articles with search, filter & view all */}
         <EssayArchive
           essays={essays}
           activeCategory={activeCategory}
@@ -532,7 +692,7 @@ export function App() {
           onOpenEssay={setActiveEssay}
         />
 
-        {/* 05. Footer — Animated Icons, Shelves, Explore & Pixel Grass */}
+        {/* 07. Footer — Animated Icons, Shelves, Explore & Pixel Grass */}
         <SiteFooter
           isNight={isNight}
           season={season}
@@ -548,28 +708,33 @@ export function App() {
             }
           }}
           onOpenAbout={() => setAboutOpen(true)}
+          onOpenStory={FEATURE_STORY_READER ? () => navigateTo("story") : undefined}
           onCopyRss={handleRssClick}
           onRandomArticle={handleRandomArticle}
         />
       </main>
 
-      <ReaderSheet
-        essay={activeEssay}
-        direction={sheetDir}
-        onClose={() => setActiveEssay(null)}
-        onPrev={() => handleStepEssay(-1)}
-        onNext={() => handleStepEssay(1)}
-      />
+      <Suspense fallback={null}>
+        <ReaderSheet
+          essay={activeEssay}
+          prevEssay={prevEssay}
+          nextEssay={nextEssay}
+          direction={sheetDir}
+          onClose={() => setActiveEssay(null)}
+          onPrev={() => handleStepEssay(-1)}
+          onNext={() => handleStepEssay(1)}
+        />
+      </Suspense>
 
-      {/* About Sheet */}
+      {/* About Folio Drawer */}
       <AnimatePresence>
         {aboutOpen && (
           <motion.div
-            className="reader-backdrop is-open"
+            className="folio-backdrop"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => {
               if (e.target === e.currentTarget) {
                 sound.playSheetClose();
@@ -578,38 +743,64 @@ export function App() {
             }}
           >
             <motion.article
-              className="reader-sheet about-modal"
+              className="folio-drawer folio-drawer-about"
+              data-hl="butter"
               role="dialog"
               aria-modal="true"
               aria-labelledby="about-modal-title"
-              initial={{ opacity: 0, y: 28, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 18, scale: 0.97 }}
-              transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ type: "spring", stiffness: 290, damping: 34, mass: 0.85 }}
             >
-              <div className="reader-header">
-                <span className="reader-issue">About</span>
-                <button
-                  type="button"
-                  className="reader-close icon-trigger"
-                  onClick={() => {
-                    sound.playSheetClose();
-                    setAboutOpen(false);
-                  }}
-                >
-                  <span>Close</span>
-                  <CloseIcon size={15} />
-                </button>
-              </div>
-              <div className="reader-scroll" data-lenis-prevent>
-                <h2 className="reader-title" id="about-modal-title">
-                  About
-                </h2>
-                <div className="reader-content">
-                  <p>
-                    Just a personal blog for random thoughts, short poems, trip notes, things I looked up, and small side projects.
-                  </p>
-                  <p>No accounts, no cookies, no tracking.</p>
+              <header className="folio-rail">
+                <div className="folio-rail-left">
+                  <span className="folio-room-pill">
+                    <SunIcon size={14} />
+                    <span>about</span>
+                  </span>
+                </div>
+                <div className="folio-rail-right">
+                  <motion.button
+                    type="button"
+                    className="folio-close-btn"
+                    aria-label="Close about sheet"
+                    whileHover={{ scale: 1.06 }}
+                    whileTap={{ scale: 0.94 }}
+                    onClick={() => {
+                      sound.playSheetClose();
+                      setAboutOpen(false);
+                    }}
+                  >
+                    <CloseIcon size={16} />
+                  </motion.button>
+                </div>
+              </header>
+
+              <div className="folio-scroll" data-lenis-prevent>
+                <div className="folio-top-wash" aria-hidden="true" />
+                <div className="folio-body-wrap">
+                  <div className="folio-hero">
+                    <p className="folio-date-line">salt &amp; pixels</p>
+                    <h2 className="folio-title" id="about-modal-title">
+                      About
+                    </h2>
+                  </div>
+
+                  <div className="folio-hairline" aria-hidden="true">
+                    <span>·</span>
+                    <span>·</span>
+                    <span>·</span>
+                  </div>
+
+                  <div className="reader-content folio-prose">
+                    <p>
+                      This is a small hobby I started with another friend, so weird thoughts, opinions are not just mine.
+                    </p>
+                    <p>
+                      Hope you enjoy the little peek into our lives. Have a blessed day &lt;3
+                    </p>
+                  </div>
                 </div>
               </div>
             </motion.article>

@@ -16,12 +16,125 @@ const CATEGORY_ACCENT: Record<Category, string> = {
 
 type ReactionKey = "heart" | "coffee" | "spark" | "smile";
 
-const REACTIONS: { key: ReactionKey; glyph: string; label: string }[] = [
-  { key: "heart", glyph: "♡", label: "felt this" },
-  { key: "coffee", glyph: "☕", label: "good read" },
-  { key: "spark", glyph: "✦", label: "made me think" },
-  { key: "smile", glyph: "☺", label: "smiled" }
+const REACTIONS: { key: ReactionKey; label: string }[] = [
+  { key: "heart", label: "felt this" },
+  { key: "coffee", label: "good read" },
+  { key: "spark", label: "made me think" },
+  { key: "smile", label: "smiled" }
 ];
+
+function ReactionIcon({ kind, active }: { kind: ReactionKey; active: boolean }) {
+  const fillTransition = { duration: 0.65, ease: [0.22, 1, 0.36, 1] as const };
+
+  if (kind === "heart") {
+    const d =
+      "M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572";
+    return (
+      <svg width={15} height={15} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <motion.path
+          d={d}
+          fill="currentColor"
+          initial={false}
+          animate={{ opacity: active ? 1 : 0, scale: active ? 1 : 0.35 }}
+          style={{ transformOrigin: "12px 13px" }}
+          transition={fillTransition}
+        />
+        <path
+          d={d}
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
+  if (kind === "coffee") {
+    return (
+      <svg width={15} height={15} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <motion.path
+          d="M5 10h11v4a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5v-4z"
+          fill="currentColor"
+          initial={false}
+          animate={{ opacity: active ? 0.9 : 0, scaleY: active ? 1 : 0 }}
+          style={{ transformOrigin: "10.5px 19px" }}
+          transition={fillTransition}
+        />
+        <path
+          d="M5 8h11v6a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5V8z"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M16 10h2a2.5 2.5 0 0 1 0 5h-2"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <motion.path
+          d="M8.5 5c0-1 .8-1.5.8-2.5M12.5 5c0-1 .8-1.5.8-2.5"
+          stroke="currentColor"
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          initial={false}
+          animate={{ opacity: active ? 0.95 : 0.45, y: active ? -0.8 : 0 }}
+          transition={fillTransition}
+        />
+      </svg>
+    );
+  }
+
+  if (kind === "spark") {
+    const d = "M12 2.5l2.3 6.2L20.5 11l-6.2 2.3L12 19.5l-2.3-6.2L3.5 11l6.2-2.3L12 2.5z";
+    return (
+      <svg width={15} height={15} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <motion.path
+          d={d}
+          fill="currentColor"
+          initial={false}
+          animate={{ opacity: active ? 1 : 0, scale: active ? 1 : 0.3 }}
+          style={{ transformOrigin: "12px 11px" }}
+          transition={fillTransition}
+        />
+        <path
+          d={d}
+          stroke="currentColor"
+          strokeWidth={1.7}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
+  return (
+    <svg width={15} height={15} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <motion.circle
+        cx="12"
+        cy="12"
+        r="9"
+        fill="currentColor"
+        initial={false}
+        animate={{ opacity: active ? 0.22 : 0, scale: active ? 1 : 0.4 }}
+        style={{ transformOrigin: "12px 12px" }}
+        transition={fillTransition}
+      />
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth={1.75} />
+      <circle cx="9" cy="10" r="1" fill="currentColor" />
+      <circle cx="15" cy="10" r="1" fill="currentColor" />
+      <path
+        d="M8.8 14.5a4 4 0 0 0 6.4 0"
+        stroke="currentColor"
+        strokeWidth={1.75}
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 
 const USER_REACTIONS_KEY = "salt-pixels-user-reactions";
 
@@ -35,19 +148,30 @@ function readUserReactions(): Record<string, Partial<Record<ReactionKey, boolean
 
 interface ReaderSheetProps {
   essay: Essay | null;
+  prevEssay?: Essay | null;
+  nextEssay?: Essay | null;
   direction: -1 | 1;
   onClose: () => void;
   onPrev: () => void;
   onNext: () => void;
 }
 
-export function ReaderSheet({ essay, direction, onClose, onPrev, onNext }: ReaderSheetProps) {
+export function ReaderSheet({
+  essay,
+  prevEssay = null,
+  nextEssay = null,
+  direction,
+  onClose,
+  onPrev,
+  onNext
+}: ReaderSheetProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLSpanElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const [fontSize, setFontSize] = useState(17);
+  const [fontSize, setFontSize] = useState(18);
   const [counts, setCounts] = useState<Partial<Record<ReactionKey, number>>>({});
   const [userPicked, setUserPicked] = useState(readUserReactions);
+  const [burstKey, setBurstKey] = useState<{ key: ReactionKey; id: number } | null>(null);
 
   useEffect(() => {
     if (!essay) return;
@@ -58,6 +182,12 @@ export function ReaderSheet({ essay, direction, onClose, onPrev, onNext }: Reade
       if (e.key === "Escape") {
         sound.playSheetClose();
         onClose();
+      } else if (e.key === "ArrowLeft" && prevEssay) {
+        sound.playPageFlip();
+        onPrev();
+      } else if (e.key === "ArrowRight" && nextEssay) {
+        sound.playPageFlip();
+        onNext();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -66,11 +196,10 @@ export function ReaderSheet({ essay, direction, onClose, onPrev, onNext }: Reade
       document.body.style.overflow = "";
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [essay, onClose]);
+  }, [essay, prevEssay, nextEssay, onClose, onPrev, onNext]);
 
   useEffect(() => {
     if (!essay) return;
-    // Fetch live server reaction counts for this essay
     fetch(`/api/reactions?id=${encodeURIComponent(essay.id)}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { counts?: Partial<Record<ReactionKey, number>> } | null) => {
@@ -85,6 +214,8 @@ export function ReaderSheet({ essay, direction, onClose, onPrev, onNext }: Reade
     progressRef.current.style.transform = `scaleX(${max > 0 ? 0 : 1})`;
   }, [essay]);
 
+  const accent = essay ? CATEGORY_ACCENT[essay.category] || "butter" : "butter";
+
   const shareOptions = essay
     ? {
         theme: "editorial" as const,
@@ -93,7 +224,7 @@ export function ReaderSheet({ essay, direction, onClose, onPrev, onNext }: Reade
         subtitle: essay.excerpt,
         body: essay.body,
         meta: `${essay.date} · ${essay.readTime} read`,
-        accent: CATEGORY_ACCENT[essay.category] || "butter",
+        accent,
         cleanPath: `/#${essay.id}`
       }
     : null;
@@ -104,8 +235,14 @@ export function ReaderSheet({ essay, direction, onClose, onPrev, onNext }: Reade
     const delta = already ? -1 : 1;
 
     sound.playCopyChime();
+    if (!already) {
+      const id = Date.now();
+      setBurstKey({ key, id });
+      window.setTimeout(() => {
+        setBurstKey((cur) => (cur?.id === id ? null : cur));
+      }, 650);
+    }
 
-    // Optimistic UI update
     setCounts((prev) => ({
       ...prev,
       [key]: Math.max(0, (prev[key] ?? 0) + delta)
@@ -145,12 +282,12 @@ export function ReaderSheet({ essay, direction, onClose, onPrev, onNext }: Reade
     <AnimatePresence>
       {essay && shareOptions && (
         <motion.div
-          key="reader-backdrop"
-          className="reader-backdrop is-open"
+          key="stack-backdrop"
+          className="stack-backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               sound.playSheetClose();
@@ -158,171 +295,337 @@ export function ReaderSheet({ essay, direction, onClose, onPrev, onNext }: Reade
             }
           }}
         >
-          <motion.article
-            className="reader-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reader-title"
-            initial={{ opacity: 0, y: 28, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 18, scale: 0.97 }}
-            transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
+          <motion.div
+            className="stack-stage"
+            data-hl={accent}
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "100%" }}
+            transition={{ type: "spring", stiffness: 270, damping: 32, mass: 0.9 }}
           >
-            <div className="reader-header">
-              <span className="reader-issue">{essay.issue}</span>
-              <div className="reader-header-actions">
-                <div className="reader-size-controls" role="group" aria-label="Text size">
+            {/* Physical Edge Tabs Resting on the Top Rim of the Stack */}
+            <div className="stack-rim-tabs">
+              <div className="stack-rim-left">
+                {prevEssay && (
                   <button
                     type="button"
-                    className="reader-close"
+                    className="stack-edge-tab icon-trigger"
                     onClick={() => {
-                      sound.playTabTick();
-                      setFontSize((s) => Math.max(14, s - 2));
+                      sound.playPageFlip();
+                      onPrev();
                     }}
-                    aria-label="Decrease reading text size"
+                    title={`Previous: ${prevEssay.title}`}
                   >
-                    A-
+                    <ArrowIcon size={13} direction="left" />
+                    <span className="stack-edge-tab-label">{prevEssay.title}</span>
                   </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className="stack-handle-pill"
+                onClick={() => {
+                  sound.playSheetClose();
+                  onClose();
+                }}
+                aria-label="Put sheet back down"
+                title="Click or press Esc to close"
+              >
+                <span className="stack-handle-bar" aria-hidden="true" />
+              </button>
+
+              <div className="stack-rim-right">
+                {nextEssay && (
                   <button
                     type="button"
-                    className="reader-close"
+                    className="stack-edge-tab icon-trigger"
                     onClick={() => {
-                      sound.playTabTick();
-                      setFontSize((s) => Math.min(23, s + 2));
+                      sound.playPageFlip();
+                      onNext();
                     }}
-                    aria-label="Increase reading text size"
+                    title={`Next: ${nextEssay.title}`}
                   >
-                    A+
+                    <span className="stack-edge-tab-label">{nextEssay.title}</span>
+                    <ArrowIcon size={13} direction="right" />
                   </button>
+                )}
+              </div>
+            </div>
+
+            {/* Subtle Peeking Stacked Paper Layers Behind the Active Sheet */}
+            <div className="stack-layer stack-layer-back-2" aria-hidden="true" />
+            <div className="stack-layer stack-layer-back-1" aria-hidden="true" />
+
+            {/* Active Front Paper Sheet */}
+            <motion.article
+              className="stack-sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="stack-sheet-title"
+            >
+              {/* Hairline reading progress along top edge of paper */}
+              <div className="stack-progress" aria-hidden="true">
+                <span ref={progressRef} />
+              </div>
+
+              {/* Paper Header Rail */}
+              <header className="stack-header">
+                <div className="stack-header-left">
+                  <span className="reading-room-tag">
+                    <CategoryIcon category={essay.category} size={14} />
+                    <span>{essay.category}</span>
+                  </span>
+                  <span className="folio-issue-stamp">
+                    {essay.issue} · {essay.date}
+                  </span>
                 </div>
 
-                <SharePopover
-                  variant="editorial"
-                  align="right"
-                  direction="down"
-                  filename={`salt-and-pixels-${essay.id}`}
-                  options={shareOptions}
-                />
-                <button
-                  ref={closeBtnRef}
-                  type="button"
-                  className="reader-close icon-trigger"
-                  onClick={() => {
-                    sound.playSheetClose();
-                    onClose();
-                  }}
-                >
-                  <span>Close</span>
-                  <CloseIcon size={15} />
-                </button>
-              </div>
-            </div>
+                <div className="stack-header-right">
+                  <div className="folio-size-pill" role="group" aria-label="Text size">
+                    <button
+                      type="button"
+                      className="folio-size-btn"
+                      onClick={() => {
+                        sound.playTabTick();
+                        setFontSize((s) => Math.max(15, s - 2));
+                      }}
+                      aria-label="Decrease reading text size"
+                    >
+                      A−
+                    </button>
+                    <span className="folio-size-sep" aria-hidden="true" />
+                    <button
+                      type="button"
+                      className="folio-size-btn"
+                      onClick={() => {
+                        sound.playTabTick();
+                        setFontSize((s) => Math.min(24, s + 2));
+                      }}
+                      aria-label="Increase reading text size"
+                    >
+                      A+
+                    </button>
+                  </div>
 
-            <div className="reader-progress" aria-hidden="true">
-              <span ref={progressRef} />
-            </div>
-
-            <div ref={scrollRef} className="reader-scroll" data-lenis-prevent onScroll={handleScroll}>
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={essay.id}
-                  initial={{ opacity: 0, x: direction * 24 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: direction * -24 }}
-                  transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-                >
-                  <p className="reader-meta">
-                    <CategoryIcon category={essay.category} size={15} />
-                    <span>
-                      {essay.category} · {essay.date} · {essay.readTime} read
-                    </span>
-                  </p>
-                  <h2 className="reader-title" id="reader-title">
-                    {essay.title}
-                  </h2>
-                  <p className="reader-dek">{essay.excerpt}</p>
-
-                  <RichBody
-                    blocks={essay.body}
-                    fontSize={fontSize}
-                    preserveLineBreaks={essay.category === "salt & ink."}
+                  <SharePopover
+                    variant="editorial"
+                    align="right"
+                    direction="down"
+                    filename={`salt-and-pixels-${essay.id}`}
+                    options={shareOptions}
                   />
 
-                  {/* Live Server-Backed Reaction Bar */}
-                  <div className="reader-reactions-block">
-                    <div className="reader-reactions-row" role="group" aria-label="Reactions">
-                      {REACTIONS.map((rx) => {
-                        const active = Boolean(userPicked[essay.id]?.[rx.key]);
-                        const count = counts[rx.key] ?? 0;
-                        return (
-                          <motion.button
-                            key={rx.key}
-                            type="button"
-                            className={`reaction-pill ${active ? "is-active" : ""}`}
-                            aria-pressed={active}
-                            whileHover={{ y: -2 }}
-                            whileTap={{ scale: 0.92 }}
-                            onClick={() => handleToggleReaction(rx.key)}
-                          >
-                            <span className="reaction-glyph" aria-hidden="true">
-                              {rx.glyph}
-                            </span>
-                            <span className="reaction-label">{rx.label}</span>
-                            <AnimatePresence mode="popLayout" initial={false}>
-                              <motion.span
-                                key={count}
-                                className="reaction-count"
-                                initial={{ opacity: 0, y: -6 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: 6 }}
-                                transition={{ duration: 0.18 }}
-                              >
-                                {count}
-                              </motion.span>
-                            </AnimatePresence>
-                          </motion.button>
-                        );
-                      })}
+                  <motion.button
+                    ref={closeBtnRef}
+                    type="button"
+                    className="folio-close-btn"
+                    aria-label="Close sheet"
+                    whileHover={{ scale: 1.06 }}
+                    whileTap={{ scale: 0.94 }}
+                    onClick={() => {
+                      sound.playSheetClose();
+                      onClose();
+                    }}
+                  >
+                    <CloseIcon size={16} />
+                  </motion.button>
+                </div>
+              </header>
+
+              {/* Scrollable Tactile Paper Sheet with Page-Flip Transitions */}
+              <div ref={scrollRef} className="stack-scroll" data-lenis-prevent onScroll={handleScroll}>
+                <div className="stack-top-wash" aria-hidden="true" />
+
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={essay.id}
+                    className="stack-article"
+                    initial={{ opacity: 0, y: 24, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{
+                      opacity: 0,
+                      x: direction * -56,
+                      rotate: direction * -1.2
+                    }}
+                    transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <div className="stack-hero">
+                      <p className="reading-kicker">
+                        <span>{essay.readTime} read</span>
+                        <span>·</span>
+                        <span>{essay.date}</span>
+                      </p>
+                      <h1 className="stack-title" id="stack-sheet-title">
+                        {essay.title}
+                      </h1>
+                      {essay.excerpt && <p className="reading-dek">{essay.excerpt}</p>}
                     </div>
 
-                    <SharePopover
-                      variant="pill"
-                      align="left"
-                      direction="up"
-                      label="Share postcard"
-                      filename={`salt-and-pixels-${essay.id}`}
-                      options={shareOptions}
-                    />
-                  </div>
-                </motion.div>
-              </AnimatePresence>
+                    <div className="reading-ornament" aria-hidden="true">
+                      <span>·</span>
+                      <span>·</span>
+                      <span>·</span>
+                    </div>
 
-              <div className="reader-footer">
-                <button
-                  type="button"
-                  className="text-cta icon-trigger"
-                  onClick={() => {
-                    sound.playPageFlip();
-                    onPrev();
-                  }}
-                >
-                  <ArrowIcon size={15} direction="left" />
-                  <span>Previous</span>
-                </button>
-                <button
-                  type="button"
-                  className="text-cta icon-trigger"
-                  onClick={() => {
-                    sound.playPageFlip();
-                    onNext();
-                  }}
-                >
-                  <span>Next</span>
-                  <ArrowIcon size={15} direction="right" />
-                </button>
+                    <RichBody
+                      blocks={essay.body}
+                      className="reader-content reading-prose"
+                      fontSize={fontSize}
+                      preserveLineBreaks={essay.category === "salt & ink."}
+                    />
+
+                    {/* Reactions & Share Colophon */}
+                    <div className="reading-colophon">
+                      <div className="reader-reactions-row" role="group" aria-label="Reactions">
+                        {REACTIONS.map((rx) => {
+                          const active = Boolean(userPicked[essay.id]?.[rx.key]);
+                          const count = counts[rx.key] ?? 0;
+                          const isBursting = burstKey?.key === rx.key;
+                          return (
+                            <motion.button
+                              key={rx.key}
+                              type="button"
+                              className={`reaction-pill is-tone-${rx.key} ${active ? "is-active" : ""}`}
+                              aria-pressed={active}
+                              whileHover={{ y: -2 }}
+                              whileTap={{ scale: 0.95 }}
+                              transition={{ type: "spring", stiffness: 200, damping: 20, mass: 1.15 }}
+                              onClick={() => handleToggleReaction(rx.key)}
+                            >
+                              <AnimatePresence>
+                                {isBursting && (
+                                  <motion.span
+                                    key={`halo-${burstKey.id}`}
+                                    className="reaction-halo"
+                                    aria-hidden="true"
+                                    initial={{ opacity: 0.55, scale: 0.65 }}
+                                    animate={{ opacity: 0, scale: 1.7 }}
+                                    exit={{ opacity: 0 }}
+                                    transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+                                  />
+                                )}
+                              </AnimatePresence>
+
+                              <motion.span
+                                className="reaction-glyph"
+                                aria-hidden="true"
+                                animate={
+                                  isBursting
+                                    ? { scale: [1, 1.24, 1], rotate: [0, -7, 4, 0] }
+                                    : { scale: 1, rotate: 0 }
+                                }
+                                transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
+                              >
+                                <ReactionIcon kind={rx.key} active={active} />
+                              </motion.span>
+
+                              <AnimatePresence>
+                                {isBursting && (
+                                  <span key={`motes-${burstKey.id}`} className="reaction-motes" aria-hidden="true">
+                                    <motion.span
+                                      className="reaction-burst"
+                                      initial={{ opacity: 0.85, y: 0, scale: 0.75 }}
+                                      animate={{ opacity: 0, y: -30, scale: 1.15 }}
+                                      exit={{ opacity: 0 }}
+                                      transition={{ duration: 1.15, ease: [0.16, 1, 0.3, 1] }}
+                                    >
+                                      <ReactionIcon kind={rx.key} active={true} />
+                                    </motion.span>
+                                    <motion.span
+                                      className="reaction-mote"
+                                      initial={{ opacity: 0.85, x: 0, y: 0, scale: 0.6 }}
+                                      animate={{ opacity: 0, x: -14, y: -24, scale: 1 }}
+                                      exit={{ opacity: 0 }}
+                                      transition={{ duration: 1.05, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+                                    />
+                                    <motion.span
+                                      className="reaction-mote"
+                                      initial={{ opacity: 0.85, x: 0, y: 0, scale: 0.6 }}
+                                      animate={{ opacity: 0, x: 15, y: -22, scale: 0.9 }}
+                                      exit={{ opacity: 0 }}
+                                      transition={{ duration: 1.12, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+                                    />
+                                  </span>
+                                )}
+                              </AnimatePresence>
+
+                              <span className="reaction-label">{rx.label}</span>
+
+                              <AnimatePresence mode="popLayout" initial={false}>
+                                <motion.span
+                                  key={count}
+                                  className="reaction-count"
+                                  initial={{ opacity: 0, y: 8 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  exit={{ opacity: 0, y: -8 }}
+                                  transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                                >
+                                  {count}
+                                </motion.span>
+                              </AnimatePresence>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+
+                      <SharePopover
+                        variant="pill"
+                        align="left"
+                        direction="up"
+                        label="Share postcard"
+                        filename={`salt-and-pixels-${essay.id}`}
+                        options={shareOptions}
+                      />
+                    </div>
+
+                    {/* Bottom Flip Cards */}
+                    {(prevEssay || nextEssay) && (
+                      <nav className="reading-pager" aria-label="Previous and next sheet">
+                        {prevEssay ? (
+                          <button
+                            type="button"
+                            className="reading-pager-card is-prev icon-trigger"
+                            onClick={() => {
+                              sound.playPageFlip();
+                              onPrev();
+                            }}
+                          >
+                            <span className="reading-pager-dir">
+                              <ArrowIcon size={13} direction="left" />
+                              <span>Previous sheet</span>
+                            </span>
+                            <strong className="reading-pager-title">{prevEssay.title}</strong>
+                          </button>
+                        ) : (
+                          <div />
+                        )}
+
+                        {nextEssay ? (
+                          <button
+                            type="button"
+                            className="reading-pager-card is-next icon-trigger"
+                            onClick={() => {
+                              sound.playPageFlip();
+                              onNext();
+                            }}
+                          >
+                            <span className="reading-pager-dir">
+                              <span>Next sheet</span>
+                              <ArrowIcon size={13} direction="right" />
+                            </span>
+                            <strong className="reading-pager-title">{nextEssay.title}</strong>
+                          </button>
+                        ) : (
+                          <div />
+                        )}
+                      </nav>
+                    )}
+                  </motion.div>
+                </AnimatePresence>
               </div>
-            </div>
-          </motion.article>
+            </motion.article>
+          </motion.div>
         </motion.div>
       )}
     </AnimatePresence>

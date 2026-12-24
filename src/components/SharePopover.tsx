@@ -285,8 +285,22 @@ export function SharePopover({
 
               {canNativeShare && (
                 <button type="button" className="share-social-chip" onClick={handleNativeShare}>
-                  <SendIcon size={14} />
-                  <span>More…</span>
+                  <svg
+                    width={14}
+                    height={14}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.85}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 3v12" />
+                    <path d="m8 7 4-4 4 4" />
+                    <path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
+                  </svg>
+                  <span>Other apps</span>
                 </button>
               )}
             </div>

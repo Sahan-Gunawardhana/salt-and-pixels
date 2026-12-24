@@ -8,6 +8,8 @@ notes-store.json
 visitors-store.json
 reactions-store.json
 posts-store.json
+messages-store.json
+jukebox-store.json
 # Ignore large raw source media in root (optimized copies live in public/assets/)
 meadow_loop.gif
 meadow_loop.mp4
@@ -21,3 +23,10 @@ golden_retriever_512.gif
 Sleepy-Tabby.gif
 Sleepy-Duckling.gif
 Sleepy-Puppy.gif
+duck_jukebox_512.gif
+duck_sitting_jukebox_512.gif
+duck_jukebox_happy.gif
+duck_jukebox_mellow.gif
+duck_jukebox_sad.gif
+duck_jukebox_yearning.gif
+duck_jukebox_rain.gif

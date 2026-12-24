@@ -60,8 +60,9 @@ export function DepixelHeading({
       octx.setTransform(dpr, 0, 0, dpr, 0, 0);
       octx.clearRect(0, 0, cachedW, cachedH);
 
+      const isNight = document.documentElement.getAttribute("data-theme") === "night";
       octx.font = `${style.fontStyle} ${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
-      octx.fillStyle = style.color || "#1a1c1e";
+      octx.fillStyle = isNight ? "#ffffff" : style.color || "#1a1c1e";
       octx.textBaseline = "top";
 
       // Match the exact line count of the real DOM heading so single-line headings
@@ -149,14 +150,20 @@ export function DepixelHeading({
     const onResize = () => rasterizeHeading();
     window.addEventListener("resize", onResize);
 
-    // Re-rasterize when Day/Night theme changes so canvas ink matches immediately
-    const themeObserver = new MutationObserver(() => rasterizeHeading());
+    // Re-rasterize when Day/Night theme changes so canvas pixels switch to crisp white in dark mode
+    let themeRaf = 0;
+    const themeObserver = new MutationObserver(() => {
+      rasterizeHeading();
+      cancelAnimationFrame(themeRaf);
+      themeRaf = requestAnimationFrame(() => rasterizeHeading());
+    });
     themeObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme"]
     });
 
     return () => {
+      cancelAnimationFrame(themeRaf);
       window.removeEventListener("resize", onResize);
       themeObserver.disconnect();
       st.kill();

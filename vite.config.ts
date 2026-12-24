@@ -5,6 +5,16 @@ import path from "node:path";
 import crypto from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { DateTime } from "luxon";
+import {
+  RegExpMatcher,
+  englishDataset,
+  englishRecommendedTransformers
+} from "obscenity";
+
+const obscenityMatcher = new RegExpMatcher({
+  ...englishDataset.build(),
+  ...englishRecommendedTransformers
+});
 
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 // Anchor to the server's current 30-minute window so slot 0 starts on the opening headline
@@ -122,6 +132,525 @@ function serverClockPlugin(): Plugin {
   const VISITORS_FILE = path.resolve(process.cwd(), "visitors-store.json");
   const REACTIONS_FILE = path.resolve(process.cwd(), "reactions-store.json");
   const POSTS_FILE = path.resolve(process.cwd(), "posts-store.json");
+  const MESSAGES_FILE = path.resolve(process.cwd(), "messages-store.json");
+  const JUKEBOX_FILE = path.resolve(process.cwd(), "jukebox-store.json");
+
+  const classifySongByGenre = (genre = ""): string => {
+    // Store the clean raw iTunes genre so the client Mood Engine can combine exact genre + title + acoustics
+    return genre.trim().slice(0, 32);
+  };
+
+  interface StoredTrack {
+    id: string;
+    provider: "spotify" | "youtube" | "itunes";
+    trackId: string;
+    url: string;
+    title: string;
+    artist: string;
+    thumb: string;
+    toName?: string;
+    tag?: string;
+    note: string;
+    dayKey: string;
+    ipHash: string;
+    createdAt: number;
+  }
+
+  const loadJukebox = (): StoredTrack[] => {
+    try {
+      if (fs.existsSync(JUKEBOX_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(JUKEBOX_FILE, "utf8"));
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // start empty
+    }
+    return [];
+  };
+
+  const saveJukebox = (tracks: StoredTrack[]) => {
+    fs.writeFileSync(JUKEBOX_FILE, JSON.stringify(tracks.slice(0, 100), null, 2), "utf8");
+  };
+
+  const parseMusicLink = (
+    rawUrl: string
+  ): { provider: "spotify" | "youtube"; trackId: string; canonicalUrl: string } | null => {
+    try {
+      const parsed = new URL(rawUrl.trim());
+      if (parsed.protocol !== "https:") return null;
+      const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+      if (host === "open.spotify.com") {
+        const m = parsed.pathname.match(/^\/(?:intl-[a-z]+\/)?track\/([a-zA-Z0-9]{10,32})/);
+        if (!m) return null;
+        return {
+          provider: "spotify",
+          trackId: m[1],
+          canonicalUrl: `https://open.spotify.com/track/${m[1]}`
+        };
+      }
+      if (host === "youtu.be") {
+        const id = parsed.pathname.replace(/^\/+/, "").split("/")[0];
+        if (!/^[a-zA-Z0-9_-]{11}$/.test(id)) return null;
+        return {
+          provider: "youtube",
+          trackId: id,
+          canonicalUrl: `https://www.youtube.com/watch?v=${id}`
+        };
+      }
+      if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
+        const id = parsed.searchParams.get("v") || "";
+        if (!/^[a-zA-Z0-9_-]{11}$/.test(id)) return null;
+        return {
+          provider: "youtube",
+          trackId: id,
+          canonicalUrl: `https://www.youtube.com/watch?v=${id}`
+        };
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  };
+
+  const findItunesPreview = async (title: string, artist: string): Promise<string> => {
+    try {
+      const q = `${title} ${artist}`.trim().slice(0, 80);
+      if (!q) return "";
+      const res = await fetch(
+        `https://itunes.apple.com/search?media=music&entity=song&limit=1&term=${encodeURIComponent(q)}`
+      );
+      if (!res.ok) return "";
+      const data = (await res.json()) as { results?: Array<{ previewUrl?: string }> };
+      const p = data.results?.[0]?.previewUrl;
+      return typeof p === "string" && p.startsWith("https://") ? p : "";
+    } catch {
+      return "";
+    }
+  };
+
+  const fetchMusicMeta = async (provider: "spotify" | "youtube", canonicalUrl: string) => {
+    try {
+      const oembedUrl =
+        provider === "spotify"
+          ? `https://open.spotify.com/oembed?url=${encodeURIComponent(canonicalUrl)}`
+          : `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`;
+      const res = await fetch(oembedUrl);
+      if (!res.ok) throw new Error("oembed");
+      const data = (await res.json()) as {
+        title?: string;
+        author_name?: string;
+        thumbnail_url?: string;
+      };
+      const title = String(data.title || "Untitled track").slice(0, 120);
+      const artist = String(data.author_name || (provider === "spotify" ? "Spotify" : "YouTube")).slice(
+        0,
+        80
+      );
+      const previewUrl = await findItunesPreview(title, artist);
+      return {
+        title,
+        artist,
+        thumb:
+          typeof data.thumbnail_url === "string" && data.thumbnail_url.startsWith("https://")
+            ? data.thumbnail_url.slice(0, 300)
+            : "",
+        previewUrl
+      };
+    } catch {
+      return {
+        title: provider === "spotify" ? "Spotify track" : "YouTube video",
+        artist: provider === "spotify" ? "Spotify" : "YouTube",
+        thumb: "",
+        previewUrl: ""
+      };
+    }
+  };
+
+  const jukeboxHandler = async (req: IncomingMessage, res: ServerResponse) => {
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Cache-Control", "no-store");
+    const parsedReqUrl = new URL(req.url || "/", "http://localhost");
+
+    if (parsedReqUrl.pathname === "/search" && req.method === "GET") {
+      const q = (parsedReqUrl.searchParams.get("q") || "").trim().slice(0, 80);
+      if (q.length < 2) {
+        res.end(JSON.stringify({ results: [] }));
+        return;
+      }
+      try {
+        const apiRes = await fetch(
+          `https://itunes.apple.com/search?media=music&entity=song&limit=6&term=${encodeURIComponent(q)}`
+        );
+        if (!apiRes.ok) {
+          res.end(JSON.stringify({ results: [] }));
+          return;
+        }
+        const data = (await apiRes.json()) as {
+          results?: Array<{
+            trackId?: number;
+            trackName?: string;
+            artistName?: string;
+            artworkUrl100?: string;
+            previewUrl?: string;
+            trackViewUrl?: string;
+          }>;
+        };
+        const results = (data.results || [])
+          .filter((r) => r.trackId && r.trackName && r.artistName)
+          .map((r) => ({
+            provider: "itunes" as const,
+            trackId: String(r.trackId),
+            title: String(r.trackName).slice(0, 120),
+            artist: String(r.artistName).slice(0, 80),
+            thumb: String(r.artworkUrl100 || "").replace("100x100bb", "200x200bb"),
+            previewUrl: String(r.previewUrl || ""),
+            url: String(r.trackViewUrl || "https://music.apple.com/")
+          }));
+        res.end(JSON.stringify({ results }));
+      } catch {
+        res.end(JSON.stringify({ results: [] }));
+      }
+      return;
+    }
+
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const rawIp = String(req.socket?.remoteAddress || "local");
+    const ipHash = crypto
+      .createHash("sha256")
+      .update(`jukebox:${dayKey}:${rawIp}`)
+      .digest("hex")
+      .slice(0, 20);
+
+    if (req.method === "GET") {
+      const all = loadJukebox();
+      // Local dev bypass: allow adding unlimited test songs on localhost
+      res.end(
+        JSON.stringify({
+          tracks: all.slice(0, 60).map(({ dayKey: _d, ipHash: _i, ...pub }) => pub),
+          addedToday: false
+        })
+      );
+      return;
+    }
+
+    if (req.method === "POST") {
+      try {
+        const data = await readJsonBody(req, 1024);
+        let provider: "spotify" | "youtube" | "itunes";
+        let trackId: string;
+        let canonicalUrl: string;
+        let meta: { title: string; artist: string; thumb: string; genre?: string };
+
+        if (data.itunesTrackId) {
+          const tid = String(data.itunesTrackId).trim();
+          if (!/^\d{4,16}$/.test(tid)) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ error: "Invalid song selection." }));
+            return;
+          }
+          const lookupRes = await fetch(`https://itunes.apple.com/lookup?id=${encodeURIComponent(tid)}`);
+          const lookupData = (await lookupRes.json()) as {
+            results?: Array<{
+              trackId?: number;
+              trackName?: string;
+              artistName?: string;
+              primaryGenreName?: string;
+              artworkUrl100?: string;
+              previewUrl?: string;
+              trackViewUrl?: string;
+            }>;
+          };
+          const item = lookupData.results?.[0];
+          if (!item?.trackId || !item.trackName) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ error: "Couldn't find that song." }));
+            return;
+          }
+          const preview =
+            typeof item.previewUrl === "string" && item.previewUrl.startsWith("https://")
+              ? item.previewUrl
+              : "";
+          const viewUrl =
+            typeof item.trackViewUrl === "string" && item.trackViewUrl.startsWith("https://")
+              ? item.trackViewUrl
+              : "https://music.apple.com/";
+          provider = "itunes";
+          trackId = String(item.trackId);
+          canonicalUrl = preview ? `${preview}|${viewUrl}` : viewUrl;
+          meta = {
+            title: String(item.trackName).slice(0, 120),
+            artist: String(item.artistName || "Apple Music").slice(0, 80),
+            thumb: String(item.artworkUrl100 || "").replace("100x100bb", "200x200bb").slice(0, 300),
+            genre: String(item.primaryGenreName || "")
+          };
+        } else {
+          const music = parseMusicLink(String(data.url || ""));
+          if (!music) {
+            res.statusCode = 400;
+            res.end(
+              JSON.stringify({ error: "Search for a song or paste a direct Spotify / YouTube link." })
+            );
+            return;
+          }
+          provider = music.provider;
+          trackId = music.trackId;
+          const fetched = await fetchMusicMeta(music.provider, music.canonicalUrl);
+          canonicalUrl = fetched.previewUrl
+            ? `${fetched.previewUrl}|${music.canonicalUrl}`
+            : music.canonicalUrl;
+          meta = { title: fetched.title, artist: fetched.artist, thumb: fetched.thumb };
+        }
+
+        const rawTo = String(data.toName || "")
+          .trim()
+          .replace(/^to\s+/i, "")
+          .slice(0, 32);
+        const rawNote = String(data.note || "").trim().slice(0, 80);
+
+        if (rawTo) {
+          const toErr = checkCreatorNoteSafety(rawTo, "");
+          if (toErr) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ error: toErr }));
+            return;
+          }
+        }
+        if (rawNote) {
+          const noteErr = checkCreatorNoteSafety("", rawNote);
+          if (noteErr) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ error: noteErr }));
+            return;
+          }
+        }
+        const cleanTo = rawTo.replace(/<[^>]*>/g, "");
+        const cleanNote = rawNote.replace(/<[^>]*>/g, "");
+        const cleanTag = classifySongByGenre(meta.genre || "");
+        const existing = loadJukebox();
+        // Local dev bypass: 1/day limit disabled locally for testing (enforced in prod Worker)
+        if (existing.some((t) => t.provider === provider && t.trackId === trackId)) {
+          res.statusCode = 409;
+          res.end(JSON.stringify({ error: "That track is already on the playlist!" }));
+          return;
+        }
+        const track: StoredTrack = {
+          id: `t-${Date.now().toString(36)}-${crypto.randomBytes(2).toString("hex")}`,
+          provider,
+          trackId,
+          url: canonicalUrl,
+          title: meta.title,
+          artist: meta.artist,
+          thumb: meta.thumb,
+          toName: cleanTo,
+          tag: cleanTag,
+          note: cleanNote,
+          dayKey,
+          ipHash,
+          createdAt: Date.now()
+        };
+        saveJukebox([track, ...existing]);
+        const { dayKey: _d, ipHash: _i, ...pub } = track;
+        res.statusCode = 201;
+        res.end(JSON.stringify({ track: pub, addedToday: false }));
+      } catch {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: "Invalid request." }));
+      }
+      return;
+    }
+
+    res.statusCode = 405;
+    res.end(JSON.stringify({ error: "Method not allowed." }));
+  };
+
+  interface StoredMessage {
+    id: string;
+    sender: string;
+    text: string;
+    read: boolean;
+    createdAt: number;
+  }
+
+  const loadMessages = (): StoredMessage[] => {
+    try {
+      if (fs.existsSync(MESSAGES_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(MESSAGES_FILE, "utf8"));
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // start empty
+    }
+    return [];
+  };
+
+  const saveMessages = (msgs: StoredMessage[]) => {
+    fs.writeFileSync(MESSAGES_FILE, JSON.stringify(msgs.slice(0, 200), null, 2), "utf8");
+  };
+
+  const BLOCKED_LINK_HOSTS = new Set([
+    "bit.ly",
+    "tinyurl.com",
+    "t.co",
+    "goo.gl",
+    "rb.gy",
+    "is.gd",
+    "cutt.ly",
+    "shorturl.at",
+    "ow.ly",
+    "buff.ly",
+    "grabify.link",
+    "iplogger.org",
+    "iplogger.com",
+    "2no.co",
+    "blasze.tk",
+    "ps3cfw.com",
+    "yip.su",
+    "ezstat.ru",
+    "02ip.ru"
+  ]);
+  const RISKY_LINK_TLDS = new Set([
+    "tk",
+    "ml",
+    "ga",
+    "cf",
+    "gq",
+    "zip",
+    "mov",
+    "exe",
+    "top",
+    "click",
+    "work",
+    "ru",
+    "su",
+    "xyz"
+  ]);
+  const MALWARE_EXT_RE =
+    /\.(exe|msi|bat|cmd|scr|apk|dmg|pkg|sh|ps1|vbs|jar|zip|rar|7z|iso|lnk|dll|com|pif|hta)(\?|#|$)/i;
+  const DANGEROUS_SCHEME_RE = /\b(javascript|data|vbscript|file|blob):/i;
+  const URL_IN_NOTE_RE = /https?:\/\/[^\s<>"')]+/gi;
+  const NOTE_HATE_PATTERN =
+    /\b(nigger\w*|nigga\w*|faggot\w*|fag\b|chink\w*|spic\w*|kike\w*|wetback\w*|retard\w*|tranny\w*|nazi\w*|hitler\w*|swastika\w*|heil\b|rape\w*|rapist\w*|pedo\w*|kys\b|white\s*power|1488|gas\s*the\s*jews|lynch\w*)\b|\b(kill\s*(your\s*self|ur\s*self|yourself|urself|you|u\b)|go\s+die|please\s+die|die\s+please|just\s+die|die\s+already|hope\s+(you|u)\s+die|wish\s+(you|u)\s+(would\s+)?die|should\s+die|drop\s+dead|end\s+(your\s*self|yourself|urself)|off\s+(your\s*self|yourself|urself)|hang\s+(your\s*self|yourself|urself)|shoot\s+(your\s*self|yourself|urself)|cut\s+(your\s*self|yourself|urself)|unalive\s+(your\s*self|yourself|urself)|drink\s+bleach|jump\s+off\s+a\s+(bridge|cliff|building)|burn\s+in\s+hell|rot\s+in\s+hell|go\s+to\s+hell|i\s+hate\s+(you|u)\b|everyone\s+hates\s+(you|u)\b|nobody\s+(likes|loves|cares\s+about)\s+(you|u)\b|(you\s+are|youre|ur)\s+(worthless|trash|garbage|pathetic|disgusting|a\s+loser)|piece\s+of\s+(trash|garbage|crap)|stfu\b|gtfo\b|shut\s+the\s+f\w*\s+up|you\s+suck)\b/i;
+  const NOTE_PROFANITY_PATTERN =
+    /\b(fuck\w*|shit\w*|bitch\w*|asshole\w*|bastard\w*|cunt\w*|dick\w*|cock\w*|pussy\w*|whore\w*|slut\w*|motherfuck\w*|bullshit\w*|dumbass\w*|jackass\w*|dipshit\w*|wanker\w*|twat\w*)\b/i;
+
+  const NOTE_SQLI_RE =
+    /(\b(union\s+all\s+select|union\s+select|select\s+.+\s+from|drop\s+(table|database)|delete\s+from|insert\s+into|update\s+\w+\s+set|alter\s+table|truncate\s+table|information_schema|xp_cmdshell|waitfor\s+delay|benchmark\s*\(|sleep\s*\()\b|('|"|`)\s*(or|and)\s*('|"|`)?\d+\s*=\s*\d+|('|"|`)\s*(or|and)\s+\1?\w+\1?\s*=\s*\1?\w+|;\s*--|\/\*[\s\S]*?\*\/)/i;
+  const NOTE_XSS_RE =
+    /(<\s*\/?\s*(script|iframe|object|embed|svg|img|link|style|meta|form|input)\b|\bon(error|load|click|mouseover|focus|blur|submit)\s*=|\b(document\.cookie|window\.location|localStorage|sessionStorage|eval\s*\(|alert\s*\())/i;
+  const SAFE_SENDER_RE = /^[\p{L}\p{N}\s.'_-]{1,40}$/u;
+
+  const checkCreatorNoteSafety = (sender: string, text: string): string | null => {
+    const raw = `${sender} ${text}`;
+    if (NOTE_SQLI_RE.test(raw)) {
+      return "Nice try, Bobby Tables — parameterized queries already beat you to it.";
+    }
+    if (NOTE_XSS_RE.test(raw) || DANGEROUS_SCHEME_RE.test(raw)) {
+      return "Not the script tag on a cozy little blog. Nice try though.";
+    }
+    if (sender) {
+      if (
+        URL_IN_NOTE_RE.test(sender) ||
+        /www\./i.test(sender) ||
+        /\b[a-z0-9-]{2,}\.(com|net|org|io|co|gg|me|xyz|ly|to|tv|app|dev|ai|link)\b/i.test(sender)
+      ) {
+        return "Keep links out of the name box.";
+      }
+      if (!SAFE_SENDER_RE.test(sender)) {
+        return "Keep the name simple — letters, numbers, spaces, or a dot/hyphen.";
+      }
+    }
+    const urls = text.match(URL_IN_NOTE_RE) || [];
+    if (urls.length > 2) return "Keep it to at most two links.";
+    for (const u of urls) {
+      try {
+        const parsed = new URL(u);
+        if (parsed.protocol !== "https:") return "Only https:// links are allowed.";
+        if (parsed.username || parsed.password) return "Obfuscated links aren't allowed.";
+        const host = parsed.hostname.toLowerCase();
+        if (!host.includes(".") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":")) {
+          return "Direct IP links aren't allowed.";
+        }
+        if (host.split(".").some((l) => l.startsWith("xn--"))) return "Punycode links aren't allowed.";
+        if (
+          BLOCKED_LINK_HOSTS.has(host) ||
+          Array.from(BLOCKED_LINK_HOSTS).some((b) => host.endsWith(`.${b}`))
+        ) {
+          return "Shortened or tracking links aren't allowed — paste the direct link.";
+        }
+        const tld = host.split(".").pop() || "";
+        if (RISKY_LINK_TLDS.has(tld) || MALWARE_EXT_RE.test(parsed.pathname)) {
+          return "That link looks unsafe and isn't allowed.";
+        }
+      } catch {
+        return "Malformed link.";
+      }
+    }
+    const withoutUrls = raw.replace(URL_IN_NOTE_RE, " ");
+    const cleaned = withoutUrls
+      .replace(/[\u200B-\u200D\uFEFF]/g, "")
+      .toLowerCase()
+      .replace(/0/g, "o")
+      .replace(/[1!|]/g, "i")
+      .replace(/3/g, "e")
+      .replace(/[4@]/g, "a")
+      .replace(/[5$]/g, "s")
+      .replace(/7/g, "t")
+      .replace(/([a-z])\1{2,}/g, "$1$1");
+    const compact = cleaned.replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ");
+    const collapsed = cleaned.replace(/[^a-z]/g, "");
+    if (NOTE_HATE_PATTERN.test(compact) || NOTE_HATE_PATTERN.test(collapsed)) {
+      return "So much hate for how tall you are. Leave the venom outside.";
+    }
+    if (
+      obscenityMatcher.hasMatch(withoutUrls) ||
+      obscenityMatcher.hasMatch(compact) ||
+      obscenityMatcher.hasMatch(collapsed)
+    ) {
+      return "Watch the language, Duckie is literally right there.";
+    }
+    return null;
+  };
+
+  const publicMessagesHandler = async (req: IncomingMessage, res: ServerResponse) => {
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Cache-Control", "no-store");
+    if (req.method !== "POST") {
+      res.statusCode = 405;
+      res.end(JSON.stringify({ error: "Method not allowed." }));
+      return;
+    }
+    try {
+      const data = await readJsonBody(req, 1024);
+      const rawSender = String(data.sender || "").trim().slice(0, 40);
+      const rawText = String(data.text || "").trim().slice(0, 500);
+      if (rawText.length < 2) {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: "Write a short note first." }));
+        return;
+      }
+      const filterErr = checkCreatorNoteSafety(rawSender, rawText);
+      if (filterErr) {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: filterErr }));
+        return;
+      }
+      const sender = rawSender.replace(/<[^>]*>/g, "");
+      const text = rawText.replace(/<[^>]*>/g, "");
+      const msg: StoredMessage = {
+        id: `m-${Date.now().toString(36)}-${crypto.randomBytes(2).toString("hex")}`,
+        sender,
+        text,
+        read: false,
+        createdAt: Date.now()
+      };
+      saveMessages([msg, ...loadMessages()]);
+      res.statusCode = 201;
+      res.end(JSON.stringify({ ok: true, id: msg.id }));
+    } catch {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ error: "Invalid request." }));
+    }
+  };
   const VALID_REACTIONS = new Set(["heart", "coffee", "spark", "smile"]);
   const VALID_CATEGORIES = new Set([
     "salt & ink.",
@@ -392,6 +921,35 @@ ${items}
 
     if (reqPath === "/me" && req.method === "GET") {
       res.end(JSON.stringify({ user }));
+      return;
+    }
+
+    if (reqPath === "/messages" && req.method === "GET") {
+      res.end(JSON.stringify({ messages: loadMessages() }));
+      return;
+    }
+
+    const msgMatch = reqPath.match(/^\/messages\/([a-zA-Z0-9_-]{1,64})$/);
+    if (msgMatch) {
+      const mid = msgMatch[1];
+      const existing = loadMessages();
+      if (req.method === "PATCH") {
+        saveMessages(existing.map((m) => (m.id === mid ? { ...m, read: true } : m)));
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      if (req.method === "DELETE") {
+        saveMessages(existing.filter((m) => m.id !== mid));
+        res.end(JSON.stringify({ deleted: mid }));
+        return;
+      }
+    }
+
+    const jukeboxMatch = reqPath.match(/^\/jukebox\/([a-zA-Z0-9_-]{1,64})$/);
+    if (jukeboxMatch && req.method === "DELETE") {
+      const tid = jukeboxMatch[1];
+      saveJukebox(loadJukebox().filter((t) => t.id !== tid));
+      res.end(JSON.stringify({ deleted: tid }));
       return;
     }
 
@@ -834,6 +1392,8 @@ ${items}
       server.middlewares.use("/rss.xml", rssHandler);
       server.middlewares.use("/sitemap.xml", sitemapHandler);
       server.middlewares.use("/api/posts", publicPostsHandler);
+      server.middlewares.use("/api/messages", publicMessagesHandler);
+      server.middlewares.use("/api/jukebox", jukeboxHandler);
       server.middlewares.use("/api/admin", adminPostsHandler);
     },
     configurePreviewServer(server) {
@@ -845,6 +1405,8 @@ ${items}
       server.middlewares.use("/rss.xml", rssHandler);
       server.middlewares.use("/sitemap.xml", sitemapHandler);
       server.middlewares.use("/api/posts", publicPostsHandler);
+      server.middlewares.use("/api/messages", publicMessagesHandler);
+      server.middlewares.use("/api/jukebox", jukeboxHandler);
       server.middlewares.use("/api/admin", adminPostsHandler);
     }
   };
@@ -852,6 +1414,19 @@ ${items}
 
 export default defineConfig({
   plugins: [react(), serverClockPlugin()],
+  build: {
+    target: "es2020",
+    cssCodeSplit: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "vendor-react": ["react", "react-dom"],
+          "vendor-motion": ["motion"],
+          "vendor-gsap": ["gsap"]
+        }
+      }
+    }
+  },
   server: {
     port: 5173
   }
