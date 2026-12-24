@@ -442,14 +442,7 @@ async function checkAdminSession(
   );
   if (!hasAnySecret) {
     return {
-      error: jsonResponse(
-        {
-          error:
-            "Account passwords aren't set yet. In Cloudflare Dashboard → salt-and-pixels → Settings → Variables and Secrets, add Secrets named PASS_SAHAN and PASS_SENALI.",
-          needsSetup: true
-        },
-        503
-      )
+      error: jsonResponse({ error: "Sign-in is currently unavailable." }, 503)
     };
   }
 
@@ -610,22 +603,18 @@ function handleRobots(url: URL): Response {
 User-agent: Googlebot
 Allow: /
 Disallow: /api/
-Disallow: /_studio-9x4k2m
 
 User-agent: Bingbot
 Allow: /
 Disallow: /api/
-Disallow: /_studio-9x4k2m
 
 User-agent: DuckDuckBot
 Allow: /
 Disallow: /api/
-Disallow: /_studio-9x4k2m
 
 User-agent: Applebot
 Allow: /
 Disallow: /api/
-Disallow: /_studio-9x4k2m
 
 # Block AI training & bulk content-scraping bots
 User-agent: GPTBot
@@ -662,7 +651,6 @@ Disallow: /
 User-agent: *
 Allow: /
 Disallow: /api/
-Disallow: /_studio-9x4k2m
 
 Sitemap: ${url.origin}/sitemap.xml
 `;
@@ -1713,14 +1701,7 @@ async function handleAdminRoutes(
       env.PASS_SAHAN?.trim() || env.PASS_SENALI?.trim() || env.ADMIN_TOKEN?.trim()
     );
     if (!hasAnySecret) {
-      return jsonResponse(
-        {
-          error:
-            "Account passwords aren't set yet. In Cloudflare Dashboard → salt-and-pixels → Settings → Variables and Secrets, add Secrets named PASS_SAHAN and PASS_SENALI.",
-          needsSetup: true
-        },
-        503
-      );
+      return jsonResponse({ error: "Sign-in is currently unavailable." }, 503);
     }
 
     const failEntry = adminFailRateMap.get(clientIp);
@@ -1747,13 +1728,7 @@ async function handleAdminRoutes(
 
     const expectedPass = env[account.secretKey]?.trim() || env.ADMIN_TOKEN?.trim();
     if (!expectedPass) {
-      return jsonResponse(
-        {
-          error: `Account password secret is not configured yet in Cloudflare Secrets.`,
-          needsSetup: true
-        },
-        503
-      );
+      return jsonResponse({ error: "Sign-in is currently unavailable." }, 503);
     }
 
     if (!password || !timingSafeEqual(password, expectedPass)) {
