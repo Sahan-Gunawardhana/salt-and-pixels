@@ -121,7 +121,220 @@ function serverClockPlugin(): Plugin {
   const NOTES_FILE = path.resolve(process.cwd(), "notes-store.json");
   const VISITORS_FILE = path.resolve(process.cwd(), "visitors-store.json");
   const REACTIONS_FILE = path.resolve(process.cwd(), "reactions-store.json");
+  const POSTS_FILE = path.resolve(process.cwd(), "posts-store.json");
   const VALID_REACTIONS = new Set(["heart", "coffee", "spark", "smile"]);
+  const VALID_CATEGORIES = new Set([
+    "salt & ink.",
+    "salt & silence.",
+    "salt & curiosity.",
+    "salt & elsewhere.",
+    "salt & static."
+  ]);
+
+  interface StoredPost {
+    id: string;
+    issue: string;
+    category: string;
+    date: string;
+    readTime: string;
+    title: string;
+    excerpt: string;
+    body: string[];
+    published: boolean;
+    createdAt: number;
+  }
+
+  const loadPosts = (): StoredPost[] => {
+    try {
+      if (fs.existsSync(POSTS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(POSTS_FILE, "utf8"));
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // start empty
+    }
+    return [];
+  };
+
+  const savePosts = (posts: StoredPost[]) => {
+    fs.writeFileSync(POSTS_FILE, JSON.stringify(posts, null, 2), "utf8");
+  };
+
+  const slugifyTitle = (title: string): string => {
+    const base = title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48);
+    return base || `post-${Date.now().toString(36)}`;
+  };
+
+  const parseBodyParagraphs = (raw: unknown): string[] => {
+    if (Array.isArray(raw)) return raw.map((s) => String(s).trim()).filter(Boolean).slice(0, 200);
+    return String(raw ?? "")
+      .replace(/\r\n/g, "\n")
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .slice(0, 200);
+  };
+
+  const estimateReadTime = (paragraphs: string[]): string => {
+    const words = paragraphs.join(" ").trim().split(/\s+/).filter(Boolean).length;
+    return `${Math.max(1, Math.round(words / 200))} min`;
+  };
+
+  const readJsonBody = (req: IncomingMessage, maxBytes = 65_536): Promise<Record<string, unknown>> =>
+    new Promise((resolve, reject) => {
+      let raw = "";
+      let tooLarge = false;
+      req.on("data", (chunk: Buffer) => {
+        raw += chunk.toString("utf8");
+        if (raw.length > maxBytes) tooLarge = true;
+      });
+      req.on("end", () => {
+        if (tooLarge) return reject(new Error("TOO_LARGE"));
+        try {
+          resolve(raw ? (JSON.parse(raw) as Record<string, unknown>) : {});
+        } catch {
+          reject(new Error("INVALID_JSON"));
+        }
+      });
+    });
+
+  const publicPostsHandler = (req: IncomingMessage, res: ServerResponse) => {
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (req.method !== "GET") {
+      res.statusCode = 405;
+      res.end(JSON.stringify({ error: "Method not allowed." }));
+      return;
+    }
+    const posts = loadPosts()
+      .filter((p) => p.published)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    res.end(JSON.stringify({ posts }));
+  };
+
+  const adminPostsHandler = async (req: IncomingMessage, res: ServerResponse) => {
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+
+    const expected = (process.env.ADMIN_TOKEN || "dev").trim();
+    const header = String(req.headers.authorization || "");
+    const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+    if (!token || token !== expected) {
+      res.statusCode = 401;
+      res.end(JSON.stringify({ error: "Wrong passphrase. (Local dev default is \"dev\".)" }));
+      return;
+    }
+
+    const reqPath = (req.url || "/").split("?")[0];
+
+    if (reqPath === "/verify" && req.method === "POST") {
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (reqPath === "/posts" && req.method === "GET") {
+      const posts = loadPosts().sort((a, b) => b.createdAt - a.createdAt);
+      res.end(JSON.stringify({ posts }));
+      return;
+    }
+
+    if (reqPath === "/posts" && req.method === "POST") {
+      try {
+        const data = await readJsonBody(req);
+        const title = String(data.title || "").trim().slice(0, 180);
+        const category = String(data.category || "").trim();
+        const body = parseBodyParagraphs(data.body);
+        if (!title || !VALID_CATEGORIES.has(category) || body.length === 0) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ error: "Title, room, and at least one paragraph are required." }));
+          return;
+        }
+        const existing = loadPosts();
+        let id = slugifyTitle(String(data.id || title));
+        if (existing.some((p) => p.id === id)) {
+          id = `${id.slice(0, 40)}-${(Date.now() % 10000).toString(36)}`;
+        }
+        const post: StoredPost = {
+          id,
+          issue: String(data.issue || "").trim() || `No. ${String(existing.length + 1).padStart(2, "0")}`,
+          category,
+          date: String(data.date || "").trim() || DateTime.now().toFormat("LLL d, yyyy"),
+          readTime: String(data.readTime || "").trim() || estimateReadTime(body),
+          title,
+          excerpt: String(data.excerpt || "").trim() || body[0].replace(/^>\s*/, "").slice(0, 160),
+          body,
+          published: data.published !== false,
+          createdAt: Date.now()
+        };
+        savePosts([post, ...existing]);
+        res.statusCode = 201;
+        res.end(JSON.stringify({ post }));
+      } catch {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: "Invalid request." }));
+      }
+      return;
+    }
+
+    const match = reqPath.match(/^\/posts\/([a-zA-Z0-9_-]{1,64})$/);
+    if (match) {
+      const id = match[1];
+      const existing = loadPosts();
+      const idx = existing.findIndex((p) => p.id === id);
+
+      if (req.method === "PUT") {
+        if (idx === -1) {
+          res.statusCode = 404;
+          res.end(JSON.stringify({ error: "Post not found." }));
+          return;
+        }
+        try {
+          const data = await readJsonBody(req);
+          const title = String(data.title || "").trim().slice(0, 180);
+          const category = String(data.category || "").trim();
+          const body = parseBodyParagraphs(data.body);
+          if (!title || !VALID_CATEGORIES.has(category) || body.length === 0) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ error: "Title, room, and at least one paragraph are required." }));
+            return;
+          }
+          const updated: StoredPost = {
+            ...existing[idx],
+            issue: String(data.issue || "").trim() || existing[idx].issue,
+            category,
+            date: String(data.date || "").trim() || existing[idx].date,
+            readTime: String(data.readTime || "").trim() || estimateReadTime(body),
+            title,
+            excerpt: String(data.excerpt || "").trim() || body[0].replace(/^>\s*/, "").slice(0, 160),
+            body,
+            published: data.published !== false
+          };
+          existing[idx] = updated;
+          savePosts(existing);
+          res.end(JSON.stringify({ post: updated }));
+        } catch {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ error: "Invalid request." }));
+        }
+        return;
+      }
+
+      if (req.method === "DELETE") {
+        savePosts(existing.filter((p) => p.id !== id));
+        res.end(JSON.stringify({ deleted: id }));
+        return;
+      }
+    }
+
+    res.statusCode = 404;
+    res.end(JSON.stringify({ error: "Not found." }));
+  };
 
   const loadReactions = (): Record<string, Record<string, number>> => {
     try {
@@ -461,6 +674,8 @@ function serverClockPlugin(): Plugin {
       server.middlewares.use("/api/notes", notesHandler);
       server.middlewares.use("/api/visitors", visitorsHandler);
       server.middlewares.use("/api/reactions", reactionsHandler);
+      server.middlewares.use("/api/posts", publicPostsHandler);
+      server.middlewares.use("/api/admin", adminPostsHandler);
     },
     configurePreviewServer(server) {
       server.middlewares.use("/api/server-time", handler);
@@ -468,6 +683,8 @@ function serverClockPlugin(): Plugin {
       server.middlewares.use("/api/notes", notesHandler);
       server.middlewares.use("/api/visitors", visitorsHandler);
       server.middlewares.use("/api/reactions", reactionsHandler);
+      server.middlewares.use("/api/posts", publicPostsHandler);
+      server.middlewares.use("/api/admin", adminPostsHandler);
     }
   };
 }

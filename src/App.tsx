@@ -17,6 +17,7 @@ import { CategoriesSection } from "./components/CategoriesSection";
 import { EssayArchive } from "./components/EssayArchive";
 import { ReaderSheet } from "./components/ReaderSheet";
 import { ShelfRoomPage, CATEGORY_SLUGS, categoryFromPathname } from "./components/ShelfRoomPage";
+import { AdminCmsPage } from "./components/AdminCmsPage";
 import { SiteFooter } from "./components/SiteFooter";
 import {
   CloseIcon,
@@ -27,7 +28,7 @@ import { sound } from "./utils/sound";
 
 gsap.registerPlugin(ScrollTrigger);
 
-type AppRoute = "home" | Category;
+type AppRoute = "home" | "admin" | Category;
 
 const THEME_STORAGE_KEY = "salt-pixels-theme";
 
@@ -43,6 +44,8 @@ function readStoredTheme(): boolean | null {
 }
 
 function resolveRoute(): AppRoute {
+  const clean = window.location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
+  if (clean === "admin") return "admin";
   const cat = categoryFromPathname(window.location.pathname);
   if (cat) return cat;
   return "home";
@@ -50,6 +53,7 @@ function resolveRoute(): AppRoute {
 
 export function App() {
   const [route, setRoute] = useState<AppRoute>(resolveRoute);
+  const [essays, setEssays] = useState<Essay[]>(ESSAYS);
   const [activeEssay, setActiveEssay] = useState<Essay | null>(null);
   const [sheetDir, setSheetDir] = useState<-1 | 1>(1);
   const [activeCategory, setActiveCategory] = useState<"Everything" | Category>("Everything");
@@ -84,13 +88,29 @@ export function App() {
       .catch(() => {});
   }, []);
 
+  // Fetch live published posts from Cloudflare D1 (/api/posts)
+  const fetchLivePosts = () => {
+    fetch("/api/posts", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { posts?: Essay[] } | null) => {
+        if (Array.isArray(data?.posts)) {
+          setEssays(data.posts);
+        }
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    fetchLivePosts();
+  }, []);
+
   // Open an article directly when arriving via a clean shared link (e.g. /#essay-id)
   useEffect(() => {
     const hashId = window.location.hash.replace(/^#/, "");
-    if (!hashId) return;
-    const match = ESSAYS.find((e) => e.id === hashId);
+    if (!hashId || essays.length === 0) return;
+    const match = essays.find((e) => e.id === hashId);
     if (match) setActiveEssay(match);
-  }, []);
+  }, [essays]);
 
   // Sync current season, daylight & greeting from the server using the user's timezone (re-checks every 15 mins)
   useEffect(() => {
@@ -131,7 +151,8 @@ export function App() {
 
   const navigateTo = (target: AppRoute) => {
     if (target === route) return;
-    const nextPath = target === "home" ? "/" : `/${CATEGORY_SLUGS[target]}`;
+    const nextPath =
+      target === "home" ? "/" : target === "admin" ? "/admin" : `/${CATEGORY_SLUGS[target]}`;
     window.history.pushState({}, "", nextPath);
     setRoute(target);
     window.scrollTo({ top: 0 });
@@ -271,17 +292,17 @@ export function App() {
   };
 
   const handleStepEssay = (dir: -1 | 1) => {
-    if (!activeEssay || ESSAYS.length === 0) return;
+    if (!activeEssay || essays.length === 0) return;
     setSheetDir(dir);
-    const idx = ESSAYS.findIndex((e) => e.id === activeEssay.id);
-    const nextIdx = (idx + dir + ESSAYS.length) % ESSAYS.length;
-    setActiveEssay(ESSAYS[nextIdx]);
+    const idx = essays.findIndex((e) => e.id === activeEssay.id);
+    const nextIdx = (idx + dir + essays.length) % essays.length;
+    setActiveEssay(essays[nextIdx]);
   };
 
   const handleRandomArticle = () => {
-    if (ESSAYS.length === 0) return;
+    if (essays.length === 0) return;
     sound.playPageFlip();
-    const pick = ESSAYS[Math.floor(Math.random() * ESSAYS.length)];
+    const pick = essays[Math.floor(Math.random() * essays.length)];
     setActiveEssay(pick);
   };
 
@@ -292,7 +313,33 @@ export function App() {
     window.setTimeout(() => setRssCopied(false), 2200);
   };
 
-  const lead = ESSAYS[0] ?? null;
+  const lead = essays[0] ?? null;
+
+  if (route === "admin") {
+    return (
+      <>
+        {themeRipple && (
+          <div
+            key={themeRipple.key}
+            className={`theme-ripple-wave ${themeRipple.toNight ? "to-night" : "to-day"}`}
+            style={{
+              left: `${themeRipple.x - themeRipple.radius}px`,
+              top: `${themeRipple.y - themeRipple.radius}px`,
+              width: `${themeRipple.radius * 2}px`,
+              height: `${themeRipple.radius * 2}px`
+            }}
+            aria-hidden="true"
+          />
+        )}
+        <AdminCmsPage
+          isNight={isNight}
+          onToggleNight={handleToggleDayNight}
+          onBackHome={() => navigateTo("home")}
+          onPostsChanged={fetchLivePosts}
+        />
+      </>
+    );
+  }
 
   if (route !== "home") {
     return (
@@ -314,7 +361,7 @@ export function App() {
         )}
         <ShelfRoomPage
           category={route}
-          essays={ESSAYS}
+          essays={essays}
           isNight={isNight}
           onToggleNight={handleToggleDayNight}
           soundOn={soundOn}
@@ -459,7 +506,7 @@ export function App() {
 
         {/* 03. Categories — Click any salt & shelf to enter its dedicated themed room */}
         <CategoriesSection
-          essays={ESSAYS}
+          essays={essays}
           activeCategory={activeCategory}
           season={season}
           daylight={daylight}
@@ -469,7 +516,7 @@ export function App() {
 
         {/* 04. Recent writing — 8 most recent articles with search, filter & view all */}
         <EssayArchive
-          essays={ESSAYS}
+          essays={essays}
           activeCategory={activeCategory}
           season={season}
           daylight={daylight}

@@ -20,6 +20,8 @@ export interface Essay {
   title: string;
   excerpt: string;
   body: string[];
+  published?: boolean;
+  createdAt?: number;
 }
 
 export const CATEGORY_TILES: CategoryMeta[] = [
@@ -67,20 +69,4 @@ export const CATEGORIES: readonly ("Everything" | Category)[] = [
   "salt & static."
 ];
 
-export const ESSAYS: Essay[] = [
-  {
-    id: "placeholder-post",
-    issue: "No. 01",
-    category: "salt & silence.",
-    date: "Dec 24, 2026",
-    readTime: "2 min",
-    title: "Placeholder post — testing the desk",
-    excerpt: "A temporary post so you can test reading, scrolling, reactions, and sharing before connecting your CMS.",
-    body: [
-      "This is a placeholder article sitting here while the site is being set up. Once your CMS is connected, your real posts will replace this automatically.",
-      "You can scroll down inside this sheet, try the A- / A+ text size controls up top, test the reaction buttons below, or click Share to preview the postcard and Instagram Story card.",
-      "> Swap this out whenever you write your first real post.",
-      "Everything else—the categories, empty states in each room, and the visitor counter in the footer—is ready to go."
-    ]
-  }
-];
+export const ESSAYS: Essay[] = [];

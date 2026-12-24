@@ -7,6 +7,7 @@ dist/
 notes-store.json
 visitors-store.json
 reactions-store.json
+posts-store.json
 # Ignore large raw source media in root (optimized copies live in public/assets/)
 meadow_loop.gif
 meadow_loop.mp4

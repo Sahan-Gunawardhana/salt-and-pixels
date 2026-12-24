@@ -40,11 +40,34 @@ function ensureSchema(db: D1Database): Promise<void> {
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   DB?: D1Database;
+  ADMIN_TOKEN?: string;
 }
 
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 const ANCHOR_SLOT = Math.floor(Date.UTC(2026, 0, 1) / THIRTY_MINUTES_MS);
 const MAX_POST_BYTES = 512;
+const MAX_CMS_POST_BYTES = 65_536;
+
+const VALID_CATEGORIES = new Set([
+  "salt & ink.",
+  "salt & silence.",
+  "salt & curiosity.",
+  "salt & elsewhere.",
+  "salt & static."
+]);
+
+interface DbPostRow {
+  id: string;
+  issue: string;
+  category: string;
+  date: string;
+  read_time: string;
+  title: string;
+  excerpt: string;
+  body_json: string;
+  published: number;
+  created_at: number;
+}
 
 type Season = "spring" | "summer" | "autumn" | "winter";
 
@@ -71,10 +94,12 @@ const VISITOR_DEDUPE_MS = 30 * 60 * 1000;
 
 const apiRateMap = new Map<string, { count: number; resetAt: number }>();
 const reactionRateMap = new Map<string, { count: number; resetAt: number }>();
+const adminFailRateMap = new Map<string, { count: number; resetAt: number }>();
 const recentVisitors = new Map<string, number>();
 
 let memoryVisitors = 0;
 const memoryReactions: Record<string, Record<string, number>> = {};
+const memoryPosts = new Map<string, DbPostRow>();
 
 function getClientKey(request: Request): string {
   return request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "anon";
@@ -114,13 +139,16 @@ function isSameOriginPost(request: Request, url: URL): boolean {
   }
 }
 
-async function readBoundedJson<T>(request: Request): Promise<{ ok: true; data: T } | { ok: false; status: number; error: string }> {
+async function readBoundedJson<T>(
+  request: Request,
+  maxBytes = MAX_POST_BYTES
+): Promise<{ ok: true; data: T } | { ok: false; status: number; error: string }> {
   const contentLength = Number(request.headers.get("Content-Length") || 0);
-  if (contentLength > MAX_POST_BYTES) {
+  if (contentLength > maxBytes) {
     return { ok: false, status: 413, error: "Payload too large." };
   }
   const text = await request.text();
-  if (text.length > MAX_POST_BYTES) {
+  if (text.length > maxBytes) {
     return { ok: false, status: 413, error: "Payload too large." };
   }
   try {
@@ -128,6 +156,109 @@ async function readBoundedJson<T>(request: Request): Promise<{ ok: true; data: T
   } catch {
     return { ok: false, status: 400, error: "Invalid JSON." };
   }
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  const len = Math.max(ab.length, bb.length);
+  let diff = ab.length ^ bb.length;
+  for (let i = 0; i < len; i++) {
+    diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
+  }
+  return diff === 0;
+}
+
+function slugifyTitle(title: string): string {
+  const base = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return base || `post-${Date.now().toString(36)}`;
+}
+
+function estimateReadTime(paragraphs: string[]): string {
+  const words = paragraphs
+    .join(" ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  const mins = Math.max(1, Math.round(words / 200));
+  return `${mins} min`;
+}
+
+function formatTodayDate(): string {
+  return DateTime.utc().toFormat("LLL d, yyyy");
+}
+
+function rowToPost(row: DbPostRow) {
+  let body: string[] = [];
+  try {
+    const parsed = JSON.parse(row.body_json);
+    if (Array.isArray(parsed)) body = parsed.map((p) => String(p));
+  } catch {
+    body = [];
+  }
+  return {
+    id: row.id,
+    issue: row.issue,
+    category: row.category,
+    date: row.date,
+    readTime: row.read_time,
+    title: row.title,
+    excerpt: row.excerpt,
+    body,
+    published: row.published === 1,
+    createdAt: row.created_at
+  };
+}
+
+function parseBodyParagraphs(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((s) => String(s).trim()).filter(Boolean).slice(0, 200);
+  }
+  return String(raw ?? "")
+    .replace(/\r\n/g, "\n")
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .slice(0, 200);
+}
+
+function checkAdminAuth(request: Request, env: Env, clientIp: string): Response | null {
+  const expected = env.ADMIN_TOKEN?.trim();
+  if (!expected) {
+    return jsonResponse(
+      {
+        error:
+          "ADMIN_TOKEN secret is not set yet. In Cloudflare Dashboard → salt-and-pixels → Settings → Variables and Secrets, add a Secret named ADMIN_TOKEN.",
+        needsSetup: true
+      },
+      503
+    );
+  }
+
+  const failEntry = adminFailRateMap.get(clientIp);
+  if (failEntry && Date.now() <= failEntry.resetAt && failEntry.count >= 10) {
+    const retryAfterSec = Math.max(1, Math.ceil((failEntry.resetAt - Date.now()) / 1000));
+    return jsonResponse(
+      { error: "Too many failed unlock attempts. Try again in a few minutes." },
+      429,
+      { "Retry-After": String(retryAfterSec) }
+    );
+  }
+
+  const header = request.headers.get("Authorization") || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  if (!token || !timingSafeEqual(token, expected)) {
+    checkRateLimit(adminFailRateMap, clientIp, 10, 15 * 60_000);
+    return jsonResponse({ error: "Wrong passphrase." }, 401);
+  }
+
+  adminFailRateMap.delete(clientIp);
+  return null;
 }
 
 function computeSeason(dt: DateTime, tz: string): Season {
@@ -341,6 +472,231 @@ async function handleReactions(request: Request, url: URL, env: Env, clientIp: s
   return jsonResponse({ error: "Method not allowed." }, 405);
 }
 
+async function handlePublicPosts(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "Method not allowed." }, 405);
+  }
+
+  if (env.DB) {
+    await ensureSchema(env.DB);
+    const { results } = await env.DB.prepare(
+      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
+    ).all<DbPostRow>();
+    return jsonResponse(
+      { posts: results.map(rowToPost) },
+      200,
+      { "Cache-Control": "public, max-age=10, s-maxage=15" }
+    );
+  }
+
+  const posts = Array.from(memoryPosts.values())
+    .filter((p) => p.published === 1)
+    .sort((a, b) => b.created_at - a.created_at)
+    .map(rowToPost);
+  return jsonResponse({ posts }, 200, { "Cache-Control": "public, max-age=10, s-maxage=15" });
+}
+
+async function handleAdminRoutes(
+  request: Request,
+  url: URL,
+  env: Env,
+  clientIp: string
+): Promise<Response> {
+  const authError = checkAdminAuth(request, env, clientIp);
+  if (authError) return authError;
+
+  if (request.method !== "GET" && !isSameOriginPost(request, url)) {
+    return jsonResponse({ error: "Forbidden." }, 403);
+  }
+
+  if (url.pathname === "/api/admin/verify" && request.method === "POST") {
+    return jsonResponse({ ok: true });
+  }
+
+  if (env.DB) await ensureSchema(env.DB);
+
+  // GET /api/admin/posts — list all posts including drafts
+  if (url.pathname === "/api/admin/posts" && request.method === "GET") {
+    if (env.DB) {
+      const { results } = await env.DB.prepare(
+        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, created_at FROM posts ORDER BY created_at DESC LIMIT 300"
+      ).all<DbPostRow>();
+      return jsonResponse({ posts: results.map(rowToPost) });
+    }
+    const posts = Array.from(memoryPosts.values())
+      .sort((a, b) => b.created_at - a.created_at)
+      .map(rowToPost);
+    return jsonResponse({ posts });
+  }
+
+  // POST /api/admin/posts — create new post
+  if (url.pathname === "/api/admin/posts" && request.method === "POST") {
+    const parsed = await readBoundedJson<{
+      id?: string;
+      issue?: string;
+      category?: string;
+      date?: string;
+      readTime?: string;
+      title?: string;
+      excerpt?: string;
+      body?: string[] | string;
+      published?: boolean;
+    }>(request, MAX_CMS_POST_BYTES);
+    if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
+
+    const title = String(parsed.data.title || "").trim().slice(0, 180);
+    const category = String(parsed.data.category || "").trim();
+    const body = parseBodyParagraphs(parsed.data.body);
+
+    if (!title) return jsonResponse({ error: "Title is required." }, 400);
+    if (!VALID_CATEGORIES.has(category)) {
+      return jsonResponse({ error: "Pick a valid salt & room." }, 400);
+    }
+    if (body.length === 0) {
+      return jsonResponse({ error: "Write at least one paragraph." }, 400);
+    }
+
+    let id = slugifyTitle(parsed.data.id || title);
+    const createdAt = Date.now();
+    const date = String(parsed.data.date || "").trim().slice(0, 32) || formatTodayDate();
+    const readTime = String(parsed.data.readTime || "").trim().slice(0, 20) || estimateReadTime(body);
+    const excerpt =
+      String(parsed.data.excerpt || "").trim().slice(0, 320) ||
+      body[0].replace(/^>\s*/, "").slice(0, 160);
+    const published = parsed.data.published === false ? 0 : 1;
+
+    let issue = String(parsed.data.issue || "").trim().slice(0, 24);
+    if (env.DB) {
+      if (!issue) {
+        const countRow = await env.DB.prepare("SELECT COUNT(*) as total FROM posts").first<{
+          total: number;
+        }>();
+        const nextNum = (countRow?.total ?? 0) + 1;
+        issue = `No. ${String(nextNum).padStart(2, "0")}`;
+      }
+      const existing = await env.DB.prepare("SELECT id FROM posts WHERE id = ?")
+        .bind(id)
+        .first<{ id: string }>();
+      if (existing) {
+        id = `${id.slice(0, 40)}-${(createdAt % 10000).toString(36)}`;
+      }
+      await env.DB.prepare(
+        "INSERT INTO posts (id, issue, category, date, read_time, title, excerpt, body_json, published, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      )
+        .bind(id, issue, category, date, readTime, title, excerpt, JSON.stringify(body), published, createdAt)
+        .run();
+      const row = await env.DB.prepare(
+        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, created_at FROM posts WHERE id = ?"
+      )
+        .bind(id)
+        .first<DbPostRow>();
+      return jsonResponse({ post: row ? rowToPost(row) : null }, 201);
+    }
+
+    if (!issue) issue = `No. ${String(memoryPosts.size + 1).padStart(2, "0")}`;
+    if (memoryPosts.has(id)) id = `${id.slice(0, 40)}-${(createdAt % 10000).toString(36)}`;
+    const row: DbPostRow = {
+      id,
+      issue,
+      category,
+      date,
+      read_time: readTime,
+      title,
+      excerpt,
+      body_json: JSON.stringify(body),
+      published,
+      created_at: createdAt
+    };
+    memoryPosts.set(id, row);
+    return jsonResponse({ post: rowToPost(row) }, 201);
+  }
+
+  // PUT / DELETE /api/admin/posts/:id
+  const match = url.pathname.match(/^\/api\/admin\/posts\/([a-zA-Z0-9_-]{1,64})$/);
+  if (match) {
+    const id = match[1];
+
+    if (request.method === "PUT") {
+      const parsed = await readBoundedJson<{
+        issue?: string;
+        category?: string;
+        date?: string;
+        readTime?: string;
+        title?: string;
+        excerpt?: string;
+        body?: string[] | string;
+        published?: boolean;
+      }>(request, MAX_CMS_POST_BYTES);
+      if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
+
+      const title = String(parsed.data.title || "").trim().slice(0, 180);
+      const category = String(parsed.data.category || "").trim();
+      const body = parseBodyParagraphs(parsed.data.body);
+
+      if (!title) return jsonResponse({ error: "Title is required." }, 400);
+      if (!VALID_CATEGORIES.has(category)) {
+        return jsonResponse({ error: "Pick a valid salt & room." }, 400);
+      }
+      if (body.length === 0) {
+        return jsonResponse({ error: "Write at least one paragraph." }, 400);
+      }
+
+      const date = String(parsed.data.date || "").trim().slice(0, 32) || formatTodayDate();
+      const readTime = String(parsed.data.readTime || "").trim().slice(0, 20) || estimateReadTime(body);
+      const excerpt =
+        String(parsed.data.excerpt || "").trim().slice(0, 320) ||
+        body[0].replace(/^>\s*/, "").slice(0, 160);
+      const issue = String(parsed.data.issue || "").trim().slice(0, 24) || "No. 01";
+      const published = parsed.data.published === false ? 0 : 1;
+
+      if (env.DB) {
+        await env.DB.prepare(
+          "UPDATE posts SET issue = ?, category = ?, date = ?, read_time = ?, title = ?, excerpt = ?, body_json = ?, published = ? WHERE id = ?"
+        )
+          .bind(issue, category, date, readTime, title, excerpt, JSON.stringify(body), published, id)
+          .run();
+        const row = await env.DB.prepare(
+          "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, created_at FROM posts WHERE id = ?"
+        )
+          .bind(id)
+          .first<DbPostRow>();
+        if (!row) return jsonResponse({ error: "Post not found." }, 404);
+        return jsonResponse({ post: rowToPost(row) });
+      }
+
+      const prev = memoryPosts.get(id);
+      if (!prev) return jsonResponse({ error: "Post not found." }, 404);
+      const updated: DbPostRow = {
+        ...prev,
+        issue,
+        category,
+        date,
+        read_time: readTime,
+        title,
+        excerpt,
+        body_json: JSON.stringify(body),
+        published
+      };
+      memoryPosts.set(id, updated);
+      return jsonResponse({ post: rowToPost(updated) });
+    }
+
+    if (request.method === "DELETE") {
+      if (env.DB) {
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM posts WHERE id = ?").bind(id),
+          env.DB.prepare("DELETE FROM reactions WHERE post_id = ?").bind(id)
+        ]);
+        return jsonResponse({ deleted: id });
+      }
+      memoryPosts.delete(id);
+      return jsonResponse({ deleted: id });
+    }
+  }
+
+  return jsonResponse({ error: "Not found." }, 404);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -366,6 +722,12 @@ export default {
       }
       if (url.pathname === "/api/reactions") {
         return handleReactions(request, url, env, clientIp);
+      }
+      if (url.pathname === "/api/posts") {
+        return handlePublicPosts(request, env);
+      }
+      if (url.pathname.startsWith("/api/admin/")) {
+        return handleAdminRoutes(request, url, env, clientIp);
       }
       return jsonResponse({ error: "Not found." }, 404);
     }
