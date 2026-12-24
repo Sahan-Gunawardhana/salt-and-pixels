@@ -811,19 +811,29 @@ export function CommunityJukebox() {
                         {(searching || searchResults.length > 0) && (
                           <motion.div
                             className="jukebox-search-dropdown"
-                            initial={{ opacity: 0, y: -6 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -4 }}
-                            transition={{ duration: 0.18 }}
+                            initial={{ opacity: 0, y: -8, scale: 0.98, filter: "blur(4px)" }}
+                            animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                            exit={{ opacity: 0, y: -6, scale: 0.98, filter: "blur(3px)" }}
+                            transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
                           >
                             {searching && searchResults.length === 0 ? (
-                              <p className="jukebox-search-status">Searching...</p>
+                              <p className="jukebox-search-status">
+                                <span className="jukebox-search-dot" aria-hidden="true" />
+                                <span>Finding songs…</span>
+                              </p>
                             ) : (
-                              searchResults.map((item) => (
-                                <button
+                              searchResults.map((item, idx) => (
+                                <motion.button
                                   key={item.trackId}
                                   type="button"
                                   className="jukebox-search-item"
+                                  initial={{ opacity: 0, y: 5 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  transition={{
+                                    duration: 0.28,
+                                    delay: idx * 0.03,
+                                    ease: [0.22, 1, 0.36, 1]
+                                  }}
                                   onClick={() => {
                                     sound.playTabTick();
                                     setSelectedSong(item);
@@ -836,20 +846,22 @@ export function CommunityJukebox() {
                                     <img
                                       src={item.thumb}
                                       alt=""
-                                      className="jukebox-thumb"
-                                      width={36}
-                                      height={36}
+                                      className="jukebox-search-thumb"
+                                      width={40}
+                                      height={40}
                                       loading="lazy"
                                     />
                                   ) : (
                                     <span className="jukebox-thumb-fallback">♪</span>
                                   )}
                                   <div className="jukebox-info">
-                                    <strong className="jukebox-title">{item.title}</strong>
+                                    <strong className="jukebox-search-title">{item.title}</strong>
                                     <span className="jukebox-meta">{item.artist}</span>
                                   </div>
-                                  <span className="jukebox-pick-tag">Pick</span>
-                                </button>
+                                  <span className="jukebox-pick-arrow" aria-hidden="true">
+                                    →
+                                  </span>
+                                </motion.button>
                               ))
                             )}
                           </motion.div>
