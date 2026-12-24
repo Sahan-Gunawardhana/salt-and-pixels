@@ -90,8 +90,8 @@ function FooterShelfButton({
 }
 
 interface SiteFooterProps {
-  isNight: boolean;
   season: string;
+  greeting: string;
   visitorCount: number | null;
   rssCopied: boolean;
   onScrollTo: (sectionId: string) => void;
@@ -103,8 +103,8 @@ interface SiteFooterProps {
 }
 
 export function SiteFooter({
-  isNight,
   season,
+  greeting,
   visitorCount,
   rssCopied,
   onScrollTo,
@@ -328,7 +328,7 @@ export function SiteFooter({
                   eyebrow: "salt & pixels",
                   title: "salt & pixels",
                   subtitle: "Things I wanted to put somewhere.",
-                  meta: `${season} · ${isNight ? "night" : "day"}`,
+                  meta: `${season} · ${greeting}`,
                   accent: "butter",
                   cleanPath: "/"
                 }}
@@ -340,7 +340,7 @@ export function SiteFooter({
         <div className="footer-bottom">
           <p className="copyright">© 2026 salt &amp; pixels</p>
           <p className="footer-colophon-note">
-            {season} · {isNight ? "night" : "day"}
+            {season} · {greeting}
             {visitorCount !== null && (
               <>
                 {" · "}

@@ -72,7 +72,43 @@ function resolveRoute(): AppRoute {
   return "home";
 }
 
+function getInitialLocalEnv(): {
+  daylight: "morning" | "afternoon" | "evening" | "night";
+  season: Season;
+  greeting: string;
+} {
+  const now = new Date();
+  const h = now.getHours();
+  const daylight: "morning" | "afternoon" | "evening" | "night" =
+    h >= 5 && h < 12 ? "morning" : h >= 12 && h < 17 ? "afternoon" : h >= 17 && h < 20 ? "evening" : "night";
+  const greeting =
+    h >= 5 && h < 12 ? "morning" : h >= 12 && h < 17 ? "afternoon" : h >= 17 && h < 20 ? "evening" : "late night";
+
+  const start = new Date(now.getFullYear(), 0, 0);
+  const doy = Math.floor((now.getTime() - start.getTime()) / 86_400_000);
+  const northern: Season =
+    doy >= 79 && doy < 172
+      ? "spring"
+      : doy >= 172 && doy < 265
+        ? "summer"
+        : doy >= 265 && doy < 355
+          ? "autumn"
+          : "winter";
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  const isSouthern = /^(Australia\/|Pacific\/Auckland|Pacific\/Fiji|America\/Argentina|America\/Sao_Paulo|America\/Santiago|Africa\/Johannesburg|Antarctica\/)/.test(
+    tz
+  );
+  const flip: Record<Season, Season> = {
+    spring: "autumn",
+    summer: "winter",
+    autumn: "spring",
+    winter: "summer"
+  };
+  return { daylight, season: isSouthern ? flip[northern] : northern, greeting };
+}
+
 export function App() {
+  const initialEnv = getInitialLocalEnv();
   const [route, setRoute] = useState<AppRoute>(resolveRoute);
   const [essays, setEssays] = useState<Essay[]>(ESSAYS);
   const [activeEssay, setActiveEssay] = useState<Essay | null>(null);
@@ -80,9 +116,11 @@ export function App() {
   const [activeCategory, setActiveCategory] = useState<"Everything" | Category>("Everything");
   const storedTheme = readStoredTheme();
   const [isNight, setIsNight] = useState<boolean>(storedTheme ?? false);
-  const [daylight, setDaylight] = useState<"morning" | "afternoon" | "evening" | "night">("afternoon");
-  const [season, setSeason] = useState<Season>("winter");
-  const [greeting, setGreeting] = useState("slow afternoon");
+  const [daylight, setDaylight] = useState<"morning" | "afternoon" | "evening" | "night">(
+    initialEnv.daylight
+  );
+  const [season, setSeason] = useState<Season>(initialEnv.season);
+  const [greeting, setGreeting] = useState(initialEnv.greeting);
   const [themeRipple, setThemeRipple] = useState<{
     key: number;
     x: number;
@@ -694,8 +732,8 @@ export function App() {
 
         {/* 07. Footer — Animated Icons, Shelves, Explore & Pixel Grass */}
         <SiteFooter
-          isNight={isNight}
           season={season}
+          greeting={greeting}
           visitorCount={visitorCount}
           rssCopied={rssCopied}
           onScrollTo={scrollToSection}
