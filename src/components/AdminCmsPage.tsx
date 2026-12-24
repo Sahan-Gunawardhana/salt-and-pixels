@@ -67,6 +67,14 @@ function countWords(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }
 
+function timeGreeting(name: string): string {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 12) return `morning, ${name}`;
+  if (h >= 12 && h < 17) return `hey ${name}`;
+  if (h >= 17 && h < 21) return `evening, ${name}`;
+  return `late night, ${name}`;
+}
+
 export function AdminCmsPage({
   isNight,
   onToggleNight,
@@ -94,9 +102,9 @@ export function AdminCmsPage({
   const [searchQuery, setSearchQuery] = useState("");
   const [draft, setDraft] = useState<DraftForm>(() => emptyDraft());
   const [mode, setMode] = useState<"write" | "preview">("write");
+  const [showDetails, setShowDetails] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [rssCopied, setRssCopied] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ key: number; kind: "ok" | "err"; text: string } | null>(
     null
   );
@@ -107,7 +115,7 @@ export function AdminCmsPage({
     setStatusMsg({ key, kind, text });
     window.setTimeout(() => {
       setStatusMsg((cur) => (cur?.key === key ? null : cur));
-    }, 3400);
+    }, 3200);
   };
 
   const loadAdminSession = async (authToken: string) => {
@@ -149,7 +157,7 @@ export function AdminCmsPage({
       setNeedsSetup(false);
       return true;
     } catch {
-      setAuthError("Could not reach the server.");
+      setAuthError("Couldn't reach the server.");
       return false;
     } finally {
       setLoadingPosts(false);
@@ -199,7 +207,7 @@ export function AdminCmsPage({
         needsSetup?: boolean;
       };
       if (!res.ok || !data.token || !data.user) {
-        setAuthError(data.error || "Sign in failed.");
+        setAuthError(data.error || "Didn't match. Try again.");
         setNeedsSetup(Boolean(data.needsSetup));
         setShakeKey((k) => k + 1);
         setCheckingAuth(false);
@@ -217,7 +225,7 @@ export function AdminCmsPage({
       setPassInput("");
       await loadAdminSession(data.token);
     } catch {
-      setAuthError("Could not reach the server.");
+      setAuthError("Couldn't reach the server.");
       setCheckingAuth(false);
     }
   };
@@ -246,12 +254,13 @@ export function AdminCmsPage({
     sound.playPageFlip();
     setDraft(emptyDraft(filterCat === "All" ? "salt & silence." : filterCat));
     setConfirmDelete(false);
+    setShowDetails(false);
     setMode("write");
   };
 
   const handleSave = async (publishNow: boolean) => {
     if (!draft.title.trim()) {
-      showStatus("err", "Add a title first.");
+      showStatus("err", "Needs a title first.");
       return;
     }
     const paragraphs = draft.bodyText
@@ -260,7 +269,7 @@ export function AdminCmsPage({
       .map((p) => p.trim())
       .filter(Boolean);
     if (paragraphs.length === 0) {
-      showStatus("err", "Write at least one paragraph before saving.");
+      showStatus("err", "Write a line or two before saving.");
       return;
     }
 
@@ -290,7 +299,7 @@ export function AdminCmsPage({
 
       const data = (await res.json().catch(() => ({}))) as { post?: Essay; error?: string };
       if (!res.ok || !data.post) {
-        showStatus("err", data.error || "Could not save post.");
+        showStatus("err", data.error || "Couldn't save that right now.");
         return;
       }
 
@@ -306,12 +315,12 @@ export function AdminCmsPage({
         "ok",
         publishNow
           ? isEditing
-            ? `Updated "${saved.title}" · RSS synced`
-            : `Published to ${saved.category} · RSS synced`
-          : "Saved as draft"
+            ? "Saved changes."
+            : `Up on ${saved.category}`
+          : "Tucked away as a draft."
       );
     } catch {
-      showStatus("err", "Network error while saving.");
+      showStatus("err", "Lost connection while saving.");
     } finally {
       setSaving(false);
     }
@@ -332,7 +341,7 @@ export function AdminCmsPage({
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) {
-        showStatus("err", "Could not delete post.");
+        showStatus("err", "Couldn't remove that right now.");
         return;
       }
       const deletedId = draft.id;
@@ -340,19 +349,20 @@ export function AdminCmsPage({
       setDraft(emptyDraft());
       setConfirmDelete(false);
       onPostsChanged();
-      showStatus("ok", "Post deleted.");
+      showStatus("ok", "Removed.");
     } catch {
-      showStatus("err", "Network error while deleting.");
+      showStatus("err", "Lost connection while removing.");
     } finally {
       setSaving(false);
     }
   };
 
-  const insertSnippet = (snippet: string) => {
+  const insertQuote = () => {
     sound.playTabTick();
     const el = bodyRef.current;
+    const snippet = draft.bodyText.trim().length > 0 ? "\n\n> " : "> ";
     if (!el) {
-      setDraft((d) => ({ ...d, bodyText: d.bodyText ? `${d.bodyText}\n\n${snippet}` : snippet }));
+      setDraft((d) => ({ ...d, bodyText: d.bodyText + snippet }));
       return;
     }
     const start = el.selectionStart ?? draft.bodyText.length;
@@ -366,7 +376,7 @@ export function AdminCmsPage({
     });
   };
 
-  // Keyboard shortcuts: Cmd/Ctrl+S saves draft, Cmd/Ctrl+Enter publishes
+  // Keyboard shortcuts: Cmd/Ctrl+S saves, Cmd/Ctrl+Enter puts it up
   useEffect(() => {
     if (!user) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -382,13 +392,6 @@ export function AdminCmsPage({
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, draft, saving, token]);
-
-  const handleCopyRss = () => {
-    navigator.clipboard?.writeText(`${window.location.origin}/rss.xml`).catch(() => {});
-    sound.playCopyChime();
-    setRssCopied(true);
-    window.setTimeout(() => setRssCopied(false), 2000);
-  };
 
   const filteredPosts = useMemo(() => {
     const byCat = filterCat === "All" ? posts : posts.filter((p) => p.category === filterCat);
@@ -449,11 +452,8 @@ export function AdminCmsPage({
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="cms-lock-head">
-              <span className="cms-kicker">PRIVATE DESK</span>
-              <h1 className="cms-lock-title">Sign in</h1>
-              <p className="cms-lock-sub">
-                Enter your email and password to open the writing desk.
-              </p>
+              <span className="cms-kicker">the backroom</span>
+              <h1 className="cms-lock-title">Hey, come on in.</h1>
             </div>
 
             <div className="cms-field-stack">
@@ -476,7 +476,7 @@ export function AdminCmsPage({
                 <input
                   type="password"
                   className="cms-input"
-                  placeholder="Password"
+                  placeholder="••••••••"
                   value={passInput}
                   onChange={(e) => setPassInput(e.target.value)}
                   autoComplete="current-password"
@@ -505,7 +505,7 @@ export function AdminCmsPage({
               disabled={checkingAuth || !emailInput.trim() || !passInput.trim()}
               whileTap={{ scale: 0.985 }}
             >
-              {checkingAuth ? "Signing in..." : "Open writing desk →"}
+              {checkingAuth ? "Opening..." : "Open the desk →"}
             </motion.button>
           </motion.form>
         </main>
@@ -520,31 +520,18 @@ export function AdminCmsPage({
           <button type="button" className="room-back-btn icon-trigger" onClick={onBackHome}>
             <ArrowIcon direction="left" size={15} />
             <SunIcon size={16} />
-            <span>View blog</span>
+            <span>Back to site</span>
           </button>
-          <span className="cms-user-pill">
-            <span className="cms-user-dot" />
-            <span>{user.name}</span>
-          </span>
+          <span className="cms-greeting-note">{timeGreeting(user.name)}</span>
         </div>
 
         <div className="cms-topbar-right">
-          <button
-            type="button"
-            className="cms-auto-pill"
-            onClick={handleCopyRss}
-            title="Copy automatic RSS feed URL"
-          >
-            <span className="cms-auto-dot" />
-            <span>{rssCopied ? "RSS link copied" : "RSS · Sitemap · D1 auto"}</span>
-          </button>
-
           <button type="button" className="room-control-btn" onClick={onToggleNight}>
             <DayNightIcon size={15} />
             <span>{isNight ? "Night" : "Day"}</span>
           </button>
           <button type="button" className="room-control-btn" onClick={handleLock}>
-            Sign out
+            Lock up
           </button>
         </div>
       </header>
@@ -566,33 +553,31 @@ export function AdminCmsPage({
       </AnimatePresence>
 
       <div className="cms-layout">
-        {/* Left Sidebar — Posts Shelf */}
+        {/* Left Sidebar — Notebook Pages */}
         <aside className="cms-sidebar">
           <div className="cms-sidebar-head">
-            <div className="cms-stats-line">
-              <span className="cms-sidebar-count">
-                {liveCount} live{draftCount > 0 ? ` · ${draftCount} draft` : ""}
-              </span>
-            </div>
+            <span className="cms-sidebar-count">
+              {liveCount} up{draftCount > 0 ? ` · ${draftCount} in drafts` : ""}
+            </span>
             <motion.button
               type="button"
               className="cms-btn cms-btn-primary cms-btn-sm"
               onClick={handleNewPost}
               whileTap={{ scale: 0.96 }}
             >
-              + New post
+              + New page
             </motion.button>
           </div>
 
           <input
             type="search"
             className="cms-input cms-input-sm cms-search"
-            placeholder="Filter posts..."
+            placeholder="Search your pages..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
 
-          <div className="cms-filter-row" role="tablist" aria-label="Filter posts by room">
+          <div className="cms-filter-row" role="tablist" aria-label="Filter pages by shelf">
             <button
               type="button"
               className={`cms-chip ${filterCat === "All" ? "is-active" : ""}`}
@@ -638,7 +623,7 @@ export function AdminCmsPage({
 
           <div className="cms-post-list">
             {loadingPosts ? (
-              <p className="cms-empty-note">Loading desk...</p>
+              <p className="cms-empty-note">Opening the notebook...</p>
             ) : filteredPosts.length === 0 ? (
               <motion.div
                 className="cms-empty-box"
@@ -647,8 +632,8 @@ export function AdminCmsPage({
               >
                 <p className="cms-empty-note">
                   {posts.length === 0
-                    ? "Your desk is clear. Write your first post on the right."
-                    : "No matching posts in this shelf."}
+                    ? "Blank notebook. Start something on the right whenever you're ready."
+                    : "Nothing on this shelf yet."}
                 </p>
               </motion.div>
             ) : (
@@ -678,12 +663,12 @@ export function AdminCmsPage({
                           {post.category}
                         </span>
                         <span className={`cms-badge ${post.published === false ? "is-draft" : "is-live"}`}>
-                          {post.published === false ? "Draft" : "Live"}
+                          {post.published === false ? "Draft" : "Up"}
                         </span>
                       </div>
                       <strong className="cms-post-item-title">{post.title}</strong>
                       <span className="cms-post-item-meta">
-                        {post.issue} · {post.date} · {post.readTime}
+                        {post.date} · {post.readTime}
                       </span>
                     </motion.button>
                   );
@@ -694,18 +679,18 @@ export function AdminCmsPage({
 
           <div className="cms-sidebar-foot">
             <a href="/rss.xml" target="_blank" rel="noreferrer" className="cms-foot-link">
-              /rss.xml ↗
+              RSS feed ↗
             </a>
             <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="cms-foot-link">
-              /sitemap.xml ↗
+              Sitemap ↗
             </a>
           </div>
         </aside>
 
-        {/* Right Column — Animated Writing & Preview Studio */}
+        {/* Right Column — Quiet Writing Sheet */}
         <main className="cms-editor">
           <div className="cms-editor-bar">
-            <div className="cms-room-picker" role="radiogroup" aria-label="Choose room">
+            <div className="cms-room-picker" role="radiogroup" aria-label="Pick a shelf">
               {CATEGORY_TILES.map((tile) => {
                 const active = draft.category === tile.name;
                 return (
@@ -756,7 +741,7 @@ export function AdminCmsPage({
                         transition={{ type: "spring", stiffness: 460, damping: 34 }}
                       />
                     )}
-                    <span className="cms-mode-label">{tab === "write" ? "Write" : "Preview"}</span>
+                    <span className="cms-mode-label">{tab === "write" ? "Write" : "Read back"}</span>
                   </button>
                 );
               })}
@@ -776,7 +761,7 @@ export function AdminCmsPage({
                 <input
                   type="text"
                   className="cms-title-input"
-                  placeholder="Give it a title..."
+                  placeholder="Title..."
                   value={draft.title}
                   onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
                 />
@@ -784,68 +769,75 @@ export function AdminCmsPage({
                 <input
                   type="text"
                   className="cms-excerpt-input"
-                  placeholder="One-line note (optional — auto-fills from your opening line)"
+                  placeholder="A short line for the shelf (leave blank if you'd rather skip)"
                   value={draft.excerpt}
                   onChange={(e) => setDraft((d) => ({ ...d, excerpt: e.target.value }))}
                 />
 
                 <div className="cms-toolbar">
-                  <button
-                    type="button"
-                    className="cms-tool-btn"
-                    onClick={() => insertSnippet("\n\n> ")}
-                  >
-                    “ Pull quote
+                  <button type="button" className="cms-tool-btn" onClick={insertQuote}>
+                    “ Add a quote
                   </button>
                   <button
                     type="button"
                     className="cms-tool-btn"
-                    onClick={() => insertSnippet("\n\n")}
+                    onClick={() => {
+                      sound.playTabTick();
+                      setShowDetails((v) => !v);
+                    }}
                   >
-                    ¶ New paragraph / stanza
+                    {showDetails ? "Hide date & issue" : "Date & issue"}
                   </button>
-                  <span className="cms-tool-hint">⌘S save · ⌘↵ publish</span>
+                  <span className="cms-tool-hint">
+                    {words > 0 ? `${words} words · ~${estMins} min` : "⌘S save · ⌘↵ put up"}
+                  </span>
                 </div>
+
+                <AnimatePresence>
+                  {showDetails && (
+                    <motion.div
+                      className="cms-meta-row"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                      <label className="cms-meta-field">
+                        <span>Date</span>
+                        <input
+                          type="text"
+                          className="cms-input cms-input-sm"
+                          placeholder="Today"
+                          value={draft.date}
+                          onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))}
+                        />
+                      </label>
+
+                      <label className="cms-meta-field">
+                        <span>Issue no.</span>
+                        <input
+                          type="text"
+                          className="cms-input cms-input-sm"
+                          placeholder="Auto"
+                          value={draft.issue}
+                          onChange={(e) => setDraft((d) => ({ ...d, issue: e.target.value }))}
+                        />
+                      </label>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
                 <textarea
                   ref={bodyRef}
                   className="cms-body-input"
                   placeholder={
                     draft.category === "salt & ink."
-                      ? "Write your poem here.\n\nLeave a blank line between stanzas."
-                      : "Start writing...\n\nLeave a blank line between paragraphs.\n\n> Start a paragraph with > for a pull quote."
+                      ? "Drop lines here.\n\nLeave an empty line between stanzas."
+                      : "Just start writing.\n\nLeave an empty line for a new paragraph, or start a line with > for a quote."
                   }
                   value={draft.bodyText}
                   onChange={(e) => setDraft((d) => ({ ...d, bodyText: e.target.value }))}
                 />
-
-                <div className="cms-meta-row">
-                  <label className="cms-meta-field">
-                    <span>Date (auto)</span>
-                    <input
-                      type="text"
-                      className="cms-input cms-input-sm"
-                      placeholder="Auto (today)"
-                      value={draft.date}
-                      onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))}
-                    />
-                  </label>
-
-                  <label className="cms-meta-field">
-                    <span>Issue (auto)</span>
-                    <input
-                      type="text"
-                      className="cms-input cms-input-sm"
-                      placeholder="Auto (No. 01)"
-                      value={draft.issue}
-                      onChange={(e) => setDraft((d) => ({ ...d, issue: e.target.value }))}
-                    />
-                  </label>
-
-                  <div className="cms-wordcount">
-                    {words} {words === 1 ? "word" : "words"} · ~{estMins} min read
-                  </div>
-                </div>
               </motion.div>
             ) : (
               <motion.article
@@ -892,7 +884,7 @@ export function AdminCmsPage({
                   disabled={saving}
                   whileTap={{ scale: 0.97 }}
                 >
-                  {confirmDelete ? "Click again to delete" : "Delete"}
+                  {confirmDelete ? "Sure? Click to remove" : "Remove"}
                 </motion.button>
               )}
             </div>
@@ -905,7 +897,7 @@ export function AdminCmsPage({
                 disabled={saving}
                 whileTap={{ scale: 0.97 }}
               >
-                Save draft
+                Keep as draft
               </motion.button>
               <motion.button
                 type="button"
@@ -918,9 +910,9 @@ export function AdminCmsPage({
                   ? "Saving..."
                   : draft.id
                     ? draft.published
-                      ? "Update live post"
-                      : "Publish now"
-                    : "Publish"}
+                      ? "Save changes"
+                      : "Put it up"
+                    : "Put it up"}
               </motion.button>
             </div>
           </footer>
