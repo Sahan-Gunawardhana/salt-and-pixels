@@ -245,7 +245,7 @@ export function ReaderSheet({
         body: essay.body,
         meta: `${essay.date} · ${essay.readTime} read`,
         accent,
-        cleanPath: `/#${essay.id}`
+        cleanPath: `/p/${essay.id}`
       }
     : null;
 

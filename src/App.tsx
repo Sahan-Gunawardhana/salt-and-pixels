@@ -163,11 +163,22 @@ export function App() {
     fetchLivePosts();
   }, []);
 
-  // Open an article directly when arriving via a clean shared link (e.g. /#essay-id)
+  // Open an article directly when arriving via a clean shared link (/p/essay-id or /#essay-id)
   useEffect(() => {
-    const hashId = window.location.hash.replace(/^#/, "");
-    if (!hashId || essays.length === 0) return;
-    const match = essays.find((e) => e.id === hashId);
+    if (essays.length === 0) return;
+    const pathMatch = window.location.pathname.match(/^\/p\/([^/]+)/);
+    let targetId = "";
+    if (pathMatch?.[1]) {
+      try {
+        targetId = decodeURIComponent(pathMatch[1]);
+      } catch {
+        targetId = pathMatch[1];
+      }
+    } else {
+      targetId = window.location.hash.replace(/^#/, "");
+    }
+    if (!targetId) return;
+    const match = essays.find((e) => e.id === targetId);
     if (match) setActiveEssay(match);
   }, [essays]);
 
@@ -334,7 +345,7 @@ export function App() {
     } else if (activeEssay) {
       nextTitle = `${activeEssay.title} · salt & pixels`;
       nextDesc = activeEssay.excerpt || baseDesc;
-      canonicalPath = `/#${encodeURIComponent(activeEssay.id)}`;
+      canonicalPath = `/p/${encodeURIComponent(activeEssay.id)}`;
     } else if (route !== "home") {
       const roomLabels: Record<string, { title: string; desc: string }> = {
         ink: {

@@ -576,7 +576,7 @@ async function handleSitemap(url: URL, env: Env): Promise<Response> {
         ? new Date(p.createdAt).toISOString().slice(0, 10)
         : today;
       return `  <url>
-    <loc>${escapeXml(`${origin}/#${encodeURIComponent(p.id)}`)}</loc>
+    <loc>${escapeXml(`${origin}/p/${encodeURIComponent(p.id)}`)}</loc>
     <lastmod>${lastmod}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
@@ -2066,6 +2066,63 @@ export default {
       }
       if (url.pathname === "/sitemap.xml") {
         return handleSitemap(url, env);
+      }
+
+      if (url.pathname.startsWith("/p/")) {
+        const rawSlug = url.pathname.slice(3).replace(/\/+$/, "");
+        let postId = "";
+        try {
+          postId = decodeURIComponent(rawSlug);
+        } catch {
+          postId = rawSlug;
+        }
+        const assetRes = await env.ASSETS.fetch(new Request(new URL("/", url), request));
+        if (!postId || !assetRes.ok) return assetRes;
+
+        const posts = await loadPublishedPosts(env);
+        const post = posts.find((p) => p.id === postId);
+        if (!post) return assetRes;
+
+        let html = await assetRes.text();
+        const safeTitle = escapeXml(`${post.title} · salt & pixels`);
+        const rawDesc =
+          post.excerpt ||
+          post.body.find((b) => b.trim() && !b.startsWith("```") && !/^[-*_]{3,}$/.test(b.trim())) ||
+          "Read on salt & pixels.";
+        const safeDesc = escapeXml(rawDesc.replace(/\s+/g, " ").trim().slice(0, 180));
+        const safeUrl = escapeXml(`${url.origin}/p/${encodeURIComponent(post.id)}`);
+
+        html = html
+          .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+          .replace(
+            /<meta\s+property="og:type"\s+content="[^"]*"\s*\/>/i,
+            `<meta property="og:type" content="article" />`
+          )
+          .replace(
+            /<meta\s+property="og:url"\s+content="[^"]*"\s*\/>/i,
+            `<meta property="og:url" content="${safeUrl}" />`
+          )
+          .replace(
+            /<meta\s+property="og:title"\s+content="[^"]*"\s*\/>/i,
+            `<meta property="og:title" content="${safeTitle}" />`
+          )
+          .replace(
+            /<meta[\s\S]*?property="og:description"[\s\S]*?\/>/i,
+            `<meta property="og:description" content="${safeDesc}" />`
+          )
+          .replace(
+            /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/>/i,
+            `<meta name="twitter:title" content="${safeTitle}" />`
+          )
+          .replace(
+            /<meta[\s\S]*?name="twitter:description"[\s\S]*?\/>/i,
+            `<meta name="twitter:description" content="${safeDesc}" />`
+          );
+
+        const headers = new Headers(assetRes.headers);
+        headers.set("Content-Type", "text/html; charset=utf-8");
+        headers.set("Cache-Control", "public, max-age=60, must-revalidate");
+        return new Response(html, { status: 200, headers });
       }
 
       if (url.pathname.startsWith("/api/")) {
