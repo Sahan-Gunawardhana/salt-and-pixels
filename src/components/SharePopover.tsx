@@ -8,6 +8,7 @@ import { DownloadIcon } from "@animateicons/react/lucide/download-icon";
 import {
   downloadPlatformCard,
   getCleanShareUrl,
+  renderPlatformCardBlob,
   type ShareCardOptions
 } from "../utils/shareCard";
 import { sound } from "../utils/sound";
@@ -81,8 +82,13 @@ export function SharePopover({
   const [savedStatus, setSavedStatus] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const sendRef = useRef<SendIconHandle>(null);
+  const igFileRef = useRef<File | null>(null);
+  const pinFileRef = useRef<File | null>(null);
 
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const isTouchMobile =
+    typeof window !== "undefined" &&
+    (window.matchMedia?.("(pointer: coarse)").matches || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent));
   const cleanUrl = getCleanShareUrl(options.cleanPath);
   const shareText = `${options.title} — salt & pixels`;
   const ogImageUrl = `${typeof window !== "undefined" ? window.location.origin : "https://saltandpixels.blog"}/assets/og-card.jpg`;
@@ -91,6 +97,30 @@ export function SharePopover({
   const pinterestUrl = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(cleanUrl)}&media=${encodeURIComponent(ogImageUrl)}&description=${encodeURIComponent(shareText)}`;
   const xUrl = `https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(cleanUrl)}`;
   const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent(cleanUrl)}&text=${encodeURIComponent(shareText)}`;
+
+  // Pre-render mobile share cards while popover is open so navigator.share({ files })
+  // can fire synchronously inside the tap gesture without losing user activation on iOS Safari
+  useEffect(() => {
+    if (!open || !isTouchMobile) return;
+    let cancelled = false;
+    renderPlatformCardBlob(options, "instagram")
+      .then((blob) => {
+        if (!cancelled && blob) {
+          igFileRef.current = new File([blob], `${filename}-story.png`, { type: "image/png" });
+        }
+      })
+      .catch(() => {});
+    renderPlatformCardBlob(options, "pinterest")
+      .then((blob) => {
+        if (!cancelled && blob) {
+          pinFileRef.current = new File([blob], `${filename}-pin.png`, { type: "image/png" });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open, isTouchMobile, options, filename]);
 
   const closeAfterNav = () => {
     sound.playTabTick();
@@ -156,16 +186,45 @@ export function SharePopover({
     window.setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleInstagram = async () => {
+  const handleInstagram = () => {
     sound.playCopyChime();
     copyTextSafe(cleanUrl);
-    try {
-      await downloadPlatformCard(options, filename, "instagram");
-      setSavedStatus("Story card saved · link copied");
-    } catch {
-      setSavedStatus("Link copied");
+    const file = igFileRef.current;
+    if (isTouchMobile && file && navigator.share && navigator.canShare?.({ files: [file] })) {
+      navigator
+        .share({ files: [file], title: options.title, text: shareText })
+        .then(() => setOpen(false))
+        .catch(() => {});
+      return;
     }
-    window.setTimeout(() => setSavedStatus(null), 2600);
+    downloadPlatformCard(options, filename, "instagram")
+      .then(() => setSavedStatus("Story card saved · link copied"))
+      .catch(() => setSavedStatus("Link copied"))
+      .finally(() => window.setTimeout(() => setSavedStatus(null), 2600));
+  };
+
+  const handlePinterest = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    // Pinterest's mobile app hijacks pinterest.com links and drops query params —
+    // share the 1000×1500 Pin card + link directly via native share sheet (or save card) on mobile
+    if (isTouchMobile) {
+      e.preventDefault();
+      sound.playCopyChime();
+      copyTextSafe(cleanUrl);
+      const file = pinFileRef.current;
+      if (file && navigator.share && navigator.canShare?.({ files: [file] })) {
+        navigator
+          .share({ files: [file], title: options.title, text: `${shareText}\n${cleanUrl}` })
+          .then(() => setOpen(false))
+          .catch(() => {});
+        return;
+      }
+      downloadPlatformCard(options, filename, "pinterest")
+        .then(() => setSavedStatus("Pin card saved · link copied"))
+        .catch(() => setSavedStatus("Link copied"))
+        .finally(() => window.setTimeout(() => setSavedStatus(null), 2600));
+      return;
+    }
+    closeAfterNav();
   };
 
   const handleSaveCard = async () => {
@@ -289,7 +348,7 @@ export function SharePopover({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="share-social-chip"
-                onClick={closeAfterNav}
+                onClick={handlePinterest}
               >
                 <PinterestSvg />
                 <span>Pinterest</span>
