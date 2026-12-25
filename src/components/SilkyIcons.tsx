@@ -8,6 +8,8 @@ import { CheckIcon as AnimateCheck } from "@animateicons/react/lucide/check-icon
 import { CoffeeIcon as AnimateCoffee } from "@animateicons/react/lucide/coffee-icon";
 import { CompassIcon as AnimateCompass } from "@animateicons/react/lucide/compass-icon";
 import { FeatherIcon as AnimateFeather } from "@animateicons/react/lucide/feather-icon";
+import { Maximize2Icon as AnimateMaximize2 } from "@animateicons/react/lucide/maximize-2-icon";
+import { Minimize2Icon as AnimateMinimize2 } from "@animateicons/react/lucide/minimize-2-icon";
 import { RssIcon as AnimateRss } from "@animateicons/react/lucide/rss-icon";
 import { SearchIcon as AnimateSearch } from "@animateicons/react/lucide/search-icon";
 import { SparklesIcon as AnimateSparkles } from "@animateicons/react/lucide/sparkles-icon";
@@ -76,6 +78,18 @@ export function ArrowUpPixelIcon({ size = 15, className = "" }: IconProps) {
 
 export function ScrollDownIcon({ size = 18, className = "" }: IconProps) {
   return <AnimateArrowDown size={size} className={`motion-icon ${className}`} />;
+}
+
+export function FocusModeIcon({
+  size = 15,
+  active = false,
+  className = ""
+}: IconProps & { active?: boolean }) {
+  return active ? (
+    <AnimateMinimize2 size={size} className={`motion-icon ${className}`} />
+  ) : (
+    <AnimateMaximize2 size={size} className={`motion-icon ${className}`} />
+  );
 }
 
 export function CloseIcon({ size = 16, className = "" }: IconProps) {

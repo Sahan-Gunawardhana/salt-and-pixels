@@ -5828,35 +5828,35 @@ body.story-zen-mode::before {
   color: var(--subtle);
 }
 
-.folio-size-pill {
+.folio-focus-btn {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
   border: 1px solid var(--rule-strong);
   border-radius: 999px;
-  overflow: hidden;
-}
-
-.folio-size-btn {
-  border: none;
   background: transparent;
   color: var(--muted);
   font-family: var(--font-sans);
   font-size: 0.78rem;
   font-weight: 500;
-  padding: 5px 10px;
   cursor: pointer;
-  transition: color 0.18s ease, background-color 0.18s ease;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
 }
 
-.folio-size-btn:hover {
+.folio-focus-btn:hover {
   color: var(--ink);
   background: var(--paper-warm);
 }
 
-.folio-size-sep {
-  width: 1px;
-  height: 12px;
-  background: var(--rule);
+.folio-focus-btn.is-active {
+  color: var(--ink);
+  background: var(--paper-warm);
+  border-color: color-mix(in srgb, var(--ink) 28%, transparent);
 }
 
 .folio-close-btn {
@@ -6583,8 +6583,14 @@ body {
     gap: 8px;
   }
 
-  .folio-size-pill {
+  .folio-focus-btn span {
     display: none;
+  }
+
+  .folio-focus-btn {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
   }
 
   .cms-actions {
@@ -7057,10 +7063,20 @@ html[data-sheet-open] .shelf-room {
   align-items: center;
   padding: 28px clamp(10px, 3vw, 28px) 0;
   will-change: opacity;
+  transition: padding 0.42s var(--ease-apple), background-color 0.42s ease;
+}
+
+.stack-backdrop.is-focus-mode {
+  padding: 0;
+  background: var(--paper);
 }
 
 [data-theme="night"] .stack-backdrop {
   background: rgba(4, 7, 13, 0.58);
+}
+
+[data-theme="night"] .stack-backdrop.is-focus-mode {
+  background: var(--paper);
 }
 
 .stack-stage {
@@ -7070,6 +7086,57 @@ html[data-sheet-open] .shelf-room {
   display: flex;
   flex-direction: column;
   will-change: transform;
+  transition: width 0.42s var(--ease-apple), height 0.42s var(--ease-apple);
+}
+
+.stack-stage.is-focus-mode {
+  width: 100%;
+  height: 100dvh;
+}
+
+.stack-stage.is-focus-mode .stack-rim-tabs,
+.stack-stage.is-focus-mode .stack-layer {
+  opacity: 0;
+  pointer-events: none;
+  height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+}
+
+.stack-stage.is-focus-mode .stack-sheet {
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.stack-stage.is-focus-mode .stack-header {
+  border-bottom-color: transparent;
+  background: transparent;
+  transition: opacity 0.35s ease, border-color 0.35s ease;
+}
+
+.stack-stage.is-focus-mode .stack-header-left {
+  opacity: 0.22;
+  transition: opacity 0.32s ease;
+}
+
+.stack-stage.is-focus-mode .stack-header:hover .stack-header-left,
+.stack-stage.is-focus-mode .stack-header:focus-within .stack-header-left {
+  opacity: 1;
+}
+
+.stack-stage.is-focus-mode .stack-top-wash {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.stack-stage.is-focus-mode .stack-article {
+  max-width: 660px;
+}
+
+.plain-story-page.is-focus-mode .story-pages-strip {
+  display: none;
 }
 
 /* Physical Folder / Edge Tabs Along the Top Rim */

@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import type { Category, Essay } from "../data/essays";
 import { SharePopover } from "./SharePopover";
 import { RichBody } from "./RichBody";
-import { ArrowIcon, CategoryIcon, CloseIcon } from "./SilkyIcons";
+import { ArrowIcon, CategoryIcon, CloseIcon, FocusModeIcon } from "./SilkyIcons";
 import { sound } from "../utils/sound";
 
 const CATEGORY_ACCENT: Record<Category, string> = {
@@ -168,20 +168,39 @@ export function ReaderSheet({
   const scrollRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLSpanElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const [fontSize, setFontSize] = useState(18);
+  const [focusMode, setFocusMode] = useState(false);
   const [counts, setCounts] = useState<Partial<Record<ReactionKey, number>>>({});
   const [userPicked, setUserPicked] = useState(readUserReactions);
   const [burstKey, setBurstKey] = useState<{ key: ReactionKey; id: number } | null>(null);
 
   useEffect(() => {
-    if (!essay) return;
+    if (!essay) {
+      setFocusMode(false);
+      return;
+    }
     document.body.style.overflow = "hidden";
     closeBtnRef.current?.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+
       if (e.key === "Escape") {
-        sound.playSheetClose();
-        onClose();
+        if (focusMode) {
+          sound.playTabTick();
+          setFocusMode(false);
+        } else {
+          sound.playSheetClose();
+          onClose();
+        }
+      } else if (!inInput && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        sound.playTabTick();
+        setFocusMode((v) => !v);
       } else if (e.key === "ArrowLeft" && prevEssay) {
         sound.playPageFlip();
         onPrev();
@@ -196,7 +215,7 @@ export function ReaderSheet({
       document.body.style.overflow = "";
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [essay, prevEssay, nextEssay, onClose, onPrev, onNext]);
+  }, [essay, focusMode, prevEssay, nextEssay, onClose, onPrev, onNext]);
 
   useEffect(() => {
     if (!essay) return;
@@ -283,7 +302,7 @@ export function ReaderSheet({
       {essay && shareOptions && (
         <motion.div
           key="stack-backdrop"
-          className="stack-backdrop"
+          className={`stack-backdrop ${focusMode ? "is-focus-mode" : ""}`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -296,7 +315,7 @@ export function ReaderSheet({
           }}
         >
           <motion.div
-            className="stack-stage"
+            className={`stack-stage ${focusMode ? "is-focus-mode" : ""}`}
             data-hl={accent}
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
@@ -382,31 +401,20 @@ export function ReaderSheet({
                 </div>
 
                 <div className="stack-header-right">
-                  <div className="folio-size-pill" role="group" aria-label="Text size">
-                    <button
-                      type="button"
-                      className="folio-size-btn"
-                      onClick={() => {
-                        sound.playTabTick();
-                        setFontSize((s) => Math.max(15, s - 2));
-                      }}
-                      aria-label="Decrease reading text size"
-                    >
-                      A−
-                    </button>
-                    <span className="folio-size-sep" aria-hidden="true" />
-                    <button
-                      type="button"
-                      className="folio-size-btn"
-                      onClick={() => {
-                        sound.playTabTick();
-                        setFontSize((s) => Math.min(24, s + 2));
-                      }}
-                      aria-label="Increase reading text size"
-                    >
-                      A+
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className={`folio-focus-btn ${focusMode ? "is-active" : ""}`}
+                    aria-pressed={focusMode}
+                    aria-label={focusMode ? "Exit focus mode" : "Enter focus mode"}
+                    title={focusMode ? "Exit focus mode (F)" : "Focus mode (F)"}
+                    onClick={() => {
+                      sound.playTabTick();
+                      setFocusMode((v) => !v);
+                    }}
+                  >
+                    <FocusModeIcon size={14} active={focusMode} />
+                    <span>{focusMode ? "Exit focus" : "Focus"}</span>
+                  </button>
 
                   <SharePopover
                     variant="editorial"
@@ -471,7 +479,6 @@ export function ReaderSheet({
                     <RichBody
                       blocks={essay.body}
                       className="reader-content reading-prose"
-                      fontSize={fontSize}
                       preserveLineBreaks={essay.category === "salt & ink."}
                     />
 

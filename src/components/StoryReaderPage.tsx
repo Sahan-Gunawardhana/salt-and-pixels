@@ -122,7 +122,7 @@ export function StoryReaderPage({ onBackHome }: StoryReaderPageProps) {
   const [activeIdx, setActiveIdx] = useState(0);
   const [pageDir, setPageDir] = useState<-1 | 1>(1);
   const [isReading, setIsReading] = useState(false);
-  const [fontSize, setFontSize] = useState(18);
+  const [focusMode, setFocusMode] = useState(false);
 
   // Find & Replace state
   const [findOpen, setFindOpen] = useState(false);
@@ -198,6 +198,12 @@ export function StoryReaderPage({ onBackHome }: StoryReaderPageProps) {
         setFindOpen(false);
         return;
       }
+      if (e.key === "Escape" && focusMode) {
+        e.preventDefault();
+        sound.playTabTick();
+        setFocusMode(false);
+        return;
+      }
       if (isReading && !findOpen && pages.length > 1) {
         if (e.key === "ArrowRight" && safeIdx < pages.length - 1) {
           sound.playPageFlip();
@@ -214,7 +220,7 @@ export function StoryReaderPage({ onBackHome }: StoryReaderPageProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [findOpen, isReading, safeIdx, pages.length]);
+  }, [findOpen, focusMode, isReading, safeIdx, pages.length]);
 
   // Scroll highlighted match into view in Read mode
   useEffect(() => {
@@ -350,7 +356,7 @@ export function StoryReaderPage({ onBackHome }: StoryReaderPageProps) {
   };
 
   return (
-    <div className={`plain-story-page ${isReading ? "is-reading" : ""}`}>
+    <div className={`plain-story-page ${isReading ? "is-reading" : ""} ${focusMode ? "is-focus-mode" : ""}`}>
       <header className="plain-story-bar">
         <button type="button" className="plain-story-action" onClick={onBackHome}>
           ← salt &amp; pixels
@@ -374,24 +380,17 @@ export function StoryReaderPage({ onBackHome }: StoryReaderPageProps) {
           </button>
 
           {isReading && (
-            <>
-              <button
-                type="button"
-                className="plain-story-action"
-                onClick={() => setFontSize((s) => Math.max(14, s - 2))}
-                aria-label="Decrease text size"
-              >
-                A-
-              </button>
-              <button
-                type="button"
-                className="plain-story-action"
-                onClick={() => setFontSize((s) => Math.min(26, s + 2))}
-                aria-label="Increase text size"
-              >
-                A+
-              </button>
-            </>
+            <button
+              type="button"
+              className={`plain-story-action ${focusMode ? "is-active-tool" : ""}`}
+              aria-pressed={focusMode}
+              onClick={() => {
+                sound.playTabTick();
+                setFocusMode((v) => !v);
+              }}
+            >
+              {focusMode ? "Exit focus" : "Focus"}
+            </button>
           )}
 
           {!isReading && pages.length > 1 && (
@@ -420,7 +419,10 @@ export function StoryReaderPage({ onBackHome }: StoryReaderPageProps) {
               className="plain-story-action plain-story-primary"
               onClick={() => {
                 sound.playTabTick();
-                setIsReading((prev) => !prev);
+                setIsReading((prev) => {
+                  if (prev) setFocusMode(false);
+                  return !prev;
+                });
                 window.scrollTo({ top: 0 });
               }}
             >
@@ -609,7 +611,7 @@ export function StoryReaderPage({ onBackHome }: StoryReaderPageProps) {
             transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
           >
             {isReading ? (
-              <article className="plain-story-article" style={{ fontSize: `${fontSize}px` }}>
+              <article className="plain-story-article">
                 {parsed.title && (
                   <h1 className="plain-story-title">{renderHighlighted(parsed.title)}</h1>
                 )}
