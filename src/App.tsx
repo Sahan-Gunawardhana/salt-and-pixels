@@ -317,48 +317,48 @@ export function App() {
 
   // Dynamic per-page SEO title, description & canonical URL for Google discovery
   useEffect(() => {
-    const baseTitle = "salt & pixels — essays, poetry, travel notes & quiet thoughts";
+    const baseTitle = "salt & pixels";
     const baseDesc =
-      "salt & pixels is an independent personal notebook of essays, poetry, travel notes, technology reflections, research rabbit holes, and songs left for someone.";
+      "salt & pixels is an independent personal notebook of stories, poetry, travel notes, technology reflections, research rabbit holes, and songs left for someone.";
     let nextTitle = baseTitle;
     let nextDesc = baseDesc;
     let canonicalPath = "/";
 
     if (route === "admin") {
-      nextTitle = "Writing desk — salt & pixels";
+      nextTitle = "salt & pixels";
       canonicalPath = "/_studio-9x4k2m";
     } else if (route === "story") {
-      nextTitle = "Read a story — salt & pixels";
+      nextTitle = "salt & pixels";
       nextDesc = "A quiet, distraction-free space to paste and read stories.";
       canonicalPath = "/story";
     } else if (activeEssay) {
-      nextTitle = `${activeEssay.title} — salt & pixels`;
+      nextTitle = `${activeEssay.title} · salt & pixels`;
       nextDesc = activeEssay.excerpt || baseDesc;
       canonicalPath = `/#${encodeURIComponent(activeEssay.id)}`;
     } else if (route !== "home") {
       const roomLabels: Record<string, { title: string; desc: string }> = {
         ink: {
-          title: "salt & ink. — poetry & verse · salt & pixels",
+          title: "salt & ink. · salt & pixels",
           desc: "Short poems, stanzas, and quiet verse from salt & pixels."
         },
         stories: {
-          title: "salt & stories. — short stories & fiction · salt & pixels",
+          title: "salt & stories. · salt & pixels",
           desc: "Short stories, quiet fiction, and little worlds from salt & pixels."
         },
         silence: {
-          title: "salt & silence. — personal essays & thoughts · salt & pixels",
+          title: "salt & silence. · salt & pixels",
           desc: "Quiet essays, late-night thoughts, and personal reflections from salt & pixels."
         },
         curiosity: {
-          title: "salt & curiosity. — research notes & rabbit holes · salt & pixels",
+          title: "salt & curiosity. · salt & pixels",
           desc: "Deep dives, research notes, and curious rabbit holes from salt & pixels."
         },
         elsewhere: {
-          title: "salt & elsewhere. — travel notes & postcards · salt & pixels",
+          title: "salt & elsewhere. · salt & pixels",
           desc: "Trip notes, places visited, and travel postcards from salt & pixels."
         },
         static: {
-          title: "salt & static. — technology & small experiments · salt & pixels",
+          title: "salt & static. · salt & pixels",
           desc: "Notes on software, design, technology, and small web experiments from salt & pixels."
         }
       };
