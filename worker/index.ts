@@ -483,9 +483,9 @@ async function loadPublishedPosts(env: Env) {
     .map(rowToPost);
 }
 
-// Allow legitimate search engines & social previews
+// Allow legitimate search engines, Google Search Console tools & social previews
 const ALLOWED_SEARCH_BOT_RE =
-  /(googlebot|bingbot|duckduckbot|applebot(?!-extended)|slurp|yandexbot|twitterbot|facebookexternalhit|linkedinbot|discordbot|slackbot|whatsapp)/i;
+  /(googlebot|googleother|google-inspectiontool|google-site-verification|apis-google|mediapartners-google|bingbot|duckduckbot|applebot(?!-extended)|slurp|yandexbot|twitterbot|facebookexternalhit|linkedinbot|discordbot|slackbot|whatsapp)/i;
 
 // Allow AI search/discovery bots to see public metadata & /llms.txt (so AI knows the site exists
 // and links readers here), while blocking them from /api/posts (full bodies) and opting out of training.
@@ -2420,6 +2420,12 @@ export default {
       if (url.pathname === "/robots.txt") {
         return handleRobots(url);
       }
+      if (url.pathname === "/sitemap.xml") {
+        return handleSitemap(url, env);
+      }
+      if (url.pathname === "/llms.txt") {
+        return handleLlmsTxt(url, env);
+      }
 
       // Actively block known AI training & content-scraping bots at the edge (403)
       // while allowing Googlebot, Bingbot, DuckDuckBot, Applebot & social previews
@@ -2435,12 +2441,6 @@ export default {
 
       if (url.pathname === "/rss.xml") {
         return handleRssFeed(url, env);
-      }
-      if (url.pathname === "/sitemap.xml") {
-        return handleSitemap(url, env);
-      }
-      if (url.pathname === "/llms.txt") {
-        return handleLlmsTxt(url, env);
       }
 
       const cleanPath = url.pathname.replace(/\/+$/, "") || "/";
