@@ -2037,6 +2037,16 @@ async function handleAdminRoutes(
     }
   }
 
+  if (subpath === "/visitors/reset" && request.method === "POST") {
+    if (env.DB) {
+      await env.DB.prepare(
+        "INSERT INTO meta (key, value) VALUES ('visitors', '0') ON CONFLICT(key) DO UPDATE SET value = '0'"
+      ).run();
+    }
+    memoryVisitors = 0;
+    return jsonResponse({ count: 0 });
+  }
+
   return jsonResponse({ error: "Not found." }, 404);
 }
 

@@ -1038,6 +1038,13 @@ ${items}
       return;
     }
 
+    if (reqPath === "/visitors/reset" && req.method === "POST") {
+      fs.writeFileSync(VISITORS_FILE, JSON.stringify({ count: 0 }, null, 2), "utf8");
+      res.statusCode = 200;
+      res.end(JSON.stringify({ count: 0 }));
+      return;
+    }
+
     const match = reqPath.match(/^\/posts\/([a-zA-Z0-9_-]{1,64})$/);
     if (match) {
       const id = match[1];

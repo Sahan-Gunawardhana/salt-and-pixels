@@ -317,6 +317,9 @@ export function AdminCmsPage({
   const [previewScope, setPreviewScope] = useState<"room" | "sheet">("room");
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [visitorCount, setVisitorCount] = useState<number | null>(null);
+  const [confirmResetVisitors, setConfirmResetVisitors] = useState(false);
+  const [resettingVisitors, setResettingVisitors] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ key: number; kind: "ok" | "err"; text: string } | null>(
     null
   );
@@ -333,7 +336,7 @@ export function AdminCmsPage({
   const loadAdminSession = async (authToken: string) => {
     setLoadingPosts(true);
     try {
-      const [meRes, postsRes, msgsRes, jukeRes] = await Promise.all([
+      const [meRes, postsRes, msgsRes, jukeRes, visitorsRes] = await Promise.all([
         fetch("/api/admin/me", {
           headers: { Authorization: `Bearer ${authToken}` },
           cache: "no-store"
@@ -346,7 +349,8 @@ export function AdminCmsPage({
           headers: { Authorization: `Bearer ${authToken}` },
           cache: "no-store"
         }),
-        fetch("/api/jukebox", { cache: "no-store" })
+        fetch("/api/jukebox", { cache: "no-store" }),
+        fetch("/api/visitors", { cache: "no-store" })
       ]);
 
       if (meRes.status === 401 || meRes.status === 503 || postsRes.status === 401) {
@@ -374,10 +378,14 @@ export function AdminCmsPage({
       const jukeData = jukeRes.ok
         ? ((await jukeRes.json()) as { tracks?: JukeboxItem[] })
         : { tracks: [] };
+      const visitorsData = visitorsRes.ok
+        ? ((await visitorsRes.json()) as { count?: number })
+        : null;
       if (meData.user) setUser(meData.user);
       setPosts(Array.isArray(postsData.posts) ? postsData.posts : []);
       setMessages(Array.isArray(msgsData.messages) ? msgsData.messages : []);
       setJukeboxTracks(Array.isArray(jukeData.tracks) ? jukeData.tracks : []);
+      if (typeof visitorsData?.count === "number") setVisitorCount(visitorsData.count);
       setAuthError(null);
       setNeedsSetup(false);
       return true;
@@ -408,6 +416,39 @@ export function AdminCmsPage({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const handleResetVisitors = async () => {
+    if (!token || resettingVisitors) return;
+    if (!confirmResetVisitors) {
+      sound.playTabTick();
+      setConfirmResetVisitors(true);
+      window.setTimeout(() => setConfirmResetVisitors(false), 4000);
+      return;
+    }
+    setResettingVisitors(true);
+    try {
+      const res = await fetch("/api/admin/visitors/reset", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: "{}"
+      });
+      if (!res.ok) {
+        showStatus("err", "Couldn't reset visitor counter.");
+        return;
+      }
+      setVisitorCount(0);
+      setConfirmResetVisitors(false);
+      sound.playCopyChime();
+      showStatus("ok", "Visitor counter reset to 0.");
+    } catch {
+      showStatus("err", "Couldn't reach the server.");
+    } finally {
+      setResettingVisitors(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1125,6 +1166,26 @@ export function AdminCmsPage({
             <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="cms-foot-link">
               Sitemap ↗
             </a>
+            <button
+              type="button"
+              className="cms-foot-link"
+              onClick={handleResetVisitors}
+              disabled={resettingVisitors}
+              style={{
+                background: "none",
+                border: "none",
+                padding: 0,
+                cursor: "pointer",
+                color: confirmResetVisitors ? "var(--accent-coral)" : undefined
+              }}
+              title="Reset the public site visitor counter to 0"
+            >
+              {resettingVisitors
+                ? "Resetting..."
+                : confirmResetVisitors
+                  ? "Confirm reset?"
+                  : `Reset visitors${visitorCount !== null ? ` (${visitorCount})` : ""}`}
+            </button>
           </div>
         </aside>
 
