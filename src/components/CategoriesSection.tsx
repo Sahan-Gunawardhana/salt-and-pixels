@@ -132,9 +132,12 @@ export function CategoriesSection({
   onSelectCategory
 }: CategoriesSectionProps) {
   const [hoveredCategory, setHoveredCategory] = useState<Category | null>(null);
-  const [idleIndex, setIdleIndex] = useState(0);
+  const [spotlightIndex, setSpotlightIndex] = useState(() =>
+    Math.floor(Math.random() * CATEGORY_TILES.length)
+  );
 
-  // Quietly cycle through the 5 shelves while idle (pauses immediately on hover)
+  // Randomly spotlight a different space on a timer (works on both mobile & desktop).
+  // Pauses on hover; when the pointer leaves, returns to the previous spotlight and resets the timer.
   useEffect(() => {
     if (hoveredCategory !== null) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -142,16 +145,22 @@ export function CategoriesSection({
 
     const id = window.setInterval(() => {
       if (document.hidden) return;
-      setIdleIndex((prev) => (prev + 1) % CATEGORY_TILES.length);
-    }, 3400);
+      setSpotlightIndex((prev) => {
+        if (CATEGORY_TILES.length <= 1) return 0;
+        let next = prev;
+        while (next === prev) {
+          next = Math.floor(Math.random() * CATEGORY_TILES.length);
+        }
+        return next;
+      });
+    }, 3600);
 
     return () => window.clearInterval(id);
   }, [hoveredCategory]);
 
-  const idleCategory = CATEGORY_TILES[idleIndex].name;
-  const previewCategory: Category =
-    hoveredCategory ?? (activeCategory !== "Everything" ? activeCategory : CATEGORY_TILES[0].name);
-  const latestInCat = essays.find((e) => e.category === previewCategory);
+  const spotlightCategory = CATEGORY_TILES[spotlightIndex]?.name ?? CATEGORY_TILES[0].name;
+  const focusedCategory: Category = hoveredCategory ?? spotlightCategory;
+  const latestInCat = essays.find((e) => e.category === focusedCategory);
 
   return (
     <section className="section section-categories" id="categories">
@@ -187,15 +196,15 @@ export function CategoriesSection({
             <div className="sunlit-shelf-words">
               {CATEGORY_TILES.map((tile) => {
                 const count = essays.filter((e) => e.category === tile.name).length;
-                const isIdleActive = hoveredCategory === null && idleCategory === tile.name;
+                const isFocused = focusedCategory === tile.name;
                 return (
                   <ShelfWord
                     key={tile.name}
                     name={tile.name}
                     count={count}
-                    isSelected={activeCategory === tile.name}
-                    isIdleActive={isIdleActive}
-                    isDimmed={hoveredCategory !== null && hoveredCategory !== tile.name}
+                    isSelected={isFocused || activeCategory === tile.name}
+                    isIdleActive={isFocused}
+                    isDimmed={focusedCategory !== tile.name}
                     onHoverStart={() => setHoveredCategory(tile.name)}
                     onSelect={() => onSelectCategory(tile.name)}
                   />
@@ -207,14 +216,14 @@ export function CategoriesSection({
           <div className="sunlit-shelf-whisper" aria-live="polite">
             <AnimatePresence mode="wait" initial={false}>
               <motion.p
-                key={previewCategory}
+                key={focusedCategory}
                 className="sunlit-whisper-line"
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
               >
-                <span className="sunlit-whisper-cat">{previewCategory}</span>
+                <span className="sunlit-whisper-cat">{focusedCategory}</span>
                 {latestInCat && (
                   <>
                     <span className="sunlit-whisper-dash" aria-hidden="true">—</span>
