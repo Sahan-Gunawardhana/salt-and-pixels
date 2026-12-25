@@ -685,7 +685,7 @@ body::before {
   top: clamp(130px, 26vh, 250px);
   left: max(28px, calc((100vw - 1040px) / 2 + 28px));
   right: 28px;
-  max-width: 540px;
+  max-width: min(760px, calc(100vw - 56px));
   z-index: 3;
   will-change: transform, opacity;
 }

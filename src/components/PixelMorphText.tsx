@@ -34,13 +34,10 @@ export function PixelMorphText({ text, onClick, title }: PixelMorphTextProps) {
     if (!octx) return;
 
     const renderTextToOffscreen = (str: string) => {
-      const w = Math.max(320, Math.min(640, Math.round(wrap.clientWidth || 580)));
-      const fontSize = Math.max(34, Math.min(62, Math.round(window.innerWidth * 0.048)));
-      const lineHeight = Math.round(fontSize * 1.14);
+      const availableW = Math.round(wrap.clientWidth || Math.min(760, window.innerWidth - 56));
+      const w = Math.max(260, Math.min(760, availableW));
+      let fontSize = Math.max(28, Math.min(58, Math.round(window.innerWidth * 0.044)));
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-
-      const pixelFont = `700 ${fontSize}px "Pixelify Sans", monospace`;
-      const serifFont = `italic 500 ${Math.round(fontSize * 0.96)}px "Newsreader", Georgia, serif`;
 
       // Parse *highlighted* runs inside each explicit line
       type Run = { text: string; accent: boolean };
@@ -52,6 +49,40 @@ export function PixelMorphText({ text, onClick, title }: PixelMorphTextProps) {
             : { text: part, accent: false }
         );
       });
+
+      const measureWidest = (size: number) => {
+        const pFont = `700 ${size}px "Pixelify Sans", monospace`;
+        const sFont = `italic 500 ${Math.round(size * 0.96)}px "Newsreader", Georgia, serif`;
+        let widest = 0;
+        parsedLines.forEach((runs, idx) => {
+          let lineW = 0;
+          for (const run of runs) {
+            octx.font = run.accent ? sFont : pFont;
+            lineW += octx.measureText(run.text).width;
+          }
+          // Reserve room for the blinking pixel cursor on the final line
+          if (idx === parsedLines.length - 1) {
+            lineW += Math.round(size * 0.28) + 14;
+          }
+          if (lineW > widest) widest = lineW;
+        });
+        return widest;
+      };
+
+      // Auto-scale fontSize down so no line ever clips past the canvas edge
+      const maxTextW = Math.max(200, w - 8);
+      const widestAtDefault = measureWidest(fontSize);
+      if (widestAtDefault > maxTextW) {
+        fontSize = Math.max(18, Math.floor(fontSize * (maxTextW / widestAtDefault)));
+        // Re-check once after rounding so subpixel widths never clip
+        while (fontSize > 18 && measureWidest(fontSize) > maxTextW) {
+          fontSize -= 1;
+        }
+      }
+
+      const lineHeight = Math.round(fontSize * 1.14);
+      const pixelFont = `700 ${fontSize}px "Pixelify Sans", monospace`;
+      const serifFont = `italic 500 ${Math.round(fontSize * 0.96)}px "Newsreader", Georgia, serif`;
 
       const h = Math.max(lineHeight * 2 + 18, parsedLines.length * lineHeight + 18);
       offscreen.width = Math.round(w * dpr);
@@ -212,8 +243,21 @@ export function PixelMorphText({ text, onClick, title }: PixelMorphTextProps) {
       run();
     }
 
+    let resizeTimer: number | null = null;
+    const onResize = () => {
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        const dims = renderTextToOffscreen(displayedRef.current);
+        drawAtBlockSize(1, 1, dims);
+        setCursor({ x: dims.cursorX, y: dims.cursorY, w: dims.cursorW, h: dims.cursorH, visible: true });
+      }, 120);
+    };
+    window.addEventListener("resize", onResize);
+
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      window.removeEventListener("resize", onResize);
     };
   }, [text]);
 
