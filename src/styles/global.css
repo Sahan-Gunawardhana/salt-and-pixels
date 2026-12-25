@@ -1394,16 +1394,14 @@ body::before {
 }
 
 .empty-icon-stage {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  border: 1px solid var(--rule-strong);
+  border: none;
+  border-radius: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
 }
 
 .empty-title {
@@ -11784,15 +11782,14 @@ html[data-sheet-open] .shelf-room {
 
 .room-empty-icon-stage,
 .latest-empty-icon {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 6px;
-  background: color-mix(in srgb, var(--hl-butter) 38%, transparent);
-  color: var(--ink);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  color: var(--accent-butter);
   transition: transform 0.45s var(--ease-apple);
 }
 
@@ -11867,8 +11864,6 @@ html[data-sheet-open] .shelf-room {
 }
 
 .latest-empty-icon {
-  width: 54px;
-  height: 54px;
   color: var(--accent-butter);
   margin-bottom: 4px;
 }
@@ -11889,9 +11884,11 @@ html[data-sheet-open] .shelf-room {
 }
 
 .cal-empty-icon {
-  width: 56px;
-  height: 56px;
-  background: color-mix(in srgb, var(--hl-butter) 38%, transparent);
+  width: auto;
+  height: auto;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   color: var(--accent-butter);
   animation: none;
 }
