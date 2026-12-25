@@ -103,10 +103,12 @@ export function PixelMorphText({ text, onClick, title }: PixelMorphTextProps) {
         for (const run of runs) {
           octx.font = run.accent ? serifFont : pixelFont;
           const yOffset = run.accent ? Math.round(fontSize * 0.03) : 0;
-          // Crisp sunlit sky shadow
-          octx.fillStyle = "rgba(18, 52, 98, 0.36)";
+          // Crisp sunlit sky shadow (high contrast against bright clouds on mobile & desktop)
+          octx.fillStyle = "rgba(12, 34, 68, 0.54)";
           octx.fillText(run.text, x + 2, y + yOffset + 3);
-          // Accent run in warm sunlit yellow-cream Fraunces italic; others in crisp white Pixelify Sans
+          octx.fillStyle = "rgba(12, 34, 68, 0.24)";
+          octx.fillText(run.text, x + 1, y + yOffset + 1);
+          // Accent run in warm sunlit yellow-cream Newsreader italic; others in crisp white Pixelify Sans
           octx.fillStyle = run.accent ? "#fff3c7" : "#ffffff";
           octx.fillText(run.text, x, y + yOffset);
           x += octx.measureText(run.text).width;

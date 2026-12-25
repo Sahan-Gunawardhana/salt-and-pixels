@@ -6406,7 +6406,24 @@ body {
     left: 20px;
     right: 20px;
     max-width: calc(100% - 40px);
-    filter: drop-shadow(0 2px 12px rgba(14, 34, 66, 0.42));
+    will-change: auto;
+  }
+
+  /* Keep iOS Safari GPU texture memory low (prevents split-second Jetsam white-screen crash) */
+  .hero-gpu-clouds-upper,
+  .hero-gpu-steam-2,
+  .hero-gpu-steam-3 {
+    display: none;
+  }
+
+  .hero-gpu-clouds,
+  .hero-gpu-bee,
+  .hero-gpu-bfly,
+  .hero-gpu-steam,
+  .season-particle,
+  .weather-rain-drop,
+  .weather-mist-band {
+    will-change: auto;
   }
 
   .desk-welcome-inner {
@@ -12700,10 +12717,8 @@ html[data-sheet-open] .shelf-room {
     height: 34px;
     padding: 0 11px;
     border-radius: 999px;
-    background: rgba(15, 22, 34, 0.24);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(15, 22, 34, 0.34);
+    border: 1px solid rgba(255, 255, 255, 0.24);
     font-size: 0.78rem;
     white-space: nowrap;
     opacity: 1;
@@ -12715,9 +12730,7 @@ html[data-sheet-open] .shelf-room {
     height: 34px;
     padding: 0 12px;
     border-radius: 999px;
-    background: rgba(15, 22, 34, 0.24);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: rgba(15, 22, 34, 0.34);
     border: 1px solid rgba(255, 255, 255, 0.24);
     border-bottom: 1px solid rgba(255, 255, 255, 0.24);
     font-size: 0.78rem;
