@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { CheckIcon } from "@animateicons/react/lucide/check-icon";
 import { LinkIcon } from "@animateicons/react/lucide/link-icon";
 import { SendIcon, type SendIconHandle } from "@animateicons/react/lucide/send-icon";
+import { ShareIcon } from "@animateicons/react/lucide/share-icon";
 import { DownloadIcon } from "@animateicons/react/lucide/download-icon";
 import {
   downloadPlatformCard,
@@ -85,7 +86,7 @@ export function SharePopover({
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   const cleanUrl = getCleanShareUrl(options.cleanPath);
   const shareText = `${options.title} — salt & pixels`;
-  const ogImageUrl = `${typeof window !== "undefined" ? window.location.origin : "https://saltandpixels.com"}/assets/og-card.png`;
+  const ogImageUrl = `${typeof window !== "undefined" ? window.location.origin : "https://saltandpixels.blog"}/assets/og-card.png`;
 
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${cleanUrl}`)}`;
   const pinterestUrl = `https://pinterest.com/pin/create/button/?url=${encodeURIComponent(cleanUrl)}&media=${encodeURIComponent(ogImageUrl)}&description=${encodeURIComponent(shareText)}`;
@@ -285,21 +286,7 @@ export function SharePopover({
 
               {canNativeShare && (
                 <button type="button" className="share-social-chip" onClick={handleNativeShare}>
-                  <svg
-                    width={14}
-                    height={14}
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={1.85}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 3v12" />
-                    <path d="m8 7 4-4 4 4" />
-                    <path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
-                  </svg>
+                  <ShareIcon size={14} />
                   <span>Other apps</span>
                 </button>
               )}

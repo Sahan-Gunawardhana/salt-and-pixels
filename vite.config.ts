@@ -76,7 +76,46 @@ function computeGreeting(hour: number): string {
 }
 
 function serverClockPlugin(): Plugin {
-  const handler = (
+  let localWeatherCache: { weather: string; expiresAt: number } | null = null;
+
+  const lookupLocalWeather = async (): Promise<string> => {
+    const now = Date.now();
+    if (localWeatherCache && now < localWeatherCache.expiresAt) {
+      return localWeatherCache.weather;
+    }
+    try {
+      const geoRes = await fetch("https://ipwho.is/");
+      const geo = (await geoRes.json()) as { latitude?: number; longitude?: number };
+      const lat = Number(geo.latitude);
+      const lon = Number(geo.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return "clear";
+      const rLat = Math.round(lat * 4) / 4;
+      const rLon = Math.round(lon * 4) / 4;
+      const wRes = await fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${rLat}&longitude=${rLon}&current=weather_code`
+      );
+      const wData = (await wRes.json()) as { current?: { weather_code?: number } };
+      const code = Number(wData.current?.weather_code ?? 0);
+      const weather =
+        code >= 95
+          ? "storm"
+          : (code >= 71 && code <= 77) || code === 85 || code === 86
+            ? "snow"
+            : (code >= 51 && code <= 67) || (code >= 80 && code <= 82)
+              ? "rain"
+              : code === 45 || code === 48
+                ? "fog"
+                : code === 2 || code === 3
+                  ? "cloudy"
+                  : "clear";
+      localWeatherCache = { weather, expiresAt: now + 20 * 60_000 };
+      return weather;
+    } catch {
+      return "clear";
+    }
+  };
+
+  const handler = async (
     req: { url?: string },
     res: { setHeader: (k: string, v: string) => void; end: (s: string) => void }
   ) => {
@@ -104,6 +143,7 @@ function serverClockPlugin(): Plugin {
     const isNight = daylight === "night";
     const season = computeSeason(zoned, tz);
     const greeting = computeGreeting(hour);
+    const weather = await lookupLocalWeather();
 
     res.setHeader("Content-Type", "application/json");
     res.setHeader("Cache-Control", "no-store");
@@ -119,7 +159,8 @@ function serverClockPlugin(): Plugin {
         daylight,
         isNight,
         season,
-        greeting
+        greeting,
+        weather
       })
     );
   };

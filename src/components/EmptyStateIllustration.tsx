@@ -57,12 +57,12 @@ export function EmptyStateIllustration({ query, onReset }: EmptyStateIllustratio
       </div>
 
       <p className="empty-title">
-        {isSearchEmpty ? `No matches for “${query.trim()}”.` : "Nothing here yet."}
+        {isSearchEmpty ? `Nothing came up for “${query.trim()}”.` : "Nothing written here yet."}
       </p>
       <p className="empty-sub">
         {isSearchEmpty
-          ? "Try a different keyword or clear your search."
-          : "Check back later."}
+          ? "Try another word or clear the search."
+          : "Check back soon — we're still getting settled in."}
       </p>
       <button type="button" className="text-cta" onClick={onReset}>
         {isSearchEmpty ? "Clear filters" : "View all writing"}

@@ -34,8 +34,16 @@ export function LatestTicket({ essay, onOpen }: LatestTicketProps) {
 
   if (!essay) {
     return (
-      <div className="sunlit-latest reveal-fade">
-        <p className="sunlit-latest-dek">Nothing posted yet.</p>
+      <div className="sunlit-latest sunlit-latest-empty reveal-fade">
+        <div
+          className="latest-empty-icon"
+          onMouseEnter={() => catIconRef.current?.startAnimation()}
+          aria-hidden="true"
+        >
+          <FeatherIcon ref={catIconRef} size={28} />
+        </div>
+        <p className="latest-empty-title">Nothing up yet.</p>
+        <p className="latest-empty-sub">We&apos;ll put our first note here soon — grab a tea in the meantime.</p>
       </div>
     );
   }

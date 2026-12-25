@@ -717,6 +717,48 @@ function jsonResponse(
   });
 }
 
+type WeatherKind = "clear" | "cloudy" | "fog" | "rain" | "storm" | "snow";
+
+const weatherGridCache = new Map<string, { weather: WeatherKind; expiresAt: number }>();
+
+function mapWmoToWeather(code: number): WeatherKind {
+  if (code >= 95) return "storm";
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "snow";
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "rain";
+  if (code === 45 || code === 48) return "fog";
+  if (code === 2 || code === 3) return "cloudy";
+  return "clear";
+}
+
+// Ephemeral coarse IP-based weather check (rounded to ~25km grid, never stored or logged)
+async function lookupCoarseWeather(request: Request): Promise<WeatherKind> {
+  const cf = (request as Request & { cf?: { latitude?: string; longitude?: string } }).cf;
+  const latNum = Number(cf?.latitude);
+  const lonNum = Number(cf?.longitude);
+  if (!Number.isFinite(latNum) || !Number.isFinite(lonNum)) return "clear";
+
+  const rLat = Math.round(latNum * 4) / 4;
+  const rLon = Math.round(lonNum * 4) / 4;
+  const key = `${rLat},${rLon}`;
+  const now = Date.now();
+  const cached = weatherGridCache.get(key);
+  if (cached && now < cached.expiresAt) return cached.weather;
+
+  try {
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${rLat}&longitude=${rLon}&current=weather_code`
+    );
+    if (!res.ok) return "clear";
+    const data = (await res.json()) as { current?: { weather_code?: number } };
+    const weather = mapWmoToWeather(Number(data.current?.weather_code ?? 0));
+    if (weatherGridCache.size > 500) weatherGridCache.clear();
+    weatherGridCache.set(key, { weather, expiresAt: now + 20 * 60_000 });
+    return weather;
+  } catch {
+    return "clear";
+  }
+}
+
 async function handleServerTime(request: Request, url: URL): Promise<Response> {
   if (request.method !== "GET") {
     return jsonResponse({ error: "Method not allowed." }, 405);
@@ -735,8 +777,8 @@ async function handleServerTime(request: Request, url: URL): Promise<Response> {
 
   const zoned = DateTime.fromMillis(serverNow, { zone: tz });
   const daylight = computeDaylight(zoned.hour);
+  const weather = await lookupCoarseWeather(request);
 
-  // Edge-cacheable for 60s per timezone to minimize Worker CPU & origin load
   return jsonResponse(
     {
       serverNow,
@@ -748,10 +790,11 @@ async function handleServerTime(request: Request, url: URL): Promise<Response> {
       daylight,
       isNight: daylight === "night",
       season: computeSeason(zoned, tz),
-      greeting: computeGreeting(zoned.hour)
+      greeting: computeGreeting(zoned.hour),
+      weather
     },
     200,
-    { "Cache-Control": "public, max-age=60, s-maxage=60" }
+    { "Cache-Control": "private, max-age=300" }
   );
 }
 

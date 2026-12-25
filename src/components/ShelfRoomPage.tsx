@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Volume2Icon } from "@animateicons/react/lucide/volume-2-icon";
 import { VolumeXIcon } from "@animateicons/react/lucide/volume-x-icon";
+import { BookOpenIcon, type BookOpenIconHandle } from "@animateicons/react/lucide/book-open-icon";
+import { CompassIcon, type CompassIconHandle } from "@animateicons/react/lucide/compass-icon";
+import { FeatherIcon, type FeatherIconHandle } from "@animateicons/react/lucide/feather-icon";
+import { SunIcon as AnimatedSunIcon, type SunIconHandle } from "@animateicons/react/lucide/sun-icon";
+import { TerminalIcon, type TerminalIconHandle } from "@animateicons/react/lucide/terminal-icon";
 import { CATEGORY_TILES, type Category, type Essay } from "../data/essays";
 import { ArrowIcon, CategoryIcon, DayNightIcon, SunIcon } from "./SilkyIcons";
 import { ItalicGlide } from "./ItalicGlide";
@@ -79,52 +84,111 @@ function seasonLabelFromDate(dateStr: string): string {
   return `${s} ${y}`;
 }
 
-const ROOM_EMPTY_COPY: Record<
+type RoomEmptyIconHandle =
+  | FeatherIconHandle
+  | SunIconHandle
+  | BookOpenIconHandle
+  | CompassIconHandle
+  | TerminalIconHandle;
+
+const ROOM_EMPTY_SCENE: Record<
   Category,
-  { badge: string; heading: string; sub: string }
+  {
+    eyebrow: string;
+    heading: string;
+    body: string;
+    hl: string;
+  }
 > = {
   "salt & ink.": {
-    badge: "BLANK WALL",
-    heading: "No poems pinned up yet.",
-    sub: "Leaving the page empty until something worth keeping shows up."
+    eyebrow: "salt & ink.",
+    heading: "Still waiting on a good line.",
+    body: "No poems up here yet — probably scribbled on the back of a receipt somewhere.",
+    hl: "butter"
   },
   "salt & silence.": {
-    badge: "QUIET",
-    heading: "Nothing written down yet.",
-    sub: "Just open air in here for now."
+    eyebrow: "salt & silence.",
+    heading: "Just quiet in here today.",
+    body: "Nothing written down yet. Come back when one of us overthinks something at 2am.",
+    hl: "sky"
   },
   "salt & curiosity.": {
-    badge: "ARCHIVE · 00",
-    heading: "No notes filed yet.",
-    sub: "Still reading. Rabbit holes will land here soon."
+    eyebrow: "salt & curiosity.",
+    heading: "Still deep in a few tabs.",
+    body: "Nothing filed here yet — we'll put the interesting ones up once we make sense of them.",
+    hl: "coral"
   },
   "salt & elsewhere.": {
-    badge: "DEPARTURES · 00",
-    heading: "No trips logged yet.",
-    sub: "Haven't unpacked the camera yet."
+    eyebrow: "salt & elsewhere.",
+    heading: "Haven't unpacked the camera yet.",
+    body: "No trip notes up here yet, just ticket stubs still sitting in a jacket pocket.",
+    hl: "sage"
   },
   "salt & static.": {
-    badge: "NO SIGNAL · 0.00 Hz",
-    heading: "Nothing tuned in yet.",
-    sub: "Bench is clear. Experiments will show up on this channel."
+    eyebrow: "salt & static.",
+    heading: "Nothing broken enough to write about yet.",
+    body: "Whenever we build something weird or fix something annoying, it'll end up here.",
+    hl: "lavender"
   }
 };
 
 function RoomEmptyState({ category }: { category: Category }) {
-  const copy = ROOM_EMPTY_COPY[category];
+  const iconRef = useRef<RoomEmptyIconHandle>(null);
+  const scene = ROOM_EMPTY_SCENE[category];
+  const slug = CATEGORY_SLUGS[category];
+
+  useEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+
+    const first = window.setTimeout(() => iconRef.current?.startAnimation(), 220);
+    const interval = window.setInterval(() => {
+      if (document.hidden) return;
+      iconRef.current?.stopAnimation();
+      window.setTimeout(() => iconRef.current?.startAnimation(), 60);
+    }, 3600);
+
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(interval);
+    };
+  }, [category]);
+
+  const renderAnimatedIcon = () => {
+    switch (category) {
+      case "salt & ink.":
+        return <FeatherIcon ref={iconRef as React.RefObject<FeatherIconHandle>} size={18} />;
+      case "salt & silence.":
+        return <AnimatedSunIcon ref={iconRef as React.RefObject<SunIconHandle>} size={18} />;
+      case "salt & curiosity.":
+        return <BookOpenIcon ref={iconRef as React.RefObject<BookOpenIconHandle>} size={18} />;
+      case "salt & elsewhere.":
+        return <CompassIcon ref={iconRef as React.RefObject<CompassIconHandle>} size={18} />;
+      case "salt & static.":
+        return <TerminalIcon ref={iconRef as React.RefObject<TerminalIconHandle>} size={18} />;
+    }
+  };
+
   return (
     <motion.div
-      className={`room-empty-state room-empty-${CATEGORY_SLUGS[category]}`}
+      className={`room-empty-minimal is-room-${slug}`}
+      data-hl={scene.hl}
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+      onMouseEnter={() => iconRef.current?.startAnimation()}
     >
-      <div className="room-empty-icon">
-        <CategoryIcon category={category} size={22} />
-      </div>
-      <span className="room-empty-badge">{copy.badge}</span>
-      <h2 className="room-empty-heading">{copy.heading}</h2>
-      <p className="room-empty-sub">{copy.sub}</p>
+      <p className="room-empty-eyebrow">
+        <span className="room-empty-eyebrow-icon" aria-hidden="true">
+          {renderAnimatedIcon()}
+        </span>
+        <span>{scene.eyebrow}</span>
+      </p>
+      <h2 className="room-empty-title">{scene.heading}</h2>
+      <p className="room-empty-body">{scene.body}</p>
+      <a href="/" className="room-empty-back">
+        <ItalicGlide text="← Back to the meadow" className="hl-swipe" />
+      </a>
     </motion.div>
   );
 }

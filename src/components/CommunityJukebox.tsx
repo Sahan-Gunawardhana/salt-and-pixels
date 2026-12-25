@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Disc3Icon } from "@animateicons/react/lucide/disc-3-icon";
+import { ArrowUpRightIcon } from "@animateicons/react/lucide/arrow-up-right-icon";
+import { CheckIcon } from "@animateicons/react/lucide/check-icon";
+import { Disc3Icon, type Disc3IconHandle } from "@animateicons/react/lucide/disc-3-icon";
+import { PlayIcon } from "@animateicons/react/lucide/play-icon";
+import { ShareIcon } from "@animateicons/react/lucide/share-icon";
 import { DepixelHeading } from "./DepixelHeading";
 import { ItalicGlide } from "./ItalicGlide";
 import { checkNoteSafety } from "../utils/noteSafety";
@@ -253,7 +257,20 @@ export function CommunityJukebox() {
   const eqBandsRef = useRef<Float32Array>(new Float32Array(7));
   const eqScratchRef = useRef<Uint8Array<ArrayBuffer>>(new Uint8Array(512));
   const duckFlashTimerRef = useRef<number | null>(null);
+  const emptyDiscRef = useRef<Disc3IconHandle>(null);
   const analyzerRef = useRef<AcousticMoodAnalyzer | null>(null);
+
+  useEffect(() => {
+    if (tracks.length > 0) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      emptyDiscRef.current?.stopAnimation();
+      window.setTimeout(() => emptyDiscRef.current?.startAnimation(), 60);
+    }, 3400);
+    return () => window.clearInterval(id);
+  }, [tracks.length]);
 
   const flashDuckDialog = (line: string, ms = 3200) => {
     setDuckFlash(line);
@@ -944,8 +961,12 @@ export function CommunityJukebox() {
             <p className="jukebox-empty">Loading...</p>
           ) : tracks.length === 0 ? (
             <div className="cal-empty-day">
-              <div className="cal-empty-icon" aria-hidden="true">
-                <Disc3Icon size={24} />
+              <div
+                className="cal-empty-icon"
+                onMouseEnter={() => emptyDiscRef.current?.startAnimation()}
+                aria-hidden="true"
+              >
+                <Disc3Icon ref={emptyDiscRef} size={28} />
               </div>
               <p className="jukebox-empty">Nothing here yet.</p>
               {!addedToday && (
@@ -1018,9 +1039,7 @@ export function CommunityJukebox() {
                                   ))}
                                 </span>
                               ) : (
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                                  <path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2z" />
-                                </svg>
+                                <PlayIcon size={13} />
                               )}
                             </span>
                           </div>
@@ -1059,34 +1078,16 @@ export function CommunityJukebox() {
                               aria-label={`Share ${track.title}`}
                               title={sharedId === track.id ? "Copied" : "Share song"}
                             >
-                              {sharedId === track.id ? (
-                                "✓"
-                              ) : (
-                                <svg
-                                  width={13}
-                                  height={13}
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth={1.85}
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  aria-hidden="true"
-                                >
-                                  <path d="M12 3v12" />
-                                  <path d="m8 7 4-4 4 4" />
-                                  <path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
-                                </svg>
-                              )}
+                              {sharedId === track.id ? <CheckIcon size={13} /> : <ShareIcon size={13} />}
                             </button>
                             <a
                               href={viewUrl}
                               target="_blank"
                               rel="noopener noreferrer nofollow"
-                              className="jukebox-ext-link"
+                              className="jukebox-ext-link icon-trigger"
                               title="Open full song"
                             >
-                              ↗
+                              <ArrowUpRightIcon size={14} />
                             </a>
                           </div>
                         </div>

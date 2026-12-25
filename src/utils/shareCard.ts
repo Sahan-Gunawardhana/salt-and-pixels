@@ -32,7 +32,7 @@ export const PLATFORM_FORMATS: {
  * (no utm_*, no ref, no fbclid, no query string).
  */
 export function getCleanShareUrl(cleanPath: string): string {
-  const origin = typeof window !== "undefined" ? window.location.origin : "https://saltandpixels.com";
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://saltandpixels.blog";
   const normalized = cleanPath.startsWith("/") ? cleanPath : `/${cleanPath}`;
   const [withoutQuery] = normalized.split("?");
   return `${origin}${withoutQuery}`;

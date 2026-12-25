@@ -9,7 +9,7 @@ import { ESSAYS, type Category, type Essay } from "./data/essays";
 import { ChapterDock } from "./components/ChapterDock";
 import { CursorBee } from "./components/CursorBee";
 import { HeroMeadow } from "./components/HeroMeadow";
-import { SeasonalAtmosphere, type Season } from "./components/SeasonalAtmosphere";
+import { SeasonalAtmosphere, type Season, type WeatherKind } from "./components/SeasonalAtmosphere";
 import { SectionGreeter } from "./components/SectionGreeter";
 import { DepixelHeading } from "./components/DepixelHeading";
 import { LatestTicket } from "./components/LatestTicket";
@@ -121,6 +121,7 @@ export function App() {
   );
   const [season, setSeason] = useState<Season>(initialEnv.season);
   const [greeting, setGreeting] = useState(initialEnv.greeting);
+  const [weather, setWeather] = useState<WeatherKind>("clear");
   const [themeRipple, setThemeRipple] = useState<{
     key: number;
     x: number;
@@ -183,12 +184,14 @@ export function App() {
               daylight?: "morning" | "afternoon" | "evening" | "night";
               season?: Season;
               greeting?: string;
+              weather?: WeatherKind;
             } | null
           ) => {
             if (!data) return;
             if (data.season) setSeason(data.season);
             if (data.daylight) setDaylight(data.daylight);
             if (data.greeting) setGreeting(data.greeting);
+            if (data.weather) setWeather(data.weather);
           }
         )
         .catch(() => {});
@@ -519,7 +522,7 @@ export function App() {
     return (
       <>
         <CursorBee />
-        <SeasonalAtmosphere season={season} />
+        <SeasonalAtmosphere season={season} weather={weather} />
         {themeRipple && (
           <div
             key={themeRipple.key}
