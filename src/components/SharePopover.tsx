@@ -90,7 +90,11 @@ export function SharePopover({
     typeof window !== "undefined" &&
     (window.matchMedia?.("(pointer: coarse)").matches || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent));
   const cleanUrl = getCleanShareUrl(options.cleanPath);
-  const shareText = `${options.title} — salt & pixels`;
+  const safeTitle =
+    options.title.length > 90
+      ? `${options.title.slice(0, 88).replace(/\s+\S*$/, "")}…`
+      : options.title;
+  const shareText = `${safeTitle} — salt & pixels`;
   const ogImageUrl = `${typeof window !== "undefined" ? window.location.origin : "https://saltandpixels.blog"}/assets/og-card.jpg`;
 
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${cleanUrl}`)}`;

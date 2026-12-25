@@ -51,13 +51,34 @@ function getRiso(accent?: string) {
   return RISO_COLORS[accent || "butter"] || RISO_COLORS.butter;
 }
 
+function cleanBlockForCard(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || /^[-*_]{3,}$/.test(trimmed) || trimmed.startsWith("```")) return "";
+  if (trimmed.startsWith("> ")) return `“${trimmed.slice(2).trim()}”`;
+  return trimmed
+    .replace(/^#{1,3}\s+/, "")
+    .replace(/^!\s+/, "")
+    .replace(/^[-*]\s+/, "• ")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1");
+}
+
 function buildReadableBody(opts: ShareCardOptions): string {
   if (opts.body && opts.body.length > 0) {
-    return opts.body
-      .map((b) => (b.startsWith("> ") ? `“${b.slice(2)}”` : b))
-      .join("\n\n");
+    const cleaned = opts.body.map(cleanBlockForCard).filter(Boolean);
+    if (cleaned.length > 0) return cleaned.join("\n\n");
   }
-  return opts.subtitle || "";
+  return opts.subtitle ? cleanBlockForCard(opts.subtitle) : "";
+}
+
+function clampSingleLine(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let out = text;
+  while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) {
+    out = out.slice(0, -1);
+  }
+  return `${out.replace(/[\s.,;:]+$/, "")}…`;
 }
 
 function wrapLines(
@@ -65,41 +86,161 @@ function wrapLines(
   text: string,
   maxWidth: number,
   maxLines: number
-): string[] {
+): { lines: string[]; truncated: boolean } {
   const rawParagraphs = text.split("\n");
   const out: string[] = [];
+  let truncated = false;
 
-  for (const para of rawParagraphs) {
-    const trimmed = para.trim();
+  for (let pIdx = 0; pIdx < rawParagraphs.length; pIdx++) {
+    const trimmed = rawParagraphs[pIdx].trim();
     if (!trimmed) {
-      if (out.length < maxLines) out.push("");
+      if (out.length > 0 && out[out.length - 1] !== "" && out.length < maxLines) {
+        out.push("");
+      }
       continue;
     }
     const words = trimmed.split(/\s+/);
     let current = "";
-    for (const word of words) {
+    for (let wIdx = 0; wIdx < words.length; wIdx++) {
+      let word = words[wIdx];
+      if (ctx.measureText(word).width > maxWidth) {
+        word = clampSingleLine(ctx, word, maxWidth);
+      }
       const candidate = current ? `${current} ${word}` : word;
       if (ctx.measureText(candidate).width <= maxWidth) {
         current = candidate;
       } else {
         if (current) out.push(current);
         current = word;
-        if (out.length >= maxLines) break;
+        if (out.length >= maxLines) {
+          truncated = true;
+          break;
+        }
       }
     }
-    if (current && out.length < maxLines) out.push(current);
-    if (out.length >= maxLines) break;
-  }
-
-  const totalWords = text.trim().split(/\s+/).filter(Boolean).length;
-  const renderedWords = out.join(" ").trim().split(/\s+/).filter(Boolean).length;
-  if (renderedWords < totalWords && out.length > 0) {
-    const idx = out.length - 1;
-    if (out[idx]) {
-      out[idx] = out[idx].replace(/[.,;:\s]+$/, "") + "…";
+    if (out.length >= maxLines) {
+      truncated = true;
+      break;
+    }
+    if (current) out.push(current);
+    if (out.length >= maxLines && pIdx < rawParagraphs.length - 1) {
+      // Check if any non-empty paragraph remains
+      if (rawParagraphs.slice(pIdx + 1).some((p) => p.trim().length > 0)) {
+        truncated = true;
+      }
+      break;
     }
   }
-  return out;
+
+  // Strip trailing empty line
+  while (out.length > 0 && out[out.length - 1] === "") out.pop();
+
+  if (truncated && out.length > 0) {
+    const lastIdx = out.length - 1;
+    out[lastIdx] = clampSingleLine(
+      ctx,
+      out[lastIdx].replace(/[.,;:\s…]+$/, ""),
+      maxWidth - ctx.measureText("…").width
+    );
+    if (!out[lastIdx].endsWith("…")) {
+      out[lastIdx] += "…";
+    }
+  }
+  return { lines: out, truncated };
+}
+
+function fitTitle(
+  ctx: CanvasRenderingContext2D,
+  title: string,
+  maxWidth: number,
+  maxLines: number,
+  sizes: number[]
+): { fontSize: number; lineHeight: number; lines: string[] } {
+  for (let i = 0; i < sizes.length; i++) {
+    const size = sizes[i];
+    ctx.font = `italic 400 ${size}px "Newsreader", Georgia, serif`;
+    const res = wrapLines(ctx, title, maxWidth, maxLines);
+    if (!res.truncated || i === sizes.length - 1) {
+      return { fontSize: size, lineHeight: Math.round(size * 1.18), lines: res.lines };
+    }
+  }
+  const fallback = sizes[sizes.length - 1];
+  ctx.font = `italic 400 ${fallback}px "Newsreader", Georgia, serif`;
+  return {
+    fontSize: fallback,
+    lineHeight: Math.round(fallback * 1.18),
+    lines: wrapLines(ctx, title, maxWidth, maxLines).lines
+  };
+}
+
+function drawFittedBody(
+  ctx: CanvasRenderingContext2D,
+  readable: string,
+  cfg: {
+    x: number;
+    startY: number;
+    maxY: number;
+    maxWidth: number;
+    sizes: number[];
+    color: string;
+    cueColor: string;
+  }
+) {
+  if (!readable) return;
+  const availH = cfg.maxY - cfg.startY;
+  if (availH < 40) return;
+
+  let chosenSize = cfg.sizes[cfg.sizes.length - 1];
+  let chosenLines: string[] = [];
+  let chosenTruncated = false;
+
+  for (let i = 0; i < cfg.sizes.length; i++) {
+    const size = cfg.sizes[i];
+    const lineH = Math.round(size * 1.48);
+    const cueReserve = 42;
+    const maxLinesFull = Math.max(1, Math.floor(availH / lineH));
+    ctx.font = `400 ${size}px "Newsreader", Georgia, serif`;
+    const fullCheck = wrapLines(ctx, readable, cfg.maxWidth, maxLinesFull);
+
+    if (!fullCheck.truncated) {
+      chosenSize = size;
+      chosenLines = fullCheck.lines;
+      chosenTruncated = false;
+      break;
+    }
+
+    if (i === cfg.sizes.length - 1) {
+      const maxLinesWithCue = Math.max(1, Math.floor((availH - cueReserve) / lineH));
+      const trimmed = wrapLines(ctx, readable, cfg.maxWidth, maxLinesWithCue);
+      chosenSize = size;
+      chosenLines = trimmed.lines;
+      chosenTruncated = true;
+    }
+  }
+
+  const lineH = Math.round(chosenSize * 1.48);
+  const paraGap = Math.round(chosenSize * 0.65);
+  ctx.fillStyle = cfg.color;
+  ctx.font = `400 ${chosenSize}px "Newsreader", Georgia, serif`;
+
+  let by = cfg.startY;
+  const hardBottom = chosenTruncated ? cfg.maxY - 38 : cfg.maxY;
+  for (let i = 0; i < chosenLines.length; i++) {
+    const line = chosenLines[i];
+    if (line === "") {
+      by += paraGap;
+    } else {
+      if (by > hardBottom) break;
+      ctx.fillText(line, cfg.x, by);
+      by += lineH;
+    }
+  }
+
+  if (chosenTruncated) {
+    ctx.fillStyle = cfg.cueColor;
+    ctx.font = `italic 400 ${Math.max(18, chosenSize - 4)}px "Newsreader", Georgia, serif`;
+    ctx.fillText("Continue reading at saltandpixels.blog →", cfg.x, Math.min(by + 10, cfg.maxY - 6));
+  }
 }
 
 function drawNoise(ctx: CanvasRenderingContext2D, W: number, H: number, alpha = 0.04, count = 2200) {
@@ -201,14 +342,14 @@ function drawWhatsAppNote(ctx: CanvasRenderingContext2D, W: number, H: number, o
   ctx.font = '600 22px "DM Sans", -apple-system, sans-serif';
   ctx.fillText((opts.eyebrow || "salt & pixels").toUpperCase(), px0 + 64, py0 + 86);
 
-  // Title
+  // Title (auto-scales smoothly for long titles)
   ctx.fillStyle = "#1c1915";
-  ctx.font = 'italic 400 56px "Newsreader", Georgia, serif';
-  const titleLines = wrapLines(ctx, opts.title, pw - 128, 3);
+  const fittedTitle = fitTitle(ctx, opts.title, pw - 128, 3, [56, 46, 38]);
+  ctx.font = `italic 400 ${fittedTitle.fontSize}px "Newsreader", Georgia, serif`;
   let y = py0 + 162;
-  for (const line of titleLines) {
+  for (const line of fittedTitle.lines) {
     ctx.fillText(line, px0 + 64, y);
-    y += 66;
+    y += fittedTitle.lineHeight;
   }
 
   // Dashed divider like a pocket notebook
@@ -221,23 +362,17 @@ function drawWhatsAppNote(ctx: CanvasRenderingContext2D, W: number, H: number, o
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Full readable content
+  // Height-fitted readable content (never clips into bottom stamp)
   const readable = buildReadableBody(opts);
-  if (readable) {
-    ctx.fillStyle = "#26221c";
-    ctx.font = '400 31px "Newsreader", Georgia, serif';
-    const bodyLines = wrapLines(ctx, readable, pw - 128, 11);
-    let by = y + 36;
-    for (const line of bodyLines) {
-      if (line === "") {
-        by += 22;
-      } else {
-        ctx.fillText(line, px0 + 64, by);
-        by += 46;
-      }
-      if (by > py0 + ph - 120) break;
-    }
-  }
+  drawFittedBody(ctx, readable, {
+    x: px0 + 64,
+    startY: y + 36,
+    maxY: py0 + ph - 118,
+    maxWidth: pw - 128,
+    sizes: [31, 27, 23],
+    color: "#26221c",
+    cueColor: riso.bold
+  });
 
   // Rubber-stamp ink colophon at bottom-left
   ctx.save();
@@ -355,37 +490,31 @@ function drawInstagramStory(ctx: CanvasRenderingContext2D, W: number, H: number,
   const wtW = ctx.measureText(winTitle).width;
   ctx.fillText(winTitle, wx + (ww - wtW) / 2 + 24, wy + 46);
 
-  // Headline inside window
+  // Headline inside window (auto-scales smoothly for long titles)
   ctx.fillStyle = "#1c1915";
-  ctx.font = 'italic 400 72px "Newsreader", Georgia, serif';
-  const titleLines = wrapLines(ctx, opts.title, ww - 112, 3);
+  const fittedTitle = fitTitle(ctx, opts.title, ww - 112, 3, [70, 58, 48]);
+  ctx.font = `italic 400 ${fittedTitle.fontSize}px "Newsreader", Georgia, serif`;
   let y = wy + 178;
-  for (const line of titleLines) {
+  for (const line of fittedTitle.lines) {
     ctx.fillText(line, wx + 56, y);
-    y += 86;
+    y += fittedTitle.lineHeight;
   }
 
   // Sunlit highlighter swipe under headline
   ctx.fillStyle = riso.dot;
   ctx.fillRect(wx + 56, y - 16, 132, 8);
 
-  // Full readable content inside the retro window
+  // Height-fitted readable content inside the retro window
   const readable = buildReadableBody(opts);
-  if (readable) {
-    ctx.fillStyle = "#221f1a";
-    ctx.font = '400 35px "Newsreader", Georgia, serif';
-    const bodyLines = wrapLines(ctx, readable, ww - 112, 16);
-    let by = y + 48;
-    for (const line of bodyLines) {
-      if (line === "") {
-        by += 26;
-      } else {
-        ctx.fillText(line, wx + 56, by);
-        by += 54;
-      }
-      if (by > wy + wh - 110) break;
-    }
-  }
+  drawFittedBody(ctx, readable, {
+    x: wx + 56,
+    startY: y + 48,
+    maxY: wy + wh - 102,
+    maxWidth: ww - 112,
+    sizes: [35, 30, 26],
+    color: "#221f1a",
+    cueColor: riso.bold
+  });
 
   // Window status bar at bottom
   ctx.fillStyle = "#f4ecdc";
@@ -404,9 +533,13 @@ function drawInstagramStory(ctx: CanvasRenderingContext2D, W: number, H: number,
     ctx.fillText(opts.meta, wx + ww - 32 - mw, wy + wh - 25);
   }
 
-  // Clean URL pill in the meadow below (safe for Instagram Link Sticker)
-  const cleanDisplay = getCleanShareUrl(opts.cleanPath).replace(/^https?:\/\//, "");
+  // Clean URL pill in the meadow below (clamped so long slugs never overflow)
   ctx.font = '600 24px "DM Sans", -apple-system, sans-serif';
+  const cleanDisplay = clampSingleLine(
+    ctx,
+    getCleanShareUrl(opts.cleanPath).replace(/^https?:\/\//, ""),
+    W - 180
+  );
   const uw = ctx.measureText(cleanDisplay).width;
   ctx.fillStyle = "rgba(255, 253, 247, 0.92)";
   ctx.beginPath();
@@ -449,35 +582,29 @@ function drawPinterestRiso(ctx: CanvasRenderingContext2D, W: number, H: number, 
   ctx.fillText((opts.eyebrow || "salt & pixels").toUpperCase(), 76, 98);
 
   ctx.fillStyle = riso.ink;
-  ctx.font = 'italic 400 72px "Newsreader", Georgia, serif';
-  const titleLines = wrapLines(ctx, opts.title, W - 152, 4);
-  let ty = 200;
-  for (const line of titleLines) {
+  const fittedTitle = fitTitle(ctx, opts.title, W - 152, 4, [70, 58, 48]);
+  ctx.font = `italic 400 ${fittedTitle.fontSize}px "Newsreader", Georgia, serif`;
+  let ty = 196;
+  for (const line of fittedTitle.lines) {
     ctx.fillText(line, 76, ty);
-    ty += 86;
+    ty += fittedTitle.lineHeight;
   }
 
   // Crisp risograph dividing bar
   ctx.fillStyle = "#1a1815";
   ctx.fillRect(0, splitY, W, 6);
 
-  // Full readable editorial body on warm newsprint
+  // Height-fitted readable editorial body on warm newsprint
   const readable = buildReadableBody(opts);
-  if (readable) {
-    ctx.fillStyle = "#1c1915";
-    ctx.font = '400 34px "Newsreader", Georgia, serif';
-    const bodyLines = wrapLines(ctx, readable, W - 152, 14);
-    let by = splitY + 88;
-    for (const line of bodyLines) {
-      if (line === "") {
-        by += 26;
-      } else {
-        ctx.fillText(line, 76, by);
-        by += 52;
-      }
-      if (by > H - 170) break;
-    }
-  }
+  drawFittedBody(ctx, readable, {
+    x: 76,
+    startY: splitY + 88,
+    maxY: H - 152,
+    maxWidth: W - 152,
+    sizes: [34, 29, 25],
+    color: "#1c1915",
+    cueColor: riso.bold
+  });
 
   // Bold Swiss poster footer band
   ctx.fillStyle = "#1a1815";
@@ -544,40 +671,38 @@ function drawXMidnightCard(ctx: CanvasRenderingContext2D, W: number, H: number, 
 
   // High-contrast Newsreader italic headline
   ctx.fillStyle = "#f7f3e8";
-  ctx.font = 'italic 400 52px "Newsreader", Georgia, serif';
-  const titleLines = wrapLines(ctx, opts.title, W - 190, 2);
+  const fittedTitle = fitTitle(ctx, opts.title, W - 190, 2, [52, 44, 38]);
+  ctx.font = `italic 400 ${fittedTitle.fontSize}px "Newsreader", Georgia, serif`;
   let y = 168;
-  for (const line of titleLines) {
+  for (const line of fittedTitle.lines) {
     ctx.fillText(line, 104, y);
-    y += 62;
+    y += fittedTitle.lineHeight;
   }
 
-  // Readable bright body copy
+  // Height-fitted bright body copy
   const readable = buildReadableBody(opts);
-  if (readable) {
-    ctx.fillStyle = "rgba(243, 239, 228, 0.84)";
-    ctx.font = '400 27px "Newsreader", Georgia, serif';
-    const bodyLines = wrapLines(ctx, readable, W - 200, 7);
-    let by = y + 24;
-    for (const line of bodyLines) {
-      if (line === "") {
-        by += 16;
-      } else {
-        ctx.fillText(line, 104, by);
-        by += 39;
-      }
-      if (by > H - 110) break;
-    }
-  }
+  drawFittedBody(ctx, readable, {
+    x: 104,
+    startY: y + 24,
+    maxY: H - 102,
+    maxWidth: W - 200,
+    sizes: [27, 24, 21],
+    color: "rgba(243, 239, 228, 0.84)",
+    cueColor: riso.glow
+  });
 
   // Bottom bar
   ctx.fillStyle = riso.glow;
   ctx.font = '600 24px "Pixelify Sans", monospace';
   ctx.fillText("salt & pixels", 104, H - 62);
 
-  const cleanDisplay = getCleanShareUrl(opts.cleanPath).replace(/^https?:\/\//, "");
   ctx.fillStyle = "rgba(243, 239, 228, 0.48)";
   ctx.font = '400 18px "DM Sans", -apple-system, sans-serif';
+  const cleanDisplay = clampSingleLine(
+    ctx,
+    getCleanShareUrl(opts.cleanPath).replace(/^https?:\/\//, ""),
+    W - 420
+  );
   const uw = ctx.measureText(cleanDisplay).width;
   ctx.fillText(cleanDisplay, W - 76 - uw, H - 62);
 }
