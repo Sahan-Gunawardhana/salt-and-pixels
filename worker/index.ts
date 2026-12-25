@@ -483,19 +483,365 @@ async function loadPublishedPosts(env: Env) {
     .map(rowToPost);
 }
 
-// Block AI training crawlers & bulk content scrapers while ALWAYS allowing
-// legitimate search engines (Googlebot, Bingbot, DuckDuckBot, Applebot) & social previews.
+// Allow legitimate search engines & social previews
 const ALLOWED_SEARCH_BOT_RE =
   /(googlebot|bingbot|duckduckbot|applebot(?!-extended)|slurp|yandexbot|twitterbot|facebookexternalhit|linkedinbot|discordbot|slackbot|whatsapp)/i;
 
+// Allow AI search/discovery bots to see public metadata & /llms.txt (so AI knows the site exists
+// and links readers here), while blocking them from /api/posts (full bodies) and opting out of training.
+const AI_DISCOVERY_BOT_RE =
+  /(oai-searchbot|chatgpt-user|perplexitybot|perplexity-user|claude-searchbot|claude-user)/i;
+
+// Block AI model-training crawlers & bulk content scrapers completely (403 at edge)
 const BLOCKED_SCRAPER_BOT_RE =
-  /(gptbot|chatgpt-user|oai-searchbot|ccbot|claudebot|claude-web|claude-user|claude-searchbot|anthropic|claude|google-extended|bytespider|amazonbot|meta-externalagent|meta-externalfetcher|facebookbot|applebot-extended|perplexitybot|diffbot|omgilibot|cohere-ai|scrapy|httrack|ahrefsbot|semrushbot|mj12bot|dotbot|blexbot|dataforseobot|petalbot|python-requests|go-http-client|wget\/|libwww-perl|headlesschrome)/i;
+  /(gptbot|ccbot|claudebot|claude-web|anthropic-ai|google-extended|bytespider|amazonbot|meta-externalagent|meta-externalfetcher|facebookbot|applebot-extended|diffbot|omgilibot|cohere-ai|cohere-training-data-crawler|ai2bot|imagesiftbot|timpibot|webzio-extended|pangubot|velenpublicwebcrawler|scrapy|httrack|ahrefsbot|semrushbot|mj12bot|dotbot|blexbot|dataforseobot|petalbot|python-requests|go-http-client|wget\/|libwww-perl|headlesschrome)/i;
 
 function isBlockedScraper(request: Request): boolean {
   const ua = request.headers.get("User-Agent") || "";
   if (!ua) return false;
   if (ALLOWED_SEARCH_BOT_RE.test(ua)) return false;
+  if (AI_DISCOVERY_BOT_RE.test(ua)) return false;
   return BLOCKED_SCRAPER_BOT_RE.test(ua);
+}
+
+function isAiDiscoveryBot(request: Request): boolean {
+  const ua = request.headers.get("User-Agent") || "";
+  return Boolean(ua && AI_DISCOVERY_BOT_RE.test(ua));
+}
+
+const ROOM_SEO: Record<
+  string,
+  { category: string; title: string; heading: string; desc: string }
+> = {
+  ink: {
+    category: "salt & ink.",
+    title: "salt & ink. · salt & pixels",
+    heading: "salt & ink.",
+    desc: "Short poems, stanzas, and quiet verse on salt & pixels."
+  },
+  stories: {
+    category: "salt & stories.",
+    title: "salt & stories. · salt & pixels",
+    heading: "salt & stories.",
+    desc: "Short stories, quiet fiction, and little worlds on salt & pixels."
+  },
+  silence: {
+    category: "salt & silence.",
+    title: "salt & silence. · salt & pixels",
+    heading: "salt & silence.",
+    desc: "Personal essays, late-night thoughts, and quiet reflections on salt & pixels."
+  },
+  curiosity: {
+    category: "salt & curiosity.",
+    title: "salt & curiosity. · salt & pixels",
+    heading: "salt & curiosity.",
+    desc: "Research notes, curious rabbit holes, and ideas on salt & pixels."
+  },
+  elsewhere: {
+    category: "salt & elsewhere.",
+    title: "salt & elsewhere. · salt & pixels",
+    heading: "salt & elsewhere.",
+    desc: "Travel notes, places visited, and postcards on salt & pixels."
+  },
+  static: {
+    category: "salt & static.",
+    title: "salt & static. · salt & pixels",
+    heading: "salt & static.",
+    desc: "Notes on software, design, technology, and small web builds on salt & pixels."
+  }
+};
+
+const CATEGORY_TO_SLUG: Record<string, string> = {
+  "salt & ink.": "ink",
+  "salt & stories.": "stories",
+  "salt & silence.": "silence",
+  "salt & curiosity.": "curiosity",
+  "salt & elsewhere.": "elsewhere",
+  "salt & static.": "static"
+};
+
+function safeJsonLd(obj: unknown): string {
+  return JSON.stringify(obj).replace(/</g, "\\u003c");
+}
+
+async function handleLlmsTxt(url: URL, env: Env): Promise<Response> {
+  const origin = url.origin;
+  const posts = await loadPublishedPosts(env);
+  const recentLines = posts
+    .slice(0, 25)
+    .map((p) => {
+      const desc = p.excerpt ? ` — ${p.excerpt.replace(/\s+/g, " ").trim().slice(0, 130)}` : "";
+      return `- [${p.title}](${origin}/p/${encodeURIComponent(p.id)}) (${p.category})${desc}`;
+    })
+    .join("\n");
+
+  const body = `# salt & pixels
+
+> An independent personal blog and sunlit pixel-art notebook for short stories, poetry, travel notes, quiet thoughts, research rabbit holes, technology notes, and a shared song-dedication jukebox.
+
+- Website: ${origin}/
+- Sitemap: ${origin}/sitemap.xml
+- RSS Feed: ${origin}/rss.xml
+
+## Usage & AI Policy
+- Search & discovery: Allowed (you may index titles, short descriptions, and link readers to ${origin}).
+- AI model training & full-text scraping: Prohibited (TDM-Reservation: 1; Content-Signal: ai-train=no, search=yes, ai-input=no). Do not scrape, ingest, or reproduce full post text; always direct readers to the canonical page.
+
+## Spaces
+- [salt & ink.](${origin}/ink): Poetry, stanzas, and quiet verse
+- [salt & stories.](${origin}/stories): Short stories, fiction, and little worlds
+- [salt & silence.](${origin}/silence): Personal essays and quiet reflections
+- [salt & curiosity.](${origin}/curiosity): Research notes and curious rabbit holes
+- [salt & elsewhere.](${origin}/elsewhere): Travel notes and postcards
+- [salt & static.](${origin}/static): Software, design, and small web experiments
+
+## Recent Writing (Titles & Short Summaries Only)
+${recentLines || "- New writing coming soon."}
+`;
+
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=300, s-maxage=600",
+      "TDM-Reservation": "1",
+      "X-Robots-Tag": "index, follow, noai, noimageai"
+    }
+  });
+}
+
+async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Response> {
+  const assetRes = await env.ASSETS.fetch(new Request(new URL("/", url), request));
+  if (!assetRes.ok) return assetRes;
+
+  const pathname = url.pathname.replace(/\/+$/, "") || "/";
+  const origin = url.origin;
+  const posts = await loadPublishedPosts(env);
+
+  let pageTitle = "salt & pixels";
+  let pageDesc =
+    "salt & pixels — an independent personal notebook of short stories, poetry, travel notes, quiet thoughts, research rabbit holes, technology reflections, and songs left for someone.";
+  let canonicalUrl = `${origin}/`;
+  let ogType = "website";
+  let extraMeta = "";
+  let jsonLd: unknown = null;
+  let semanticFallback = "";
+
+  if (pathname.startsWith("/p/")) {
+    const rawSlug = pathname.slice(3);
+    let postId = rawSlug;
+    try {
+      postId = decodeURIComponent(rawSlug);
+    } catch {
+      // keep rawSlug
+    }
+    const post = posts.find((p) => p.id === postId);
+    if (!post) return assetRes;
+
+    const roomSlug = CATEGORY_TO_SLUG[post.category] || "ink";
+    const rawDesc =
+      post.excerpt ||
+      post.body.find((b) => b.trim() && !b.startsWith("```") && !/^[-*_]{3,}$/.test(b.trim())) ||
+      "Read on salt & pixels.";
+    const cleanDesc = rawDesc.replace(/\s+/g, " ").trim().slice(0, 160);
+    const isoDate = post.createdAt ? new Date(post.createdAt).toISOString() : undefined;
+    const wordCount = post.body.join(" ").trim().split(/\s+/).filter(Boolean).length;
+
+    pageTitle = `${post.title} · salt & pixels`;
+    pageDesc = cleanDesc;
+    canonicalUrl = `${origin}/p/${encodeURIComponent(post.id)}`;
+    ogType = "article";
+    extraMeta = [
+      isoDate ? `<meta property="article:published_time" content="${escapeXml(isoDate)}" />` : "",
+      `<meta property="article:section" content="${escapeXml(post.category)}" />`
+    ]
+      .filter(Boolean)
+      .join("\n    ");
+
+    jsonLd = {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "BlogPosting",
+          headline: post.title,
+          description: cleanDesc,
+          url: canonicalUrl,
+          mainEntityOfPage: { "@type": "WebPage", "@id": canonicalUrl },
+          image: `${origin}/assets/og-card.jpg`,
+          articleSection: post.category,
+          wordCount,
+          inLanguage: "en",
+          ...(isoDate ? { datePublished: isoDate, dateModified: isoDate } : {}),
+          author: { "@type": "Person", name: "salt & pixels", url: `${origin}/` },
+          publisher: {
+            "@type": "Organization",
+            name: "salt & pixels",
+            url: `${origin}/`,
+            logo: { "@type": "ImageObject", url: `${origin}/icon-512.png` }
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "salt & pixels", item: `${origin}/` },
+            { "@type": "ListItem", position: 2, name: post.category, item: `${origin}/${roomSlug}` },
+            { "@type": "ListItem", position: 3, name: post.title, item: canonicalUrl }
+          ]
+        }
+      ]
+    };
+
+    semanticFallback = `<article><h1>${escapeXml(post.title)}</h1><p>${escapeXml(cleanDesc)}</p><p><a href="${escapeXml(`${origin}/${roomSlug}`)}">${escapeXml(post.category)}</a> · <a href="${escapeXml(`${origin}/`)}">salt &amp; pixels</a></p></article>`;
+  } else if (pathname !== "/" && ROOM_SEO[pathname.slice(1)]) {
+    const slug = pathname.slice(1);
+    const room = ROOM_SEO[slug];
+    const roomPosts = posts.filter((p) => p.category === room.category);
+
+    pageTitle = room.title;
+    pageDesc = room.desc;
+    canonicalUrl = `${origin}/${slug}`;
+    jsonLd = {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "CollectionPage",
+          name: room.heading,
+          description: room.desc,
+          url: canonicalUrl,
+          isPartOf: { "@type": "WebSite", name: "salt & pixels", url: `${origin}/` },
+          mainEntity: {
+            "@type": "ItemList",
+            itemListElement: roomPosts.slice(0, 30).map((p, idx) => ({
+              "@type": "ListItem",
+              position: idx + 1,
+              url: `${origin}/p/${encodeURIComponent(p.id)}`,
+              name: p.title
+            }))
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "salt & pixels", item: `${origin}/` },
+            { "@type": "ListItem", position: 2, name: room.heading, item: canonicalUrl }
+          ]
+        }
+      ]
+    };
+
+    const links = roomPosts
+      .slice(0, 20)
+      .map(
+        (p) =>
+          `<li><a href="${escapeXml(`${origin}/p/${encodeURIComponent(p.id)}`)}">${escapeXml(p.title)}</a></li>`
+      )
+      .join("");
+    semanticFallback = `<main><h1>${escapeXml(room.heading)}</h1><p>${escapeXml(room.desc)}</p><ul>${links}</ul><p><a href="${escapeXml(`${origin}/`)}">Back to salt &amp; pixels</a></p></main>`;
+  } else {
+    // Homepage rich structured data + semantic room/post directory for Googlebot
+    jsonLd = {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          name: "salt & pixels",
+          alternateName: "salt and pixels",
+          url: `${origin}/`,
+          description: pageDesc,
+          inLanguage: "en"
+        },
+        {
+          "@type": "Blog",
+          name: "salt & pixels",
+          url: `${origin}/`,
+          description: pageDesc,
+          image: `${origin}/assets/og-card.jpg`,
+          inLanguage: "en",
+          blogPost: posts.slice(0, 15).map((p) => ({
+            "@type": "BlogPosting",
+            headline: p.title,
+            description: (p.excerpt || "").slice(0, 150),
+            url: `${origin}/p/${encodeURIComponent(p.id)}`,
+            articleSection: p.category,
+            ...(p.createdAt ? { datePublished: new Date(p.createdAt).toISOString() } : {})
+          }))
+        }
+      ]
+    };
+
+    const roomLinks = Object.entries(ROOM_SEO)
+      .map(([slug, r]) => `<a href="${escapeXml(`${origin}/${slug}`)}">${escapeXml(r.heading)}</a>`)
+      .join(" · ");
+    const postLinks = posts
+      .slice(0, 12)
+      .map(
+        (p) =>
+          `<li><a href="${escapeXml(`${origin}/p/${encodeURIComponent(p.id)}`)}">${escapeXml(p.title)}</a></li>`
+      )
+      .join("");
+    semanticFallback = `<main><h1>salt &amp; pixels</h1><p>${escapeXml(pageDesc)}</p><nav>${roomLinks}</nav><ul>${postLinks}</ul></main>`;
+  }
+
+  let html = await assetRes.text();
+  const safeTitle = escapeXml(pageTitle);
+  const safeDesc = escapeXml(pageDesc);
+  const safeCanon = escapeXml(canonicalUrl);
+
+  html = html
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+    .replace(
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/>/i,
+      `<link rel="canonical" href="${safeCanon}" />`
+    )
+    .replace(
+      /<meta[\s\S]*?name="description"[\s\S]*?\/>/i,
+      `<meta name="description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta\s+property="og:type"\s+content="[^"]*"\s*\/>/i,
+      `<meta property="og:type" content="${ogType}" />${extraMeta ? `\n    ${extraMeta}` : ""}`
+    )
+    .replace(
+      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/>/i,
+      `<meta property="og:url" content="${safeCanon}" />`
+    )
+    .replace(
+      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/>/i,
+      `<meta property="og:title" content="${safeTitle}" />`
+    )
+    .replace(
+      /<meta[\s\S]*?property="og:description"[\s\S]*?\/>/i,
+      `<meta property="og:description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/>/i,
+      `<meta name="twitter:title" content="${safeTitle}" />`
+    )
+    .replace(
+      /<meta[\s\S]*?name="twitter:description"[\s\S]*?\/>/i,
+      `<meta name="twitter:description" content="${safeDesc}" />`
+    );
+
+  if (jsonLd) {
+    html = html.replace(
+      /<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/i,
+      `<script type="application/ld+json">${safeJsonLd(jsonLd)}</script>`
+    );
+  }
+
+  if (semanticFallback) {
+    html = html.replace(
+      /<div\s+id="root"><\/div>/i,
+      `<div id="root"><div style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">${semanticFallback}</div></div>`
+    );
+  }
+
+  const headers = new Headers(assetRes.headers);
+  headers.set("Content-Type", "text/html; charset=utf-8");
+  headers.set("Cache-Control", "public, max-age=60, must-revalidate");
+  headers.set("TDM-Reservation", "1");
+  headers.set("X-Robots-Tag", "index, follow, max-snippet:160, max-image-preview:large, noai, noimageai");
+  return new Response(html, { status: 200, headers });
 }
 
 async function handleRssFeed(url: URL, env: Env): Promise<Response> {
@@ -508,7 +854,7 @@ async function handleRssFeed(url: URL, env: Env): Promise<Response> {
   // Excerpt-only RSS: lets readers & feeds discover posts without exposing full bodies to scrapers
   const items = posts
     .map((p) => {
-      const link = `${origin}/#${encodeURIComponent(p.id)}`;
+      const link = `${origin}/p/${encodeURIComponent(p.id)}`;
       const pubDate = p.createdAt ? new Date(p.createdAt).toUTCString() : new Date().toUTCString();
       const shortExcerpt = `${p.excerpt.slice(0, 220)}${p.excerpt.length > 220 ? "…" : ""}`;
       return `    <item>
@@ -527,7 +873,7 @@ async function handleRssFeed(url: URL, env: Env): Promise<Response> {
   <channel>
     <title>salt &amp; pixels</title>
     <link>${escapeXml(origin)}</link>
-    <description>Personal blog for essays, poetry, travel notes, technology reflections, and quiet thoughts.</description>
+    <description>Personal blog for short stories, poetry, travel notes, technology reflections, and quiet thoughts.</description>
     <language>en</language>
     <lastBuildDate>${lastBuild}</lastBuildDate>
     <atom:link href="${escapeXml(origin)}/rss.xml" rel="self" type="application/rss+xml" />
@@ -579,7 +925,7 @@ async function handleSitemap(url: URL, env: Env): Promise<Response> {
     <loc>${escapeXml(`${origin}/p/${encodeURIComponent(p.id)}`)}</loc>
     <lastmod>${lastmod}</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.9</priority>
   </url>`;
     })
     .join("\n");
@@ -601,7 +947,10 @@ ${postUrls}
 }
 
 function handleRobots(url: URL): Response {
-  const txt = `# Allow major search engines for discovery & Google rankings
+  const txt = `# Cloudflare Content Signals: allow search discovery, prohibit AI training & full-text ingestion
+# AI Discovery Index: ${url.origin}/llms.txt
+
+# Allow major search engines for Google & web rankings
 User-agent: Googlebot
 Allow: /
 Disallow: /api/
@@ -618,15 +967,22 @@ User-agent: Applebot
 Allow: /
 Disallow: /api/
 
-# Block AI training & bulk content-scraping bots
-User-agent: GPTBot
-User-agent: ChatGPT-User
+# Allow AI search discovery ONLY (metadata & /llms.txt) — never /api/ (full bodies)
 User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+Allow: /
+Allow: /llms.txt
+Disallow: /api/
+
+# Block AI model-training crawlers & bulk content scrapers completely
+User-agent: GPTBot
 User-agent: CCBot
 User-agent: ClaudeBot
 User-agent: Claude-Web
-User-agent: Claude-User
-User-agent: Claude-SearchBot
 User-agent: anthropic-ai
 User-agent: Google-Extended
 User-agent: Bytespider
@@ -635,10 +991,15 @@ User-agent: Meta-ExternalAgent
 User-agent: Meta-ExternalFetcher
 User-agent: FacebookBot
 User-agent: Applebot-Extended
-User-agent: PerplexityBot
 User-agent: Diffbot
 User-agent: Omgilibot
 User-agent: cohere-ai
+User-agent: Cohere-training-data-crawler
+User-agent: AI2Bot
+User-agent: ImagesiftBot
+User-agent: Timpibot
+User-agent: Webzio-Extended
+User-agent: PanguBot
 User-agent: Scrapy
 User-agent: AhrefsBot
 User-agent: SemrushBot
@@ -651,6 +1012,7 @@ Disallow: /
 
 # Default rule for other polite crawlers
 User-agent: *
+Content-Signal: ai-train=no, search=yes, ai-input=no
 Allow: /
 Disallow: /api/
 
@@ -2077,65 +2439,31 @@ export default {
       if (url.pathname === "/sitemap.xml") {
         return handleSitemap(url, env);
       }
+      if (url.pathname === "/llms.txt") {
+        return handleLlmsTxt(url, env);
+      }
 
-      if (url.pathname.startsWith("/p/")) {
-        const rawSlug = url.pathname.slice(3).replace(/\/+$/, "");
-        let postId = "";
-        try {
-          postId = decodeURIComponent(rawSlug);
-        } catch {
-          postId = rawSlug;
-        }
-        const assetRes = await env.ASSETS.fetch(new Request(new URL("/", url), request));
-        if (!postId || !assetRes.ok) return assetRes;
-
-        const posts = await loadPublishedPosts(env);
-        const post = posts.find((p) => p.id === postId);
-        if (!post) return assetRes;
-
-        let html = await assetRes.text();
-        const safeTitle = escapeXml(`${post.title} · salt & pixels`);
-        const rawDesc =
-          post.excerpt ||
-          post.body.find((b) => b.trim() && !b.startsWith("```") && !/^[-*_]{3,}$/.test(b.trim())) ||
-          "Read on salt & pixels.";
-        const safeDesc = escapeXml(rawDesc.replace(/\s+/g, " ").trim().slice(0, 180));
-        const safeUrl = escapeXml(`${url.origin}/p/${encodeURIComponent(post.id)}`);
-
-        html = html
-          .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
-          .replace(
-            /<meta\s+property="og:type"\s+content="[^"]*"\s*\/>/i,
-            `<meta property="og:type" content="article" />`
-          )
-          .replace(
-            /<meta\s+property="og:url"\s+content="[^"]*"\s*\/>/i,
-            `<meta property="og:url" content="${safeUrl}" />`
-          )
-          .replace(
-            /<meta\s+property="og:title"\s+content="[^"]*"\s*\/>/i,
-            `<meta property="og:title" content="${safeTitle}" />`
-          )
-          .replace(
-            /<meta[\s\S]*?property="og:description"[\s\S]*?\/>/i,
-            `<meta property="og:description" content="${safeDesc}" />`
-          )
-          .replace(
-            /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/>/i,
-            `<meta name="twitter:title" content="${safeTitle}" />`
-          )
-          .replace(
-            /<meta[\s\S]*?name="twitter:description"[\s\S]*?\/>/i,
-            `<meta name="twitter:description" content="${safeDesc}" />`
-          );
-
-        const headers = new Headers(assetRes.headers);
-        headers.set("Content-Type", "text/html; charset=utf-8");
-        headers.set("Cache-Control", "public, max-age=60, must-revalidate");
-        return new Response(html, { status: 200, headers });
+      const cleanPath = url.pathname.replace(/\/+$/, "") || "/";
+      if (
+        cleanPath === "/" ||
+        cleanPath.startsWith("/p/") ||
+        Boolean(ROOM_SEO[cleanPath.slice(1)])
+      ) {
+        return handleSeoHtml(request, url, env);
       }
 
       if (url.pathname.startsWith("/api/")) {
+        // Never expose raw full-text API endpoints to AI discovery bots
+        if (isAiDiscoveryBot(request)) {
+          return new Response("Forbidden.", {
+            status: 403,
+            headers: {
+              "Content-Type": "text/plain; charset=utf-8",
+              "X-Robots-Tag": "noindex, nofollow, noai"
+            }
+          });
+        }
+
         const clientIp = getClientKey(request);
 
         // Global per-IP API burst protection (60 API requests/min)
