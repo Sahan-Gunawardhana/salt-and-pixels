@@ -160,7 +160,6 @@ export function HeroMeadow({ onScrollDown }: HeroMeadowProps) {
             <PixelMorphText
               text={SERVER_LINES[lineIndex]}
               onClick={() => setLineIndex((prev) => (prev + 1) % SERVER_LINES.length)}
-              title="Changes every 30 minutes by the server clock (click to preview next)"
             />
           </div>
         )}
