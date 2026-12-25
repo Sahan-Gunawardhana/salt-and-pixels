@@ -8,7 +8,6 @@ import { DownloadIcon } from "@animateicons/react/lucide/download-icon";
 import {
   downloadPlatformCard,
   getCleanShareUrl,
-  renderPlatformCardBlob,
   type ShareCardOptions
 } from "../utils/shareCard";
 import { sound } from "../utils/sound";
@@ -86,12 +85,51 @@ export function SharePopover({
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   const cleanUrl = getCleanShareUrl(options.cleanPath);
   const shareText = `${options.title} — salt & pixels`;
-  const ogImageUrl = `${typeof window !== "undefined" ? window.location.origin : "https://saltandpixels.blog"}/assets/og-card.png`;
+  const ogImageUrl = `${typeof window !== "undefined" ? window.location.origin : "https://saltandpixels.blog"}/assets/og-card.jpg`;
 
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${cleanUrl}`)}`;
-  const pinterestUrl = `https://pinterest.com/pin/create/button/?url=${encodeURIComponent(cleanUrl)}&media=${encodeURIComponent(ogImageUrl)}&description=${encodeURIComponent(shareText)}`;
-  const xUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(cleanUrl)}`;
+  const pinterestUrl = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(cleanUrl)}&media=${encodeURIComponent(ogImageUrl)}&description=${encodeURIComponent(shareText)}`;
+  const xUrl = `https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(cleanUrl)}`;
   const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent(cleanUrl)}&text=${encodeURIComponent(shareText)}`;
+
+  const closeAfterNav = () => {
+    sound.playTabTick();
+    window.setTimeout(() => setOpen(false), 220);
+  };
+
+  const copyTextSafe = (value: string) => {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(value).catch(() => {
+        const ta = document.createElement("textarea");
+        ta.value = value;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try {
+          document.execCommand("copy");
+        } catch {
+          // ignore
+        }
+        document.body.removeChild(ta);
+      });
+      return;
+    }
+    const ta = document.createElement("textarea");
+    ta.value = value;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    try {
+      document.execCommand("copy");
+    } catch {
+      // ignore
+    }
+    document.body.removeChild(ta);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -112,7 +150,7 @@ export function SharePopover({
   }, [open]);
 
   const handleCopyCleanLink = () => {
-    navigator.clipboard?.writeText(cleanUrl).catch(() => {});
+    copyTextSafe(cleanUrl);
     sound.playCopyChime();
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
@@ -120,37 +158,44 @@ export function SharePopover({
 
   const handleInstagram = async () => {
     sound.playCopyChime();
-    navigator.clipboard?.writeText(cleanUrl).catch(() => {});
-    await downloadPlatformCard(options, filename, "instagram");
-    setSavedStatus("Story card saved · link copied");
+    copyTextSafe(cleanUrl);
+    try {
+      await downloadPlatformCard(options, filename, "instagram");
+      setSavedStatus("Story card saved · link copied");
+    } catch {
+      setSavedStatus("Link copied");
+    }
     window.setTimeout(() => setSavedStatus(null), 2600);
   };
 
   const handleSaveCard = async () => {
     sound.playCopyChime();
-    await downloadPlatformCard(options, filename, "whatsapp");
-    setSavedStatus("Card saved");
+    try {
+      await downloadPlatformCard(options, filename, "whatsapp");
+      setSavedStatus("Card saved");
+    } catch {
+      setSavedStatus("Could not save card");
+    }
     window.setTimeout(() => setSavedStatus(null), 2200);
   };
 
-  const handleNativeShare = async () => {
+  const handleNativeShare = () => {
     sound.playPageFlip();
-    try {
-      const blob = await renderPlatformCardBlob(options, "whatsapp");
-      const file = blob ? new File([blob], `${filename}.png`, { type: "image/png" }) : null;
-      const shareData: ShareData = {
-        title: options.title,
-        text: options.subtitle || options.title,
-        url: cleanUrl
-      };
-      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-        shareData.files = [file];
-      }
-      await navigator.share(shareData);
-      setOpen(false);
-    } catch {
-      // user cancelled
+    if (!navigator.share) {
+      handleCopyCleanLink();
+      return;
     }
+    // Call synchronously inside user gesture so iOS Safari & mobile Chrome never block it
+    navigator
+      .share({
+        title: options.title,
+        text: shareText,
+        url: cleanUrl
+      })
+      .then(() => setOpen(false))
+      .catch(() => {
+        // user cancelled
+      });
   };
 
   const triggerClass =
@@ -224,10 +269,7 @@ export function SharePopover({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="share-social-chip"
-                onClick={() => {
-                  sound.playTabTick();
-                  setOpen(false);
-                }}
+                onClick={closeAfterNav}
               >
                 <WhatsAppSvg />
                 <span>WhatsApp</span>
@@ -247,10 +289,7 @@ export function SharePopover({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="share-social-chip"
-                onClick={() => {
-                  sound.playTabTick();
-                  setOpen(false);
-                }}
+                onClick={closeAfterNav}
               >
                 <PinterestSvg />
                 <span>Pinterest</span>
@@ -261,10 +300,7 @@ export function SharePopover({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="share-social-chip"
-                onClick={() => {
-                  sound.playTabTick();
-                  setOpen(false);
-                }}
+                onClick={closeAfterNav}
               >
                 <XSvg />
                 <span>X</span>
@@ -275,10 +311,7 @@ export function SharePopover({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="share-social-chip"
-                onClick={() => {
-                  sound.playTabTick();
-                  setOpen(false);
-                }}
+                onClick={closeAfterNav}
               >
                 <TelegramSvg />
                 <span>Telegram</span>

@@ -40,6 +40,7 @@ export function getCleanShareUrl(cleanPath: string): string {
 
 const RISO_COLORS: Record<string, { bold: string; ink: string; dot: string; tape: string; glow: string }> = {
   butter: { bold: "#c98520", ink: "#fff9eb", dot: "#f2c95c", tape: "rgba(246, 209, 102, 0.72)", glow: "#f7d46c" },
+  rose: { bold: "#a8445e", ink: "#fff5f7", dot: "#f09bb2", tape: "rgba(246, 186, 198, 0.72)", glow: "#f3a8bc" },
   sky: { bold: "#1f4e78", ink: "#f2f8ff", dot: "#7ec0ee", tape: "rgba(134, 198, 240, 0.72)", glow: "#7cc4f5" },
   coral: { bold: "#b04535", ink: "#fff4f0", dot: "#f09984", tape: "rgba(240, 154, 132, 0.72)", glow: "#f59d84" },
   sage: { bold: "#2d5940", ink: "#f2faf4", dot: "#8ec298", tape: "rgba(148, 204, 156, 0.72)", glow: "#8ad498" },
