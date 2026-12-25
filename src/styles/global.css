@@ -12563,3 +12563,462 @@ html[data-sheet-open] .shelf-room {
   max-width: 48ch;
   font-size: 0.98rem;
 }
+
+/* ==========================================================================
+   MOBILE LAYOUT & MENU POLISH (Zero Clipping, Clean Organization)
+   ========================================================================== */
+
+@media (max-width: 768px) {
+  .container {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  /* 1. Top Masthead — single organized row with subtle frosted pills */
+  .masthead {
+    padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+
+  .wordmark {
+    font-size: 1.08rem;
+    gap: 7px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .masthead-right {
+    gap: 6px;
+    flex-shrink: 0;
+    align-items: center;
+  }
+
+  .masthead-control {
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 999px;
+    background: rgba(15, 22, 34, 0.24);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    font-size: 0.78rem;
+    white-space: nowrap;
+    opacity: 1;
+  }
+
+  .masthead-link {
+    display: inline-flex !important;
+    align-items: center;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: rgba(15, 22, 34, 0.24);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.24);
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+
+  /* 2. Room Topbar & Switcher — crisp 2-row layout, single-row horizontal scroll */
+  .room-topbar-inner {
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding-top: calc(10px + env(safe-area-inset-top));
+    padding-bottom: 10px;
+  }
+
+  .room-back-btn {
+    font-size: 0.96rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .room-topbar-controls {
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .room-control-btn {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: color-mix(in srgb, var(--surface) 72%, transparent);
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+
+  .room-switcher {
+    order: 3;
+    width: 100%;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    justify-content: flex-start;
+    gap: 16px;
+    padding: 2px 18px 4px 0;
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+  }
+
+  .room-switcher::-webkit-scrollbar {
+    display: none;
+  }
+
+  .room-switch-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 0.92rem;
+    padding: 4px 2px 6px;
+  }
+
+  /* 3. Recent Writing Filter Bar — true single-row horizontal scroll */
+  .filter-bar {
+    flex-wrap: nowrap !important;
+    gap: 18px;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-right: 18px;
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+  }
+
+  .filter-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-tab {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 0.88rem;
+    padding: 8px 0 10px;
+  }
+
+  /* 4. Section Intros, Headings & Pixel Pets — balanced row, no clipped speech */
+  .section-intro-row,
+  .playlist-head {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .section-intro-row > :first-child,
+  .playlist-head > :first-child {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .display-heading {
+    font-size: clamp(1.75rem, 7.2vw, 2.25rem);
+    line-height: 1.1;
+  }
+
+  .section-greeter,
+  .section-greeter-gif,
+  .jukebox-duck-mascot,
+  .jukebox-duck-gif {
+    width: 64px;
+    height: 64px;
+  }
+
+  .greeter-speech-anchor {
+    left: auto;
+    right: 0;
+    transform: none;
+    max-width: min(200px, 56vw);
+    justify-content: flex-end;
+    text-align: right;
+  }
+
+  .greeter-speech {
+    white-space: normal;
+    font-size: 0.72rem;
+    line-height: 1.25;
+  }
+
+  /* 5. Floating Bottom Chapter Dock — zero clipping on any phone width */
+  .book-tabs {
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    padding: 5px 6px;
+    gap: 2px;
+    box-sizing: border-box;
+  }
+
+  [data-theme="night"] .book-tabs {
+    background: rgba(20, 26, 38, 0.92);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  }
+
+  .book-tab,
+  .book-tab:hover,
+  .book-tab:focus-visible,
+  .book-tab.is-active {
+    padding: 8px clamp(7px, 2.4vw, 11px);
+    min-width: 36px;
+    min-height: 36px;
+    flex-shrink: 0;
+  }
+
+  /* 6. Jukebox Song Cards & Inputs — clean spacing & full-width tap targets */
+  .flat-song-card {
+    padding: 11px 10px;
+    border-radius: 14px;
+  }
+
+  .inline-song-row {
+    gap: 10px;
+  }
+
+  .inline-song-art-wrap {
+    width: 46px;
+    height: 46px;
+    border-radius: 10px;
+  }
+
+  .inline-song-copy {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .jukebox-inputs {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .jukebox-search-dropdown {
+    max-height: 270px;
+    overflow-y: auto;
+  }
+
+  .playlist-action-bar {
+    margin-top: 2px;
+  }
+
+  /* 7. Reader Sheet & Reactions — clean single-row header */
+  .stack-header {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+
+  .stack-header-left,
+  .stack-header-right {
+    gap: 8px;
+  }
+
+  .stack-scroll {
+    padding: 24px 18px calc(56px + env(safe-area-inset-bottom));
+  }
+
+  .reader-reactions-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* 8. Footer — clear of floating dock, clean 2-column link grid */
+  .site-footer {
+    padding-top: 56px;
+    padding-bottom: calc(108px + env(safe-area-inset-bottom));
+  }
+
+  .footer-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 28px 18px;
+    padding-bottom: 32px;
+  }
+
+  .footer-brand-col {
+    grid-column: 1 / -1;
+  }
+
+  .footer-link-item {
+    font-size: 0.88rem;
+  }
+
+  .footer-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 520px) {
+  /* Compact icon-only Day/Night & Sound pills so top bars never crowd */
+  .masthead-control span,
+  .room-control-btn span {
+    display: none;
+  }
+
+  .masthead-control {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .room-control-btn {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .folio-issue-stamp {
+    display: none;
+  }
+
+  .footer-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 24px 14px;
+  }
+}
+
+/* ==========================================================================
+   FINGER-FIRST TOUCH ERGONOMICS (44px tap targets, zero iOS input zoom,
+   tactile press feedback, no hover-only hidden actions)
+   ========================================================================== */
+
+@media (max-width: 768px), (hover: none), (pointer: coarse) {
+  button,
+  a,
+  [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS Safari auto-zoom when focusing inputs */
+  .letterbox-textarea,
+  .letterbox-name,
+  .jukebox-url-input,
+  .jukebox-note-input,
+  .search-field input,
+  .cms-input,
+  .cms-body-input {
+    font-size: 16px !important;
+  }
+
+  /* Comfortable finger tap targets across navigation & controls */
+  .masthead-control,
+  .masthead-link {
+    min-height: 40px;
+  }
+
+  .room-back-btn,
+  .room-control-btn,
+  .room-switch-btn,
+  .filter-tab,
+  .shelf-word-btn,
+  .footer-link-item {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .book-tab,
+  .book-tab:hover,
+  .book-tab:focus-visible,
+  .book-tab.is-active {
+    min-width: 40px;
+    min-height: 42px;
+  }
+
+  .juke-drop-toggle,
+  .letterbox-send-btn,
+  .spotify-export-btn,
+  .cal-empty-actions button {
+    min-height: 44px;
+    padding-top: 11px;
+    padding-bottom: 11px;
+  }
+
+  /* Song cards: visible action buttons + forgiving finger-friendly progress scrub bar */
+  .flat-song-card .flat-ctrl-btn,
+  .flat-song-card .jukebox-ext-link {
+    width: 38px;
+    height: 38px;
+    opacity: 0.92;
+  }
+
+  .flat-card-progress {
+    height: 4px;
+    overflow: visible;
+  }
+
+  .flat-card-progress::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 20px;
+  }
+
+  /* Search results & share popover items */
+  .jukebox-search-item,
+  .share-opt-btn,
+  .share-row-btn {
+    min-height: 44px;
+  }
+
+  /* Reader sheet controls & reactions */
+  .folio-close-btn,
+  .folio-focus-btn,
+  .share-pill-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .reaction-pill {
+    min-height: 42px;
+    padding: 8px 14px;
+  }
+
+  .stack-handle-pill {
+    min-width: 88px;
+    min-height: 36px;
+  }
+
+  .stack-edge-tab {
+    min-height: 38px;
+  }
+
+  /* Crisp tactile press feedback on touch */
+  .masthead-control:active,
+  .masthead-link:active,
+  .room-control-btn:active,
+  .juke-drop-toggle:active,
+  .letterbox-send-btn:active,
+  .flat-ctrl-btn:active,
+  .folio-focus-btn:active,
+  .folio-close-btn:active,
+  .book-tab:active {
+    transform: scale(0.95);
+  }
+}
+
+@media (max-width: 520px) {
+  .masthead-control {
+    width: 40px;
+    height: 40px;
+  }
+
+  .room-control-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .folio-focus-btn {
+    width: 40px;
+    height: 40px;
+  }
+}
