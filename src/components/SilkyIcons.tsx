@@ -11,6 +11,7 @@ import { FeatherIcon as AnimateFeather } from "@animateicons/react/lucide/feathe
 import { Maximize2Icon as AnimateMaximize2 } from "@animateicons/react/lucide/maximize-2-icon";
 import { Minimize2Icon as AnimateMinimize2 } from "@animateicons/react/lucide/minimize-2-icon";
 import { RssIcon as AnimateRss } from "@animateicons/react/lucide/rss-icon";
+import { ScrollTextIcon as AnimateScrollText } from "@animateicons/react/lucide/scroll-text-icon";
 import { SearchIcon as AnimateSearch } from "@animateicons/react/lucide/search-icon";
 import { SparklesIcon as AnimateSparkles } from "@animateicons/react/lucide/sparkles-icon";
 import { SunIcon as AnimateSun } from "@animateicons/react/lucide/sun-icon";
@@ -104,6 +105,8 @@ export function CategoryIcon({ category, size = 16 }: { category: Category; size
   switch (category) {
     case "salt & ink.":
       return <AnimateFeather size={size} className="motion-icon" />;
+    case "salt & stories.":
+      return <AnimateScrollText size={size} className="motion-icon" />;
     case "salt & silence.":
       return <AnimateSun size={size} className="motion-icon" />;
     case "salt & curiosity.":

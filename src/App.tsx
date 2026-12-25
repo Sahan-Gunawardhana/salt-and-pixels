@@ -341,6 +341,10 @@ export function App() {
           title: "salt & ink. — poetry & verse · salt & pixels",
           desc: "Short poems, stanzas, and quiet verse from salt & pixels."
         },
+        stories: {
+          title: "salt & stories. — short stories & fiction · salt & pixels",
+          desc: "Short stories, quiet fiction, and little worlds from salt & pixels."
+        },
         silence: {
           title: "salt & silence. — personal essays & thoughts · salt & pixels",
           desc: "Quiet essays, late-night thoughts, and personal reflections from salt & pixels."

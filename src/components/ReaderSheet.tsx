@@ -8,6 +8,7 @@ import { sound } from "../utils/sound";
 
 const CATEGORY_ACCENT: Record<Category, string> = {
   "salt & ink.": "butter",
+  "salt & stories.": "rose",
   "salt & silence.": "sky",
   "salt & curiosity.": "coral",
   "salt & elsewhere.": "sage",

@@ -5,6 +5,7 @@ import { VolumeXIcon } from "@animateicons/react/lucide/volume-x-icon";
 import { BookOpenIcon, type BookOpenIconHandle } from "@animateicons/react/lucide/book-open-icon";
 import { CompassIcon, type CompassIconHandle } from "@animateicons/react/lucide/compass-icon";
 import { FeatherIcon, type FeatherIconHandle } from "@animateicons/react/lucide/feather-icon";
+import { ScrollTextIcon, type ScrollTextIconHandle } from "@animateicons/react/lucide/scroll-text-icon";
 import { SunIcon as AnimatedSunIcon, type SunIconHandle } from "@animateicons/react/lucide/sun-icon";
 import { TerminalIcon, type TerminalIconHandle } from "@animateicons/react/lucide/terminal-icon";
 import { CATEGORY_TILES, type Category, type Essay } from "../data/essays";
@@ -21,6 +22,7 @@ function plainSnippet(blocks: string[], fallback = ""): string {
 
 export const CATEGORY_SLUGS: Record<Category, string> = {
   "salt & ink.": "ink",
+  "salt & stories.": "stories",
   "salt & silence.": "silence",
   "salt & curiosity.": "curiosity",
   "salt & elsewhere.": "elsewhere",
@@ -37,6 +39,7 @@ export function categoryFromPathname(pathname: string): Category | null {
 
 const ROOM_ACCENT: Record<Category, string> = {
   "salt & ink.": "butter",
+  "salt & stories.": "rose",
   "salt & silence.": "sky",
   "salt & curiosity.": "coral",
   "salt & elsewhere.": "sage",
@@ -86,6 +89,7 @@ function seasonLabelFromDate(dateStr: string): string {
 
 type RoomEmptyIconHandle =
   | FeatherIconHandle
+  | ScrollTextIconHandle
   | SunIconHandle
   | BookOpenIconHandle
   | CompassIconHandle
@@ -105,6 +109,12 @@ const ROOM_EMPTY_SCENE: Record<
     heading: "Still waiting on a good line.",
     body: "No poems up here yet — probably scribbled on the back of a receipt somewhere.",
     hl: "butter"
+  },
+  "salt & stories.": {
+    eyebrow: "salt & stories.",
+    heading: "Chapter one is still unwritten.",
+    body: "Short stories, half-remembered fictions, and little worlds will live here once they're ready.",
+    hl: "rose"
   },
   "salt & silence.": {
     eyebrow: "salt & silence.",
@@ -158,6 +168,8 @@ function RoomEmptyState({ category }: { category: Category }) {
     switch (category) {
       case "salt & ink.":
         return <FeatherIcon ref={iconRef as React.RefObject<FeatherIconHandle>} size={18} />;
+      case "salt & stories.":
+        return <ScrollTextIcon ref={iconRef as React.RefObject<ScrollTextIconHandle>} size={18} />;
       case "salt & silence.":
         return <AnimatedSunIcon ref={iconRef as React.RefObject<SunIconHandle>} size={18} />;
       case "salt & curiosity.":
@@ -409,6 +421,84 @@ function InkPoetryRoom({
             <ArrowIcon direction="right" size={14} />
           </button>
         </nav>
+      )}
+    </div>
+  );
+}
+
+/* =====================================================================
+   01B. SALT & STORIES. — Short Stories & Fiction Chapter Folio
+   ===================================================================== */
+function StoriesChapterRoom({
+  essays,
+  onOpenEssay
+}: {
+  essays: Essay[];
+  onOpenEssay: (essay: Essay) => void;
+}) {
+  return (
+    <div className="stories-room">
+      <header className="room-intro room-intro-center">
+        <p className="room-kicker">
+          <CategoryIcon category="salt & stories." size={15} />
+          <span>salt &amp; stories. · short fiction</span>
+        </p>
+        <h1 className="room-title">Stories &amp; little worlds</h1>
+        <p className="room-lead">
+          Short stories, half-true fictions, and chapters best read slowly.
+        </p>
+      </header>
+
+      {essays.length === 0 ? (
+        <RoomEmptyState category="salt & stories." />
+      ) : (
+        <div className="stories-chapter-list">
+          {essays.map((story, idx) => {
+            const opening = story.excerpt || plainSnippet(story.body);
+            return (
+              <motion.article
+                key={story.id}
+                className="stories-chapter-row icon-trigger"
+                data-hl="rose"
+                role="button"
+                tabIndex={0}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                onClick={() => {
+                  sound.playPageFlip();
+                  onOpenEssay(story);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    sound.playPageFlip();
+                    onOpenEssay(story);
+                  }
+                }}
+              >
+                <span className="stories-chapter-num" aria-hidden="true">
+                  {toRoman(idx + 1)}
+                </span>
+                <div className="stories-chapter-body">
+                  <p className="stories-chapter-meta">
+                    <span>{story.date}</span>
+                    <span>·</span>
+                    <span>{story.readTime} read</span>
+                  </p>
+                  <h2 className="stories-chapter-title">
+                    <ItalicGlide text={story.title} className="hl-swipe" />
+                  </h2>
+                  {opening && <p className="stories-chapter-opening">{opening}</p>}
+                </div>
+                <span className="stories-chapter-arrow" aria-hidden="true">
+                  <ArrowIcon size={16} />
+                </span>
+              </motion.article>
+            );
+          })}
+        </div>
       )}
     </div>
   );
@@ -869,6 +959,7 @@ export function ShelfRoomPage({
             transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
           >
             {slug === "ink" && <InkPoetryRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
+            {slug === "stories" && <StoriesChapterRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
             {slug === "silence" && <SilenceHorizonRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
             {slug === "curiosity" && <CuriosityAtlasRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
             {slug === "elsewhere" && <ElsewhereRailRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}

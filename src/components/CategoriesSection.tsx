@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { BookOpenIcon, type BookOpenIconHandle } from "@animateicons/react/lucide/book-open-icon";
 import { CompassIcon, type CompassIconHandle } from "@animateicons/react/lucide/compass-icon";
 import { FeatherIcon, type FeatherIconHandle } from "@animateicons/react/lucide/feather-icon";
+import { ScrollTextIcon, type ScrollTextIconHandle } from "@animateicons/react/lucide/scroll-text-icon";
 import { SunIcon, type SunIconHandle } from "@animateicons/react/lucide/sun-icon";
 import { TerminalIcon, type TerminalIconHandle } from "@animateicons/react/lucide/terminal-icon";
 import { CATEGORY_TILES, type Category, type Essay } from "../data/essays";
@@ -14,6 +15,7 @@ import { sound } from "../utils/sound";
 
 type TileHandle =
   | FeatherIconHandle
+  | ScrollTextIconHandle
   | SunIconHandle
   | BookOpenIconHandle
   | CompassIconHandle
@@ -21,6 +23,7 @@ type TileHandle =
 
 const CATEGORY_HL: Record<Category, string> = {
   "salt & ink.": "butter",
+  "salt & stories.": "rose",
   "salt & silence.": "sky",
   "salt & curiosity.": "coral",
   "salt & elsewhere.": "sage",
@@ -61,6 +64,8 @@ function ShelfWord({
     switch (name) {
       case "salt & ink.":
         return <FeatherIcon ref={iconRef as React.RefObject<FeatherIconHandle>} size={17} />;
+      case "salt & stories.":
+        return <ScrollTextIcon ref={iconRef as React.RefObject<ScrollTextIconHandle>} size={17} />;
       case "salt & silence.":
         return <SunIcon ref={iconRef as React.RefObject<SunIconHandle>} size={17} />;
       case "salt & curiosity.":

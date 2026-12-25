@@ -91,6 +91,7 @@ const MAX_CMS_POST_BYTES = 65_536;
 
 const VALID_CATEGORIES = new Set([
   "salt & ink.",
+  "salt & stories.",
   "salt & silence.",
   "salt & curiosity.",
   "salt & elsewhere.",
@@ -552,6 +553,7 @@ async function handleSitemap(url: URL, env: Env): Promise<Response> {
   const staticPaths: Array<{ path: string; priority: string; freq: string }> = [
     { path: "/", priority: "1.0", freq: "daily" },
     { path: "/ink", priority: "0.8", freq: "weekly" },
+    { path: "/stories", priority: "0.8", freq: "weekly" },
     { path: "/silence", priority: "0.8", freq: "weekly" },
     { path: "/curiosity", priority: "0.8", freq: "weekly" },
     { path: "/elsewhere", priority: "0.8", freq: "weekly" },

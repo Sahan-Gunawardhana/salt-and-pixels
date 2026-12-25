@@ -1,5 +1,6 @@
 export type Category =
   | "salt & ink."
+  | "salt & stories."
   | "salt & silence."
   | "salt & curiosity."
   | "salt & elsewhere."
@@ -31,6 +32,11 @@ export const CATEGORY_TILES: CategoryMeta[] = [
     alt: "Rainy bedroom window"
   },
   {
+    name: "salt & stories.",
+    image: "/assets/cat-poetry.jpg",
+    alt: "Open storybook by lamplight"
+  },
+  {
     name: "salt & silence.",
     image: "/assets/cat-thoughts.jpg",
     alt: "Sunset overlooking the ocean"
@@ -54,6 +60,7 @@ export const CATEGORY_TILES: CategoryMeta[] = [
 
 export const CATEGORY_IMAGE_MAP: Record<Category, string> = {
   "salt & ink.": "/assets/cat-poetry.jpg",
+  "salt & stories.": "/assets/cat-poetry.jpg",
   "salt & silence.": "/assets/cat-thoughts.jpg",
   "salt & curiosity.": "/assets/cat-research.jpg",
   "salt & elsewhere.": "/assets/cat-travel.jpg",
@@ -63,6 +70,7 @@ export const CATEGORY_IMAGE_MAP: Record<Category, string> = {
 export const CATEGORIES: readonly ("Everything" | Category)[] = [
   "Everything",
   "salt & ink.",
+  "salt & stories.",
   "salt & silence.",
   "salt & curiosity.",
   "salt & elsewhere.",

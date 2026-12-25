@@ -4,6 +4,7 @@ import gsap from "gsap";
 import { BookOpenIcon, type BookOpenIconHandle } from "@animateicons/react/lucide/book-open-icon";
 import { CompassIcon, type CompassIconHandle } from "@animateicons/react/lucide/compass-icon";
 import { FeatherIcon, type FeatherIconHandle } from "@animateicons/react/lucide/feather-icon";
+import { ScrollTextIcon, type ScrollTextIconHandle } from "@animateicons/react/lucide/scroll-text-icon";
 import { SearchIcon, type SearchIconHandle } from "@animateicons/react/lucide/search-icon";
 import { SunIcon, type SunIconHandle } from "@animateicons/react/lucide/sun-icon";
 import { TerminalIcon, type TerminalIconHandle } from "@animateicons/react/lucide/terminal-icon";
@@ -19,12 +20,14 @@ import { sound } from "../utils/sound";
 type RowIconHandle =
   | SunIconHandle
   | FeatherIconHandle
+  | ScrollTextIconHandle
   | BookOpenIconHandle
   | CompassIconHandle
   | TerminalIconHandle;
 
 const ENTRY_HL: Record<Category, string> = {
   "salt & ink.": "butter",
+  "salt & stories.": "rose",
   "salt & silence.": "sky",
   "salt & curiosity.": "coral",
   "salt & elsewhere.": "sage",
@@ -58,6 +61,8 @@ function WritingEntry({
     switch (essay.category) {
       case "salt & ink.":
         return <FeatherIcon ref={iconRef as React.RefObject<FeatherIconHandle>} size={15} />;
+      case "salt & stories.":
+        return <ScrollTextIcon ref={iconRef as React.RefObject<ScrollTextIconHandle>} size={15} />;
       case "salt & silence.":
         return <SunIcon ref={iconRef as React.RefObject<SunIconHandle>} size={15} />;
       case "salt & curiosity.":
@@ -318,6 +323,7 @@ export function EssayArchive({
                 key={cat}
                 type="button"
                 role="tab"
+                data-hl={cat === "Everything" ? "butter" : ENTRY_HL[cat]}
                 aria-selected={activeCategory === cat}
                 className={`filter-tab ${activeCategory === cat ? "is-active" : ""}`}
                 onClick={() => {
@@ -325,7 +331,9 @@ export function EssayArchive({
                   onCategoryChange(cat);
                 }}
               >
-                {cat === "Everything" ? "Everything" : cat.replace("salt & ", "").replace(".", "")}
+                <span className="hl-swipe">
+                  {cat === "Everything" ? "Everything" : cat.replace("salt & ", "").replace(".", "")}
+                </span>
               </button>
             ))}
           </div>

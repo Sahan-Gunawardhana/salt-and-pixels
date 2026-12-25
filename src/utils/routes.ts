@@ -2,6 +2,7 @@ import type { Category } from "../data/essays";
 
 export const CATEGORY_SLUGS: Record<Category, string> = {
   "salt & ink.": "ink",
+  "salt & stories.": "stories",
   "salt & silence.": "silence",
   "salt & curiosity.": "curiosity",
   "salt & elsewhere.": "elsewhere",

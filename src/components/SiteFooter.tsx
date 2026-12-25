@@ -7,6 +7,7 @@ import { CoffeeIcon, type CoffeeIconHandle } from "@animateicons/react/lucide/co
 import { CompassIcon, type CompassIconHandle } from "@animateicons/react/lucide/compass-icon";
 import { FeatherIcon, type FeatherIconHandle } from "@animateicons/react/lucide/feather-icon";
 import { RssIcon, type RssIconHandle } from "@animateicons/react/lucide/rss-icon";
+import { ScrollTextIcon, type ScrollTextIconHandle } from "@animateicons/react/lucide/scroll-text-icon";
 import { SparklesIcon, type SparklesIconHandle } from "@animateicons/react/lucide/sparkles-icon";
 import { SunIcon, type SunIconHandle } from "@animateicons/react/lucide/sun-icon";
 import { TerminalIcon, type TerminalIconHandle } from "@animateicons/react/lucide/terminal-icon";
@@ -18,6 +19,7 @@ import { sound } from "../utils/sound";
 
 type AnyIconHandle =
   | FeatherIconHandle
+  | ScrollTextIconHandle
   | SunIconHandle
   | BookOpenIconHandle
   | CompassIconHandle
@@ -30,6 +32,7 @@ type AnyIconHandle =
 
 const SHELF_HL: Record<Category, string> = {
   "salt & ink.": "butter",
+  "salt & stories.": "rose",
   "salt & silence.": "sky",
   "salt & curiosity.": "coral",
   "salt & elsewhere.": "sage",
@@ -59,6 +62,8 @@ function FooterShelfButton({
     switch (name) {
       case "salt & ink.":
         return <FeatherIcon ref={iconRef as React.RefObject<FeatherIconHandle>} size={16} />;
+      case "salt & stories.":
+        return <ScrollTextIcon ref={iconRef as React.RefObject<ScrollTextIconHandle>} size={16} />;
       case "salt & silence.":
         return <SunIcon ref={iconRef as React.RefObject<SunIconHandle>} size={16} />;
       case "salt & curiosity.":

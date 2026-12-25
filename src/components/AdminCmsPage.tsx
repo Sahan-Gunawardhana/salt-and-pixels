@@ -10,6 +10,7 @@ const SESSION_KEY = "salt-pixels-desk-session";
 
 const ROOM_DOT: Record<Category, string> = {
   "salt & ink.": "butter",
+  "salt & stories.": "rose",
   "salt & silence.": "sky",
   "salt & curiosity.": "coral",
   "salt & elsewhere.": "sage",
@@ -32,6 +33,13 @@ const ROOM_GUIDE: Record<
     titlePlaceholder: "Poem title...",
     excerptPlaceholder: "A small note under the title (optional)",
     bodyPlaceholder: "Drop lines here.\n\nLeave an empty line between stanzas."
+  },
+  "salt & stories.": {
+    layoutName: "Short story folio",
+    hint: "Reads like a quiet book chapter with numbered entries and an opening line preview.",
+    titlePlaceholder: "Story title...",
+    excerptPlaceholder: "One opening line or teaser (optional)",
+    bodyPlaceholder: "Once upon a quiet evening...\n\nLeave an empty line between paragraphs, or use --- for scene breaks."
   },
   "salt & silence.": {
     layoutName: "Horizon band",
