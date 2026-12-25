@@ -12,16 +12,17 @@ interface Chapter {
   id: string;
   index: string;
   label: string;
+  hl: string;
 }
 
 const CHAPTERS: Chapter[] = [
-  { id: "hero", index: "01", label: "Meadow" },
-  { id: "featured", index: "02", label: "Latest" },
-  { id: "categories", index: "03", label: "Rooms" },
-  { id: "jukebox", index: "04", label: "Songs" },
-  { id: "note", index: "05", label: "Note" },
-  { id: "writing", index: "06", label: "Writing" },
-  { id: "footer", index: "07", label: "Index" }
+  { id: "hero", index: "01", label: "Meadow", hl: "butter" },
+  { id: "featured", index: "02", label: "Latest", hl: "coral" },
+  { id: "categories", index: "03", label: "Rooms", hl: "sky" },
+  { id: "jukebox", index: "04", label: "Songs", hl: "rose" },
+  { id: "note", index: "05", label: "Note", hl: "sage" },
+  { id: "writing", index: "06", label: "Writing", hl: "lavender" },
+  { id: "footer", index: "07", label: "Index", hl: "butter" }
 ];
 
 type AnyIconHandle =
@@ -80,6 +81,7 @@ function BookmarkPill({ chapter, isActive, onClick }: TabItemProps) {
   return (
     <button
       type="button"
+      data-hl={chapter.hl}
       className={`book-tab ${isActive ? "is-active" : ""}`}
       onMouseEnter={() => iconRef.current?.startAnimation()}
       onMouseLeave={() => iconRef.current?.stopAnimation()}

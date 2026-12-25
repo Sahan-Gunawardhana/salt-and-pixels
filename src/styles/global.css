@@ -435,8 +435,14 @@ body::before {
   flex-shrink: 0;
 }
 
+.book-tab.is-active {
+  background: color-mix(in srgb, var(--shelf-hl, var(--hl-butter)) 54%, var(--surface));
+  border-color: color-mix(in srgb, var(--shelf-accent, var(--accent-butter)) 38%, transparent);
+  color: var(--ink);
+}
+
 .book-tab.is-active .book-tab-icon {
-  color: var(--accent-sky);
+  color: var(--shelf-accent, var(--accent-sky));
 }
 
 .book-tab-reveal {
@@ -949,12 +955,12 @@ body::before {
 }
 
 /* Per-Shelf Meadow Accent Variable */
-[data-hl="butter"] { --shelf-accent: var(--accent-butter); }
-[data-hl="rose"] { --shelf-accent: var(--accent-rose); }
-[data-hl="sky"] { --shelf-accent: var(--accent-sky); }
-[data-hl="coral"] { --shelf-accent: var(--accent-coral); }
-[data-hl="sage"] { --shelf-accent: var(--accent-sage); }
-[data-hl="lavender"] { --shelf-accent: var(--accent-lavender); }
+[data-hl="butter"] { --shelf-accent: var(--accent-butter); --shelf-hl: var(--hl-butter); }
+[data-hl="rose"] { --shelf-accent: var(--accent-rose); --shelf-hl: var(--hl-rose); }
+[data-hl="sky"] { --shelf-accent: var(--accent-sky); --shelf-hl: var(--hl-sky); }
+[data-hl="coral"] { --shelf-accent: var(--accent-coral); --shelf-hl: var(--hl-coral); }
+[data-hl="sage"] { --shelf-accent: var(--accent-sage); --shelf-hl: var(--hl-sage); }
+[data-hl="lavender"] { --shelf-accent: var(--accent-lavender); --shelf-hl: var(--hl-lavender); }
 
 /* Soft Translucent Highlighter Swipe (per-line bottom half only, even when wrapped) */
 .hl-swipe {
@@ -4132,12 +4138,12 @@ body.story-zen-mode::before {
   }
 
   .book-tab.is-active {
-    background: var(--hl-butter);
-    color: var(--ink);
+    background: var(--shelf-hl, var(--hl-butter));
+    color: var(--shelf-accent, var(--ink));
   }
 
   .book-tab.is-active .book-tab-icon {
-    color: var(--ink);
+    color: var(--shelf-accent, var(--ink));
   }
 
   .book-tab-reveal {
@@ -6396,10 +6402,11 @@ body {
   }
 
   .meadow-sky-note {
-    top: clamp(98px, 17vh, 165px);
+    top: clamp(168px, 29vh, 255px);
     left: 20px;
     right: 20px;
     max-width: calc(100% - 40px);
+    filter: drop-shadow(0 2px 12px rgba(14, 34, 66, 0.42));
   }
 
   .desk-welcome-inner {

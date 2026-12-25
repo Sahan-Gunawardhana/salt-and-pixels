@@ -619,18 +619,6 @@ export function App() {
               Read
             </a>
           )}
-
-          <a
-            href="#writing"
-            className="masthead-link"
-            onClick={(e) => {
-              e.preventDefault();
-              sound.playTabTick();
-              scrollToSection("writing");
-            }}
-          >
-            Writing
-          </a>
         </div>
       </header>
 
