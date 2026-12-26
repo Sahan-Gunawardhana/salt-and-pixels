@@ -1599,27 +1599,47 @@ body::before {
   padding-top: 32px;
 }
 
-/* 05. Footer — Sunlit Meadow Horizon + Pixel Grass Along Bottom */
+/* 05. Footer — Sunlit Meadow Horizon + Pixel Dither Top + Pixel Grass Bottom */
 .site-footer {
   position: relative;
   background: linear-gradient(
     to bottom,
-    var(--paper) 0%,
-    var(--paper-warm) 55%,
-    rgba(218, 238, 212, 0.35) 100%
+    var(--paper-warm) 0%,
+    color-mix(in srgb, var(--paper-warm) 76%, rgba(212, 236, 206, 0.55)) 62%,
+    rgba(210, 235, 202, 0.48) 100%
   );
-  border-top: 1px solid var(--rule);
-  padding: 84px 0 124px;
+  border-top: none;
+  padding: 108px 0 124px;
   overflow: hidden;
 }
 
 [data-theme="night"] .site-footer {
   background: linear-gradient(
     to bottom,
-    var(--paper) 0%,
-    var(--paper-warm) 55%,
-    rgba(30, 52, 42, 0.45) 100%
+    #172030 0%,
+    #182534 58%,
+    rgba(28, 52, 42, 0.65) 100%
   );
+}
+
+.pixel-dither-edge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  width: 100%;
+  display: block;
+  pointer-events: none;
+  color: var(--paper);
+}
+
+.hero-dither-edge {
+  bottom: -1px;
+  z-index: 4;
+}
+
+.footer-dither-edge {
+  top: -1px;
+  z-index: 2;
 }
 
 .footer-grid {

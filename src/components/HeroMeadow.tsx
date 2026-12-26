@@ -3,6 +3,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ScrollDownIcon } from "./SilkyIcons";
 import { PixelMorphText } from "./PixelMorphText";
+import { PixelDitherEdge } from "./PixelDitherEdge";
 import type { Season } from "./SeasonalAtmosphere";
 import type { DaylightPhase } from "./SectionGreeter";
 
@@ -173,6 +174,9 @@ export function HeroMeadow({ onScrollDown }: HeroMeadowProps) {
         >
           <ScrollDownIcon size={17} />
         </button>
+
+        {/* Crisp 4×4 Bayer pixel-art dithering dissolving the meadow into the page */}
+        <PixelDitherEdge direction="up" className="hero-dither-edge" />
       </div>
     </section>
   );

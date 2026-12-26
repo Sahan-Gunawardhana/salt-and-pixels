@@ -61,7 +61,7 @@ function readStoredTheme(): boolean | null {
 }
 
 const SECRET_DESK_SLUG = "_studio-9x4k2m";
-const FEATURE_STORY_READER = false;
+const FEATURE_STORY_READER = import.meta.env.DEV;
 
 function resolveRoute(): AppRoute {
   const clean = window.location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase();

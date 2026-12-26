@@ -2399,7 +2399,7 @@ async function handleAdminRoutes(
     }
   }
 
-  if (subpath === "/visitors/reset" && request.method === "POST") {
+  if (url.pathname === "/api/admin/visitors/reset" && request.method === "POST") {
     if (env.DB) {
       await env.DB.prepare(
         "INSERT INTO meta (key, value) VALUES ('visitors', '0') ON CONFLICT(key) DO UPDATE SET value = '0'"

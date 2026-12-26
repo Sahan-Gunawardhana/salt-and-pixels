@@ -13,6 +13,7 @@ import { SunIcon, type SunIconHandle } from "@animateicons/react/lucide/sun-icon
 import { TerminalIcon, type TerminalIconHandle } from "@animateicons/react/lucide/terminal-icon";
 import { CATEGORY_TILES, type Category } from "../data/essays";
 import { ItalicGlide } from "./ItalicGlide";
+import { PixelDitherEdge } from "./PixelDitherEdge";
 import { SharePopover } from "./SharePopover";
 import { CheckMarkIcon } from "./SilkyIcons";
 import { sound } from "../utils/sound";
@@ -166,6 +167,9 @@ export function SiteFooter({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
+      {/* Crisp 4×4 Bayer pixel-art dithering dissolving the page into the footer */}
+      <PixelDitherEdge direction="down" className="footer-dither-edge" />
+
       <div className="container footer-inner">
         <div className="footer-grid">
           <div className="footer-brand-col">
