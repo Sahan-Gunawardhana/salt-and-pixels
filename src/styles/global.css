@@ -12880,32 +12880,7 @@ html[data-sheet-open] .shelf-room {
     line-height: 1.25;
   }
 
-  /* 5. Floating Bottom Chapter Dock — zero clipping on any phone width */
-  .book-tabs {
-    width: max-content;
-    max-width: calc(100vw - 16px);
-    bottom: calc(12px + env(safe-area-inset-bottom));
-    padding: 5px 6px;
-    gap: 2px;
-    box-sizing: border-box;
-  }
-
-  [data-theme="night"] .book-tabs {
-    background: rgba(20, 26, 38, 0.92);
-    border-color: rgba(255, 255, 255, 0.12);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-  }
-
-  .book-tab,
-  .book-tab:hover,
-  .book-tab:focus-visible,
-  .book-tab.is-active {
-    padding: 8px clamp(7px, 2.4vw, 11px);
-    min-width: 36px;
-    min-height: 36px;
-    flex-shrink: 0;
-  }
-
+  /* 5. Floating Bottom Chapter Dock — strictly inside <= 720px where dock is horizontal */
   /* 6. Jukebox Song Cards & Inputs — clean spacing & full-width tap targets */
   .flat-song-card {
     padding: 11px 10px;
@@ -12962,9 +12937,9 @@ html[data-sheet-open] .shelf-room {
     gap: 8px;
   }
 
-  /* 8. Footer — clear of floating dock, clean 2-column link grid */
+  /* 8. Footer — clear of pixel dither top & floating dock bottom */
   .site-footer {
-    padding-top: 56px;
+    padding-top: 84px;
     padding-bottom: calc(108px + env(safe-area-inset-bottom));
   }
 
@@ -12986,6 +12961,33 @@ html[data-sheet-open] .shelf-room {
     flex-direction: column;
     align-items: flex-start;
     gap: 6px;
+  }
+}
+
+@media (max-width: 720px) {
+  .book-tabs {
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    padding: 5px 6px;
+    gap: 2px;
+    box-sizing: border-box;
+  }
+
+  [data-theme="night"] .book-tabs {
+    background: rgba(20, 26, 38, 0.92);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  }
+
+  .book-tab,
+  .book-tab:hover,
+  .book-tab:focus-visible,
+  .book-tab.is-active {
+    padding: 8px clamp(6px, 2vw, 10px);
+    min-width: 38px;
+    min-height: 40px;
+    flex-shrink: 0;
   }
 }
 
@@ -13052,19 +13054,15 @@ html[data-sheet-open] .shelf-room {
   .room-control-btn,
   .room-switch-btn,
   .filter-tab,
-  .shelf-word-btn,
   .footer-link-item {
-    min-height: 44px;
+    min-height: 42px;
     display: inline-flex;
     align-items: center;
   }
 
-  .book-tab,
-  .book-tab:hover,
-  .book-tab:focus-visible,
-  .book-tab.is-active {
-    min-width: 40px;
-    min-height: 42px;
+  .shelf-word-btn {
+    padding-top: 6px;
+    padding-bottom: 6px;
   }
 
   .juke-drop-toggle,
@@ -13138,6 +13136,33 @@ html[data-sheet-open] .shelf-room {
   .folio-close-btn:active,
   .book-tab:active {
     transform: scale(0.95);
+  }
+}
+
+@media (max-width: 720px) {
+  .book-tabs {
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    padding: 5px 6px;
+    gap: 2px;
+    box-sizing: border-box;
+  }
+
+  [data-theme="night"] .book-tabs {
+    background: rgba(20, 26, 38, 0.92);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  }
+
+  .book-tab,
+  .book-tab:hover,
+  .book-tab:focus-visible,
+  .book-tab.is-active {
+    padding: 8px clamp(6px, 2vw, 10px);
+    min-width: 38px;
+    min-height: 40px;
+    flex-shrink: 0;
   }
 }
 
