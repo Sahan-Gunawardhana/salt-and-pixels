@@ -788,37 +788,37 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
   const safeCanon = escapeXml(canonicalUrl);
 
   html = html
-    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+    .replace(/<title>[^<]*<\/title>/i, `<title>${safeTitle}</title>`)
     .replace(
-      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/>/i,
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
       `<link rel="canonical" href="${safeCanon}" />`
     )
     .replace(
-      /<meta[\s\S]*?name="description"[\s\S]*?\/>/i,
+      /<meta[^>]*\bname="description"[^>]*>/i,
       `<meta name="description" content="${safeDesc}" />`
     )
     .replace(
-      /<meta\s+property="og:type"\s+content="[^"]*"\s*\/>/i,
+      /<meta[^>]*\bproperty="og:type"[^>]*>/i,
       `<meta property="og:type" content="${ogType}" />${extraMeta ? `\n    ${extraMeta}` : ""}`
     )
     .replace(
-      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/>/i,
+      /<meta[^>]*\bproperty="og:url"[^>]*>/i,
       `<meta property="og:url" content="${safeCanon}" />`
     )
     .replace(
-      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/>/i,
+      /<meta[^>]*\bproperty="og:title"[^>]*>/i,
       `<meta property="og:title" content="${safeTitle}" />`
     )
     .replace(
-      /<meta[\s\S]*?property="og:description"[\s\S]*?\/>/i,
+      /<meta[^>]*\bproperty="og:description"[^>]*>/i,
       `<meta property="og:description" content="${safeDesc}" />`
     )
     .replace(
-      /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/>/i,
+      /<meta[^>]*\bname="twitter:title"[^>]*>/i,
       `<meta name="twitter:title" content="${safeTitle}" />`
     )
     .replace(
-      /<meta[\s\S]*?name="twitter:description"[\s\S]*?\/>/i,
+      /<meta[^>]*\bname="twitter:description"[^>]*>/i,
       `<meta name="twitter:description" content="${safeDesc}" />`
     );
 
