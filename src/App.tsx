@@ -729,6 +729,7 @@ export function App() {
           essays={essays}
           activeCategory={activeCategory}
           season={season}
+          weather={weather}
           daylight={daylight}
           isNight={isNight}
           greeting={greeting}

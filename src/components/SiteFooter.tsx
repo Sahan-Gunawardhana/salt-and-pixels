@@ -207,6 +207,16 @@ export function SiteFooter({
               <ArrowUpIcon ref={upRef} size={15} />
               <ItalicGlide text="Back to the meadow" />
             </button>
+
+            <img
+              src="/assets/all-three-napping.gif"
+              alt="Ginger, Duckie, and Sunny napping together"
+              className="footer-napping-pets"
+              width={148}
+              height={88}
+              loading="lazy"
+              decoding="async"
+            />
           </div>
 
           <div className="footer-col">

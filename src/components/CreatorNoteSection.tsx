@@ -91,65 +91,14 @@ export function CreatorNoteSection() {
                   exit={{ opacity: 0, y: -8 }}
                   transition={{ type: "spring", stiffness: 300, damping: 28 }}
                 >
-                  <div className="letterbox-mail-stage" aria-hidden="true">
-                    <svg className="letterbox-mail-trail" viewBox="0 0 180 40" fill="none">
-                      <motion.path
-                        d="M 8 28 Q 56 6, 108 22 T 168 12"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeDasharray="4 5"
-                        strokeLinecap="round"
-                        initial={{ pathLength: 0, opacity: 0 }}
-                        animate={{ pathLength: 1, opacity: 0.55 }}
-                        transition={{ duration: 0.9, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
-                      />
-                    </svg>
-
-                    <motion.div
-                      className="letterbox-envelope"
-                      initial={{ x: -54, y: 14, rotate: -10, scale: 0.85, opacity: 0 }}
-                      animate={{
-                        x: [-54, 8, 56, 72],
-                        y: [14, -4, 4, -8],
-                        rotate: [-10, -4, 4, -6],
-                        scale: [0.85, 1.04, 1, 0.96],
-                        opacity: [0, 1, 1, 1]
-                      }}
-                      transition={{ duration: 1.15, ease: [0.22, 1, 0.36, 1] }}
-                    >
-                      <svg width="44" height="32" viewBox="0 0 44 32" fill="none">
-                        <rect
-                          x="1.5"
-                          y="3.5"
-                          width="41"
-                          height="27"
-                          rx="4"
-                          fill="var(--paper)"
-                          stroke="currentColor"
-                          strokeWidth="1.6"
-                        />
-                        <motion.path
-                          d="M 2.5 5 L 22 18.5 L 41.5 5"
-                          stroke="currentColor"
-                          strokeWidth="1.6"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          initial={{ pathLength: 0 }}
-                          animate={{ pathLength: 1 }}
-                          transition={{ duration: 0.45, delay: 0.15 }}
-                        />
-                        <motion.circle
-                          cx="22"
-                          cy="17"
-                          r="3.2"
-                          fill="var(--accent-butter)"
-                          initial={{ scale: 0 }}
-                          animate={{ scale: [0, 1.35, 1] }}
-                          transition={{ duration: 0.4, delay: 0.48 }}
-                        />
-                      </svg>
-                    </motion.div>
-                  </div>
+                  <img
+                    src="/assets/cat-mail-delivery.gif"
+                    alt="Ginger delivering your letter"
+                    className="stationery-cat-mail-gif"
+                    width={124}
+                    height={124}
+                    decoding="async"
+                  />
 
                   <p className="stationery-sent-title">Got it — thanks for stopping by &lt;3</p>
                   <button

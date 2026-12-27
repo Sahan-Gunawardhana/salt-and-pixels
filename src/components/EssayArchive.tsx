@@ -14,7 +14,7 @@ import { EmptyStateIllustration } from "./EmptyStateIllustration";
 import { DepixelHeading } from "./DepixelHeading";
 import { ItalicGlide } from "./ItalicGlide";
 import { SectionGreeter, type DaylightPhase } from "./SectionGreeter";
-import type { Season } from "./SeasonalAtmosphere";
+import type { Season, WeatherKind } from "./SeasonalAtmosphere";
 import { sound } from "../utils/sound";
 
 type RowIconHandle =
@@ -123,6 +123,7 @@ interface EssayArchiveProps {
   essays: Essay[];
   activeCategory: "Everything" | Category;
   season: Season;
+  weather?: WeatherKind;
   daylight?: DaylightPhase;
   isNight?: boolean;
   greeting: string;
@@ -134,6 +135,7 @@ export function EssayArchive({
   essays,
   activeCategory,
   season,
+  weather = "clear",
   daylight = "afternoon",
   isNight = false,
   greeting: _greeting,
@@ -285,7 +287,14 @@ export function EssayArchive({
               <DepixelHeading as="h2" text="Recent writing" className="display-heading" />
             </div>
 
-            <SectionGreeter animal="dog" season={season} daylight={daylight} isNight={isNight} />
+            <SectionGreeter
+              animal="dog"
+              season={season}
+              weather={weather}
+              isSearching={query.trim().length > 0}
+              daylight={daylight}
+              isNight={isNight}
+            />
           </div>
 
           <div className="archive-controls reveal-fade">

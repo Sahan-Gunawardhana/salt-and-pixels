@@ -12777,6 +12777,67 @@ html[data-sheet-open] .shelf-room {
   }
 }
 
+/* ==========================================================================
+   PIXEL PET FEEDING, CAT MAIL DELIVERY & FOOTER NAPPING PETS
+   ========================================================================== */
+
+.section-greeter-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.greeter-feed-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 8px;
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--subtle);
+  border-bottom: 1px dashed var(--rule-strong);
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, transform 0.2s var(--ease-apple);
+}
+
+.greeter-feed-btn:hover {
+  color: var(--accent-butter);
+  border-bottom-color: var(--accent-butter);
+}
+
+.greeter-feed-btn.is-eating {
+  color: var(--accent-butter);
+  border-bottom-color: transparent;
+}
+
+.stationery-cat-mail-gif {
+  width: 124px;
+  height: 124px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  display: block;
+  margin-bottom: 4px;
+}
+
+.footer-napping-pets {
+  margin-top: 8px;
+  width: 148px;
+  height: auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+  display: block;
+}
+
+@media (max-width: 768px) {
+  .greeter-feed-btn {
+    min-height: 28px;
+    padding: 4px 10px;
+    font-size: 0.74rem;
+  }
+}
+
 /* Short Stories Chapter Folio Room */
 .stories-chapter-list {
   max-width: 720px;

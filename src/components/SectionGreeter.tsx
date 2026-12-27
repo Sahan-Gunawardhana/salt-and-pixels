@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { sound } from "../utils/sound";
-import type { Season } from "./SeasonalAtmosphere";
+import type { Season, WeatherKind } from "./SeasonalAtmosphere";
 
 export type GreeterAnimal = "cat" | "dog" | "duck";
 export type DaylightPhase = "morning" | "afternoon" | "evening" | "night";
@@ -224,47 +224,95 @@ const RETURN_LINES: Record<GreeterAnimal, string[]> = {
   dog: ["YOU", "YOU CAME BACK", "I MISSED YOU", "SO MUCH", "NEVER LEAVE AGAIN"]
 };
 
+const EATING_LINES: Record<GreeterAnimal, string[]> = {
+  cat: ["cronch cronch", "okay maybe i like you", "fish?? for me??", "*purrs loudly*", "more. now."],
+  duck: ["nom nom nom", "BREAD!!", "best day ever!!", "*happy tail wiggle*", "thank u fren!!"],
+  dog: ["CHOMP CHOMP!!", "IS THAT A TREAT?!", "BEST HUMAN EVER!!", "*tail wagging 100mph*", "one more?? pls??"]
+};
+
+const FULL_LINES: Record<GreeterAnimal, string[]> = {
+  cat: ["i'm stuffed...", "food coma incoming", "okay that's enough (for 5 mins)"],
+  duck: ["my little tummy is full", "too much bread... worth it", "happy round duck"],
+  dog: ["SO FULL!! STILL HAPPY!!", "belly rubs next??", "best snacks ever"]
+};
+
+const SEARCH_DOG_LINES = [
+  "sniffing around...",
+  "looking for it!!",
+  "on the trail!",
+  "where'd it go..."
+];
+
+const RAIN_DOG_LINES = [
+  "rainy day paws",
+  "puddles outside!",
+  "cozy inside though",
+  "waiting for the sun"
+];
+
 const ANIMAL_ASSETS: Record<
   GreeterAnimal,
-  { name: string; awake: string; sleep: string; alt: string; sleepAlt: string }
+  {
+    name: string;
+    treat: string;
+    awake: string;
+    sleep: string;
+    eating: string;
+    alt: string;
+    sleepAlt: string;
+    eatingAlt: string;
+  }
 > = {
   cat: {
     name: "Ginger",
+    treat: "feed",
     awake: "/assets/greeter-cat.gif",
     sleep: "/assets/greeter-cat-sleep.gif",
+    eating: "/assets/greeter-cat-eating.gif",
     alt: "Ginger the pixel-art cat",
-    sleepAlt: "Ginger sleeping"
+    sleepAlt: "Ginger sleeping",
+    eatingAlt: "Ginger eating a snack"
   },
   duck: {
     name: "Duckie",
+    treat: "feed",
     awake: "/assets/greeter-duck.gif",
     sleep: "/assets/greeter-duck-sleep.gif",
+    eating: "/assets/greeter-duck-eating.gif",
     alt: "Duckie the pixel-art duck",
-    sleepAlt: "Duckie sleeping"
+    sleepAlt: "Duckie sleeping",
+    eatingAlt: "Duckie eating crumbs"
   },
   dog: {
     name: "Sunny",
+    treat: "feed",
     awake: "/assets/greeter-dog.gif",
     sleep: "/assets/greeter-dog-sleep.gif",
+    eating: "/assets/greeter-dog-eating.gif",
     alt: "Sunny the pixel-art dog",
-    sleepAlt: "Sunny sleeping"
+    sleepAlt: "Sunny sleeping",
+    eatingAlt: "Sunny eating a treat"
   }
 };
 
-type SpecialMode = "normal" | "petted" | "rapid" | "returning" | "woke";
+type SpecialMode = "normal" | "petted" | "rapid" | "returning" | "woke" | "eating";
 
 interface SectionGreeterProps {
   animal: GreeterAnimal;
   season?: Season;
   daylight?: DaylightPhase;
   isNight?: boolean;
+  weather?: WeatherKind;
+  isSearching?: boolean;
 }
 
 export function SectionGreeter({
   animal,
   season = "winter",
   daylight = "afternoon",
-  isNight = false
+  isNight = false,
+  weather = "clear",
+  isSearching = false
 }: SectionGreeterProps) {
   const [mode, setMode] = useState<SpecialMode>(() => {
     try {
@@ -276,8 +324,11 @@ export function SectionGreeter({
   const [lineIdx, setLineIdx] = useState(() => Math.floor(Math.random() * 4));
   const [isIdleSleep, setIsIdleSleep] = useState(false);
   const [wokenUp, setWokenUp] = useState(false);
+  const [isEating, setIsEating] = useState(false);
+  const [feedCount, setFeedCount] = useState(0);
 
   const wakeTimerRef = useRef<number | null>(null);
+  const eatTimerRef = useRef<number | null>(null);
   const modeResetTimerRef = useRef<number | null>(null);
   const lastClickTimeRef = useRef<number>(0);
   const rapidCountRef = useRef<number>(0);
@@ -334,6 +385,7 @@ export function SectionGreeter({
   useEffect(() => {
     return () => {
       if (wakeTimerRef.current !== null) window.clearTimeout(wakeTimerRef.current);
+      if (eatTimerRef.current !== null) window.clearTimeout(eatTimerRef.current);
       if (modeResetTimerRef.current !== null) window.clearTimeout(modeResetTimerRef.current);
     };
   }, []);
@@ -347,8 +399,56 @@ export function SectionGreeter({
     }, ms);
   };
 
-  const shouldSleep = (isNight || daylight === "night" || isIdleSleep) && !wokenUp;
+  const handleFeed = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    sound.playCopyChime();
+    const nextCount = feedCount + 1;
+    setFeedCount(nextCount);
+    setWokenUp(true);
+    setIsEating(true);
+    setMode("eating");
+    setLineIdx(
+      nextCount >= 4
+        ? (nextCount - 4) % FULL_LINES[animal].length
+        : (nextCount - 1) % EATING_LINES[animal].length
+    );
+
+    if (eatTimerRef.current !== null) window.clearTimeout(eatTimerRef.current);
+    eatTimerRef.current = window.setTimeout(() => {
+      setIsEating(false);
+      setMode("normal");
+      setLineIdx(0);
+    }, 4800);
+
+    if (wakeTimerRef.current !== null) window.clearTimeout(wakeTimerRef.current);
+    wakeTimerRef.current = window.setTimeout(() => setWokenUp(false), 18_000);
+  };
+
+  const shouldSleep = (isNight || daylight === "night" || isIdleSleep) && !wokenUp && !isEating;
+  const isDogSearching = animal === "dog" && isSearching && !isEating;
+  const isDogRainy =
+    animal === "dog" && (weather === "rain" || weather === "storm") && !shouldSleep && !isEating && !isDogSearching;
   const asset = ANIMAL_ASSETS[animal];
+
+  const activeGifSrc = isEating
+    ? asset.eating
+    : isDogSearching
+      ? "/assets/greeter-dog-search.gif"
+      : shouldSleep
+        ? asset.sleep
+        : isDogRainy
+          ? "/assets/greeter-dog-rain.gif"
+          : asset.awake;
+
+  const activeGifAlt = isEating
+    ? asset.eatingAlt
+    : isDogSearching
+      ? "Sunny searching"
+      : shouldSleep
+        ? asset.sleepAlt
+        : isDogRainy
+          ? "Sunny on a rainy day"
+          : asset.alt;
 
   // Blend seasonal lines with time-of-day lines so pets say different things at different points of the day
   const normalPool = (() => {
@@ -363,17 +463,25 @@ export function SectionGreeter({
     return merged;
   })();
 
-  const activeLines = shouldSleep
-    ? SLEEPY_LINES[animal]
-    : mode === "woke"
-      ? WOKE_UP_LINES[animal]
-      : mode === "petted"
-        ? PETTED_LINES[animal]
-        : mode === "rapid"
-          ? RAPID_CLICK_LINES[animal]
-          : mode === "returning"
-            ? RETURN_LINES[animal]
-            : normalPool;
+  const activeLines = isEating
+    ? feedCount >= 4
+      ? FULL_LINES[animal]
+      : EATING_LINES[animal]
+    : isDogSearching
+      ? SEARCH_DOG_LINES
+      : shouldSleep
+        ? SLEEPY_LINES[animal]
+        : isDogRainy && mode === "normal"
+          ? RAIN_DOG_LINES
+          : mode === "woke"
+            ? WOKE_UP_LINES[animal]
+            : mode === "petted"
+              ? PETTED_LINES[animal]
+              : mode === "rapid"
+                ? RAPID_CLICK_LINES[animal]
+                : mode === "returning"
+                  ? RETURN_LINES[animal]
+                  : normalPool;
 
   const currentLine = activeLines[lineIdx % activeLines.length];
 
@@ -459,42 +567,53 @@ export function SectionGreeter({
   };
 
   return (
-    <motion.button
-      type="button"
-      className={`section-greeter ${shouldSleep ? "is-sleeping" : ""}`}
-      aria-label={shouldSleep ? `Wake up ${asset.name}` : `Say hi to ${asset.name}`}
-      initial={{ opacity: 0, scale: 0.94 }}
-      whileInView={{ opacity: 1, scale: 1 }}
-      viewport={{ once: true, amount: 0.35 }}
-      whileTap={{ scale: 0.95 }}
-      transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-      onClick={handleClick}
-      onPointerMove={handlePointerMove}
-      onPointerLeave={handlePointerLeave}
-    >
-      <span className="greeter-speech-anchor" aria-live="polite">
-        <AnimatePresence mode="wait">
-          <motion.span
-            key={`${shouldSleep ? "sleep" : mode}-${season}-${lineIdx}`}
-            className="greeter-speech"
-            initial={{ opacity: 0, y: 6, scale: 0.92 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.92 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          >
-            {currentLine}
-          </motion.span>
-        </AnimatePresence>
-      </span>
+    <div className="section-greeter-wrap">
+      <motion.button
+        type="button"
+        className={`section-greeter ${shouldSleep ? "is-sleeping" : ""} ${isEating ? "is-eating" : ""}`}
+        aria-label={shouldSleep ? `Wake up ${asset.name}` : `Say hi to ${asset.name}`}
+        initial={{ opacity: 0, scale: 0.94 }}
+        whileInView={{ opacity: 1, scale: 1 }}
+        viewport={{ once: true, amount: 0.35 }}
+        whileTap={{ scale: 0.95 }}
+        transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+        onClick={handleClick}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+      >
+        <span className="greeter-speech-anchor" aria-live="polite">
+          <AnimatePresence mode="wait">
+            <motion.span
+              key={`${isEating ? "eat" : isDogSearching ? "search" : shouldSleep ? "sleep" : mode}-${season}-${lineIdx}`}
+              className="greeter-speech"
+              initial={{ opacity: 0, y: 6, scale: 0.92 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.92 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            >
+              {currentLine}
+            </motion.span>
+          </AnimatePresence>
+        </span>
 
-      <img
-        src={shouldSleep ? asset.sleep : asset.awake}
-        alt={shouldSleep ? asset.sleepAlt : asset.alt}
-        className="section-greeter-gif"
-        width={84}
-        height={84}
-        loading="lazy"
-      />
-    </motion.button>
+        <img
+          src={activeGifSrc}
+          alt={activeGifAlt}
+          className="section-greeter-gif"
+          width={84}
+          height={84}
+          loading="lazy"
+        />
+      </motion.button>
+
+      <button
+        type="button"
+        className={`greeter-feed-btn ${isEating ? "is-eating" : ""}`}
+        onClick={handleFeed}
+        aria-label={`Feed ${asset.name}`}
+      >
+        {isEating ? "eating..." : asset.treat}
+      </button>
+    </div>
   );
 }
