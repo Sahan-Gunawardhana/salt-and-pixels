@@ -12783,33 +12783,43 @@ html[data-sheet-open] .shelf-room {
 
 .section-greeter-wrap {
   display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 0;
   flex-shrink: 0;
 }
 
-.greeter-feed-btn {
+.greeter-bowl-btn {
+  position: relative;
   border: none;
   background: transparent;
-  padding: 2px 8px;
-  font-family: var(--font-pixel);
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
-  color: var(--subtle);
-  border-bottom: 1px dashed var(--rule-strong);
+  padding: 6px 4px 2px 6px;
+  margin-right: -4px;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
   cursor: pointer;
-  transition: color 0.2s ease, border-color 0.2s ease, transform 0.2s var(--ease-apple);
+  z-index: 3;
+  transition: opacity 0.25s ease;
 }
 
-.greeter-feed-btn:hover {
-  color: var(--accent-butter);
-  border-bottom-color: var(--accent-butter);
+.greeter-bowl-btn.is-eating {
+  opacity: 0.72;
 }
 
-.greeter-feed-btn.is-eating {
-  color: var(--accent-butter);
-  border-bottom-color: transparent;
+.greeter-bowl-svg {
+  display: block;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 0 rgba(26, 28, 30, 0.14));
+}
+
+.greeter-tossed-snack {
+  position: absolute;
+  left: 10px;
+  bottom: 16px;
+  pointer-events: none;
+  image-rendering: pixelated;
+  z-index: 8;
 }
 
 .stationery-cat-mail-gif {
@@ -12831,10 +12841,10 @@ html[data-sheet-open] .shelf-room {
 }
 
 @media (max-width: 768px) {
-  .greeter-feed-btn {
-    min-height: 28px;
-    padding: 4px 10px;
-    font-size: 0.74rem;
+  .greeter-bowl-btn {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 8px 4px 2px 6px;
   }
 }
 

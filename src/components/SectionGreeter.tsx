@@ -326,9 +326,11 @@ export function SectionGreeter({
   const [wokenUp, setWokenUp] = useState(false);
   const [isEating, setIsEating] = useState(false);
   const [feedCount, setFeedCount] = useState(0);
+  const [tossKey, setTossKey] = useState(0);
 
   const wakeTimerRef = useRef<number | null>(null);
   const eatTimerRef = useRef<number | null>(null);
+  const eatDelayRef = useRef<number | null>(null);
   const modeResetTimerRef = useRef<number | null>(null);
   const lastClickTimeRef = useRef<number>(0);
   const rapidCountRef = useRef<number>(0);
@@ -386,6 +388,7 @@ export function SectionGreeter({
     return () => {
       if (wakeTimerRef.current !== null) window.clearTimeout(wakeTimerRef.current);
       if (eatTimerRef.current !== null) window.clearTimeout(eatTimerRef.current);
+      if (eatDelayRef.current !== null) window.clearTimeout(eatDelayRef.current);
       if (modeResetTimerRef.current !== null) window.clearTimeout(modeResetTimerRef.current);
     };
   }, []);
@@ -401,24 +404,31 @@ export function SectionGreeter({
 
   const handleFeed = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    sound.playCopyChime();
+    sound.playTabTick();
+    setTossKey((k) => k + 1);
+
     const nextCount = feedCount + 1;
     setFeedCount(nextCount);
     setWokenUp(true);
-    setIsEating(true);
-    setMode("eating");
-    setLineIdx(
-      nextCount >= 4
-        ? (nextCount - 4) % FULL_LINES[animal].length
-        : (nextCount - 1) % EATING_LINES[animal].length
-    );
+
+    if (eatDelayRef.current !== null) window.clearTimeout(eatDelayRef.current);
+    eatDelayRef.current = window.setTimeout(() => {
+      sound.playCopyChime();
+      setIsEating(true);
+      setMode("eating");
+      setLineIdx(
+        nextCount >= 4
+          ? (nextCount - 4) % FULL_LINES[animal].length
+          : (nextCount - 1) % EATING_LINES[animal].length
+      );
+    }, 260);
 
     if (eatTimerRef.current !== null) window.clearTimeout(eatTimerRef.current);
     eatTimerRef.current = window.setTimeout(() => {
       setIsEating(false);
       setMode("normal");
       setLineIdx(0);
-    }, 4800);
+    }, 5000);
 
     if (wakeTimerRef.current !== null) window.clearTimeout(wakeTimerRef.current);
     wakeTimerRef.current = window.setTimeout(() => setWokenUp(false), 18_000);
@@ -566,8 +576,102 @@ export function SectionGreeter({
     petDistanceRef.current = 0;
   };
 
+  const bowlPalette =
+    animal === "cat"
+      ? { rim: "#e07a5f", body: "#c45a3e", dark: "#8c3723", food: "#7eb6d9" }
+      : animal === "duck"
+        ? { rim: "#f2c95c", body: "#d4a22a", dark: "#8c6514", food: "#f6df98" }
+        : { rim: "#6fa8dc", body: "#457bb0", dark: "#274f78", food: "#e8cfa6" };
+
   return (
     <div className="section-greeter-wrap">
+      <motion.button
+        type="button"
+        className={`greeter-bowl-btn ${isEating ? "is-eating" : ""}`}
+        onClick={handleFeed}
+        whileHover={{ y: -2, scale: 1.06 }}
+        whileTap={{ scale: 0.9 }}
+        aria-label={`Toss a snack to ${asset.name}`}
+        title={`Toss a snack to ${asset.name}`}
+      >
+        {/* Flying 16-bit snack arcing from bowl into the pet */}
+        <AnimatePresence>
+          {tossKey > 0 && (
+            <motion.svg
+              key={tossKey}
+              className="greeter-tossed-snack"
+              width="14"
+              height="14"
+              viewBox="0 0 7 7"
+              shapeRendering="crispEdges"
+              aria-hidden="true"
+              initial={{ x: 0, y: 0, scale: 0.85, rotate: 0, opacity: 1 }}
+              animate={{
+                x: [0, 16, 36],
+                y: [0, -32, -12],
+                scale: [0.9, 1.2, 0.55],
+                rotate: [0, -20, 18],
+                opacity: [1, 1, 0]
+              }}
+              transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {animal === "cat" ? (
+                <>
+                  {/* Tiny pixel fish */}
+                  <rect x="0" y="2" width="1" height="3" fill="#5e9ec7" />
+                  <rect x="1" y="3" width="1" height="1" fill="#5e9ec7" />
+                  <rect x="2" y="2" width="3" height="3" fill="#8bc7eb" />
+                  <rect x="5" y="3" width="1" height="1" fill="#8bc7eb" />
+                  <rect x="4" y="2" width="1" height="1" fill="#1a1c1e" />
+                </>
+              ) : animal === "duck" ? (
+                <>
+                  {/* Tiny golden bread piece */}
+                  <rect x="1" y="1" width="5" height="1" fill="#c98520" />
+                  <rect x="1" y="2" width="5" height="3" fill="#f7e3a8" />
+                  <rect x="2" y="5" width="3" height="1" fill="#c98520" />
+                </>
+              ) : (
+                <>
+                  {/* Tiny pixel bone */}
+                  <rect x="0" y="2" width="1" height="1" fill="#f5ead4" />
+                  <rect x="0" y="4" width="1" height="1" fill="#f5ead4" />
+                  <rect x="1" y="3" width="5" height="1" fill="#efe0c2" />
+                  <rect x="6" y="2" width="1" height="1" fill="#f5ead4" />
+                  <rect x="6" y="4" width="1" height="1" fill="#f5ead4" />
+                </>
+              )}
+            </motion.svg>
+          )}
+        </AnimatePresence>
+
+        {/* Crisp 16-bit Pixel Snack Bowl */}
+        <svg
+          className="greeter-bowl-svg"
+          width="26"
+          height="20"
+          viewBox="0 0 13 10"
+          shapeRendering="crispEdges"
+          aria-hidden="true"
+        >
+          {/* Little snack mound peeking above the rim (empties while eating) */}
+          {!isEating && (
+            <>
+              <rect x="4" y="1" width="5" height="1" fill={bowlPalette.food} />
+              <rect x="3" y="2" width="7" height="1" fill={bowlPalette.food} />
+            </>
+          )}
+          {/* Bowl rim */}
+          <rect x="1" y="3" width="11" height="1" fill={bowlPalette.dark} />
+          <rect x="2" y="4" width="9" height="1" fill={bowlPalette.rim} />
+          {/* Bowl body */}
+          <rect x="1" y="5" width="11" height="3" fill={bowlPalette.body} />
+          <rect x="2" y="5" width="2" height="1" fill={bowlPalette.rim} />
+          {/* Bowl base shadow */}
+          <rect x="2" y="8" width="9" height="1" fill={bowlPalette.dark} />
+        </svg>
+      </motion.button>
+
       <motion.button
         type="button"
         className={`section-greeter ${shouldSleep ? "is-sleeping" : ""} ${isEating ? "is-eating" : ""}`}
@@ -605,15 +709,6 @@ export function SectionGreeter({
           loading="lazy"
         />
       </motion.button>
-
-      <button
-        type="button"
-        className={`greeter-feed-btn ${isEating ? "is-eating" : ""}`}
-        onClick={handleFeed}
-        aria-label={`Feed ${asset.name}`}
-      >
-        {isEating ? "eating..." : asset.treat}
-      </button>
     </div>
   );
 }
