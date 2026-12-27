@@ -509,6 +509,52 @@ function isAiDiscoveryBot(request: Request): boolean {
   return Boolean(ua && AI_DISCOVERY_BOT_RE.test(ua));
 }
 
+const TRUSTED_SEARCH_ENGINE_RE =
+  /(googlebot|googleother|google-inspectiontool|bingbot|duckduckbot|applebot(?!-extended))/i;
+
+function isTrustedSearchEngine(request: Request): boolean {
+  const ua = request.headers.get("User-Agent") || "";
+  return Boolean(ua && TRUSTED_SEARCH_ENGINE_RE.test(ua) && !AI_DISCOVERY_BOT_RE.test(ua));
+}
+
+function renderBlocksAsSemanticHtml(blocks: string[]): string {
+  const htmlParts: string[] = [];
+  for (const raw of blocks.slice(0, 80)) {
+    const trimmed = raw.trim();
+    if (!trimmed || /^[-*_]{3,}$/.test(trimmed)) continue;
+    if (trimmed.startsWith("```")) {
+      const code = trimmed.replace(/^```[^\n]*\n?/, "").replace(/\n?```$/, "");
+      htmlParts.push(`<pre><code>${escapeXml(code)}</code></pre>`);
+    } else if (trimmed.startsWith("### ")) {
+      htmlParts.push(`<h3>${escapeXml(trimmed.slice(4).trim())}</h3>`);
+    } else if (trimmed.startsWith("## ")) {
+      htmlParts.push(`<h2>${escapeXml(trimmed.slice(3).trim())}</h2>`);
+    } else if (trimmed.startsWith("> ")) {
+      htmlParts.push(`<blockquote><p>${escapeXml(trimmed.slice(2).trim())}</p></blockquote>`);
+    } else if (trimmed.startsWith("! ")) {
+      htmlParts.push(`<aside><p>${escapeXml(trimmed.slice(2).trim())}</p></aside>`);
+    } else {
+      htmlParts.push(`<p>${escapeXml(trimmed)}</p>`);
+    }
+  }
+  return htmlParts.join("");
+}
+
+function extractAutoKeywords(title: string, category: string, excerpt: string): string {
+  const stop = new Set([
+    "the", "and", "for", "that", "with", "this", "from", "have", "your", "into",
+    "about", "just", "when", "what", "where", "there", "their", "they", "been",
+    "were", "some", "more", "than", "then", "also", "very", "salt", "pixels"
+  ]);
+  const words = `${title} ${excerpt}`
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 && !stop.has(w));
+  const unique = Array.from(new Set(words)).slice(0, 8);
+  return [category.replace(/\.$/, ""), "salt & pixels", ...unique].join(", ");
+}
+
 const ROOM_SEO: Record<
   string,
   { category: string; title: string; heading: string; desc: string }
@@ -658,6 +704,13 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
       .filter(Boolean)
       .join("\n    ");
 
+    const readMins = Math.max(1, Math.round(wordCount / 200));
+    const autoKeywords = extractAutoKeywords(post.title, post.category, cleanDesc);
+    const relatedPosts = [
+      ...posts.filter((p) => p.id !== post.id && p.category === post.category),
+      ...posts.filter((p) => p.id !== post.id && p.category !== post.category)
+    ].slice(0, 3);
+
     jsonLd = {
       "@context": "https://schema.org",
       "@graph": [
@@ -669,7 +722,9 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
           mainEntityOfPage: { "@type": "WebPage", "@id": canonicalUrl },
           image: `${origin}/assets/og-card.jpg`,
           articleSection: post.category,
+          keywords: autoKeywords,
           wordCount,
+          timeRequired: `PT${readMins}M`,
           inLanguage: "en",
           ...(isoDate ? { datePublished: isoDate, dateModified: isoDate } : {}),
           author: { "@type": "Person", name: "salt & pixels", url: `${origin}/` },
@@ -691,7 +746,20 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
       ]
     };
 
-    semanticFallback = `<article><h1>${escapeXml(post.title)}</h1><p>${escapeXml(cleanDesc)}</p><p><a href="${escapeXml(`${origin}/${roomSlug}`)}">${escapeXml(post.category)}</a> · <a href="${escapeXml(`${origin}/`)}">salt &amp; pixels</a></p></article>`;
+    const fullBodyHtml = isTrustedSearchEngine(request)
+      ? renderBlocksAsSemanticHtml(post.body)
+      : `<p>${escapeXml(cleanDesc)}</p>`;
+    const relatedHtml =
+      relatedPosts.length > 0
+        ? `<nav aria-label="More writing"><ul>${relatedPosts
+            .map(
+              (r) =>
+                `<li><a href="${escapeXml(`${origin}/p/${encodeURIComponent(r.id)}`)}">${escapeXml(r.title)}</a></li>`
+            )
+            .join("")}</ul></nav>`
+        : "";
+
+    semanticFallback = `<article><h1>${escapeXml(post.title)}</h1>${fullBodyHtml}<p><a href="${escapeXml(`${origin}/${roomSlug}`)}">${escapeXml(post.category)}</a> · <a href="${escapeXml(`${origin}/`)}">salt &amp; pixels</a></p>${relatedHtml}</article>`;
   } else if (pathname !== "/" && ROOM_SEO[pathname.slice(1)]) {
     const slug = pathname.slice(1);
     const room = ROOM_SEO[slug];
@@ -839,6 +907,8 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
   const headers = new Headers(assetRes.headers);
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "public, max-age=60, must-revalidate");
+  headers.set("Vary", "User-Agent");
+  headers.set("Link", `<${canonicalUrl}>; rel="canonical", <${origin}/rss.xml>; rel="alternate"; type="application/rss+xml"`);
   headers.set("TDM-Reservation", "1");
   headers.set("X-Robots-Tag", "index, follow, max-snippet:160, max-image-preview:large, noai, noimageai");
   return new Response(html, { status: 200, headers });
