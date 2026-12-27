@@ -200,6 +200,15 @@ function RoomEmptyState({ category }: { category: Category }) {
       transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
       onMouseEnter={() => iconRef.current?.startAnimation()}
     >
+      <img
+        src="/assets/cat-searching.gif"
+        alt="Ginger looking around"
+        className="room-empty-cat-gif"
+        width={78}
+        height={78}
+        loading="lazy"
+        decoding="async"
+      />
       <p className="room-empty-eyebrow">
         <span className="room-empty-eyebrow-icon" aria-hidden="true">
           {renderAnimatedIcon()}

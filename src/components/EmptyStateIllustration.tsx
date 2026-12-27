@@ -1,7 +1,4 @@
-import { useEffect, useRef } from "react";
 import { motion } from "motion/react";
-import { CoffeeIcon, type CoffeeIconHandle } from "@animateicons/react/lucide/coffee-icon";
-import { SearchXIcon, type SearchXIconHandle } from "@animateicons/react/lucide/search-x-icon";
 
 interface EmptyStateIllustrationProps {
   query: string;
@@ -10,27 +7,6 @@ interface EmptyStateIllustrationProps {
 
 export function EmptyStateIllustration({ query, onReset }: EmptyStateIllustrationProps) {
   const isSearchEmpty = query.trim().length > 0;
-  const searchRef = useRef<SearchXIconHandle>(null);
-  const coffeeRef = useRef<CoffeeIconHandle>(null);
-
-  useEffect(() => {
-    const start = window.setTimeout(() => {
-      if (isSearchEmpty) {
-        searchRef.current?.startAnimation();
-      } else {
-        coffeeRef.current?.startAnimation();
-      }
-    }, 120);
-
-    const interval = window.setInterval(() => {
-      if (!isSearchEmpty) coffeeRef.current?.startAnimation();
-    }, 2600);
-
-    return () => {
-      window.clearTimeout(start);
-      window.clearInterval(interval);
-    };
-  }, [isSearchEmpty, query]);
 
   return (
     <motion.div
@@ -39,22 +15,15 @@ export function EmptyStateIllustration({ query, onReset }: EmptyStateIllustratio
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
     >
-      <div
-        className="empty-icon-stage"
-        onMouseEnter={() => {
-          if (isSearchEmpty) {
-            searchRef.current?.startAnimation();
-          } else {
-            coffeeRef.current?.startAnimation();
-          }
-        }}
-      >
-        {isSearchEmpty ? (
-          <SearchXIcon ref={searchRef} size={42} />
-        ) : (
-          <CoffeeIcon ref={coffeeRef} size={42} />
-        )}
-      </div>
+      <img
+        src="/assets/cat-searching.gif"
+        alt="Ginger looking around"
+        className="empty-cat-gif"
+        width={84}
+        height={84}
+        loading="lazy"
+        decoding="async"
+      />
 
       <p className="empty-title">
         {isSearchEmpty ? `Nothing came up for “${query.trim()}”.` : "Nothing written here yet."}

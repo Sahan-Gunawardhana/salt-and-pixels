@@ -12840,6 +12840,25 @@ html[data-sheet-open] .shelf-room {
   display: block;
 }
 
+.empty-cat-gif,
+.room-empty-cat-gif {
+  display: block;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.empty-cat-gif {
+  width: 84px;
+  height: 84px;
+  margin: 0 auto 10px;
+}
+
+.room-empty-cat-gif {
+  width: 78px;
+  height: 78px;
+  margin: 0 0 4px -6px;
+}
+
 @media (max-width: 768px) {
   .greeter-bowl-btn {
     min-width: 36px;
