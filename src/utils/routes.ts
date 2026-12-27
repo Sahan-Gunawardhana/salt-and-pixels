@@ -5,7 +5,7 @@ export const CATEGORY_SLUGS: Record<Category, string> = {
   "salt & stories.": "stories",
   "salt & silence.": "silence",
   "salt & curiosity.": "curiosity",
-  "salt & elsewhere.": "elsewhere",
+  "salt & frames.": "frames",
   "salt & static.": "static"
 };
 

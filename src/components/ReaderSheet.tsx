@@ -11,7 +11,7 @@ const CATEGORY_ACCENT: Record<Category, string> = {
   "salt & stories.": "rose",
   "salt & silence.": "sky",
   "salt & curiosity.": "coral",
-  "salt & elsewhere.": "sage",
+  "salt & frames.": "sage",
   "salt & static.": "lavender"
 };
 

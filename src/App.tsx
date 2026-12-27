@@ -364,9 +364,9 @@ export function App() {
           title: "salt & curiosity. · salt & pixels",
           desc: "Deep dives, research notes, and curious rabbit holes from salt & pixels."
         },
-        elsewhere: {
-          title: "salt & elsewhere. · salt & pixels",
-          desc: "Trip notes, places visited, and travel postcards from salt & pixels."
+        frames: {
+          title: "salt & frames. · salt & pixels",
+          desc: "Photographs, light, and small moments captured by salt & pixels."
         },
         static: {
           title: "salt & static. · salt & pixels",

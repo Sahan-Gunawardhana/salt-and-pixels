@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import gsap from "gsap";
 import { BookOpenIcon, type BookOpenIconHandle } from "@animateicons/react/lucide/book-open-icon";
-import { CompassIcon, type CompassIconHandle } from "@animateicons/react/lucide/compass-icon";
+import { CameraIcon, type CameraIconHandle } from "@animateicons/react/lucide/camera-icon";
 import { FeatherIcon, type FeatherIconHandle } from "@animateicons/react/lucide/feather-icon";
 import { ScrollTextIcon, type ScrollTextIconHandle } from "@animateicons/react/lucide/scroll-text-icon";
 import { SearchIcon, type SearchIconHandle } from "@animateicons/react/lucide/search-icon";
@@ -22,7 +22,7 @@ type RowIconHandle =
   | FeatherIconHandle
   | ScrollTextIconHandle
   | BookOpenIconHandle
-  | CompassIconHandle
+  | CameraIconHandle
   | TerminalIconHandle;
 
 const ENTRY_HL: Record<Category, string> = {
@@ -30,7 +30,7 @@ const ENTRY_HL: Record<Category, string> = {
   "salt & stories.": "rose",
   "salt & silence.": "sky",
   "salt & curiosity.": "coral",
-  "salt & elsewhere.": "sage",
+  "salt & frames.": "sage",
   "salt & static.": "lavender"
 };
 
@@ -67,8 +67,8 @@ function WritingEntry({
         return <SunIcon ref={iconRef as React.RefObject<SunIconHandle>} size={15} />;
       case "salt & curiosity.":
         return <BookOpenIcon ref={iconRef as React.RefObject<BookOpenIconHandle>} size={15} />;
-      case "salt & elsewhere.":
-        return <CompassIcon ref={iconRef as React.RefObject<CompassIconHandle>} size={15} />;
+      case "salt & frames.":
+        return <CameraIcon ref={iconRef as React.RefObject<CameraIconHandle>} size={15} />;
       case "salt & static.":
         return <TerminalIcon ref={iconRef as React.RefObject<TerminalIconHandle>} size={15} />;
     }

@@ -3,8 +3,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpIcon, type ArrowUpIconHandle } from "@animateicons/react/lucide/arrow-up-icon";
 import { BookmarkIcon, type BookmarkIconHandle } from "@animateicons/react/lucide/bookmark-icon";
 import { BookOpenIcon, type BookOpenIconHandle } from "@animateicons/react/lucide/book-open-icon";
+import { CameraIcon, type CameraIconHandle } from "@animateicons/react/lucide/camera-icon";
 import { CoffeeIcon, type CoffeeIconHandle } from "@animateicons/react/lucide/coffee-icon";
-import { CompassIcon, type CompassIconHandle } from "@animateicons/react/lucide/compass-icon";
 import { FeatherIcon, type FeatherIconHandle } from "@animateicons/react/lucide/feather-icon";
 import { RssIcon, type RssIconHandle } from "@animateicons/react/lucide/rss-icon";
 import { ScrollTextIcon, type ScrollTextIconHandle } from "@animateicons/react/lucide/scroll-text-icon";
@@ -23,7 +23,7 @@ type AnyIconHandle =
   | ScrollTextIconHandle
   | SunIconHandle
   | BookOpenIconHandle
-  | CompassIconHandle
+  | CameraIconHandle
   | TerminalIconHandle
   | CoffeeIconHandle
   | BookmarkIconHandle
@@ -36,7 +36,7 @@ const SHELF_HL: Record<Category, string> = {
   "salt & stories.": "rose",
   "salt & silence.": "sky",
   "salt & curiosity.": "coral",
-  "salt & elsewhere.": "sage",
+  "salt & frames.": "sage",
   "salt & static.": "lavender"
 };
 
@@ -69,8 +69,8 @@ function FooterShelfButton({
         return <SunIcon ref={iconRef as React.RefObject<SunIconHandle>} size={16} />;
       case "salt & curiosity.":
         return <BookOpenIcon ref={iconRef as React.RefObject<BookOpenIconHandle>} size={16} />;
-      case "salt & elsewhere.":
-        return <CompassIcon ref={iconRef as React.RefObject<CompassIconHandle>} size={16} />;
+      case "salt & frames.":
+        return <CameraIcon ref={iconRef as React.RefObject<CameraIconHandle>} size={16} />;
       case "salt & static.":
         return <TerminalIcon ref={iconRef as React.RefObject<TerminalIconHandle>} size={16} />;
     }

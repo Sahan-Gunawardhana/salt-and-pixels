@@ -13,9 +13,42 @@ const ROOM_DOT: Record<Category, string> = {
   "salt & stories.": "rose",
   "salt & silence.": "sky",
   "salt & curiosity.": "coral",
-  "salt & elsewhere.": "sage",
+  "salt & frames.": "sage",
   "salt & static.": "lavender"
 };
+
+async function compressPhotoForUpload(file: File): Promise<{ mime: string; dataB64: string }> {
+  const bitmap = await createImageBitmap(file);
+  const maxDim = 1600;
+  const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+  const w = Math.max(1, Math.round(bitmap.width * scale));
+  const h = Math.max(1, Math.round(bitmap.height * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas unavailable");
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close?.();
+
+  // Prefer crisp WebP; fallback to JPEG on older Safari if WebP dataURL isn't supported
+  const tryEncode = (mime: "image/webp" | "image/jpeg", quality: number) => {
+    const dataUrl = canvas.toDataURL(mime, quality);
+    if (!dataUrl.startsWith(`data:${mime};base64,`)) return null;
+    return { mime, dataB64: dataUrl.slice(`data:${mime};base64,`.length) };
+  };
+
+  for (const q of [0.84, 0.74, 0.62]) {
+    const res = tryEncode("image/webp", q) || tryEncode("image/jpeg", q);
+    if (res && res.dataB64.length <= 620_000) return res;
+  }
+  const fallback = tryEncode("image/jpeg", 0.52);
+  if (!fallback || fallback.dataB64.length > 640_000) {
+    throw new Error("Photo is too large even after compression. Try a smaller image.");
+  }
+  return fallback;
+}
 
 const ROOM_GUIDE: Record<
   Category,
@@ -57,12 +90,12 @@ const ROOM_GUIDE: Record<
     bodyPlaceholder:
       "Write what you found.\n\n## Add a section heading, or start a line with ! for a margin note."
   },
-  "salt & elsewhere.": {
-    layoutName: "Boarding pass rail",
-    hint: "Sits as a horizontal travel dispatch card along the scenic rail.",
-    titlePlaceholder: "Place or dispatch title...",
-    excerptPlaceholder: "One postcard line from there (optional)",
-    bodyPlaceholder: "Write the trip note here..."
+  "salt & frames.": {
+    layoutName: "Photography gallery",
+    hint: "Drop or upload photographs below — your first photo becomes the gallery cover & Pinterest preview.",
+    titlePlaceholder: "Photo title or place...",
+    excerptPlaceholder: "Camera, place, or a short caption (optional)",
+    bodyPlaceholder: "Use Upload photo or Paste URL above to add photographs.\n\nAdd a short note or story beneath your photos (optional)."
   },
   "salt & static.": {
     layoutName: "Lab console",
@@ -243,23 +276,20 @@ function RoomLayoutPreview({
     );
   }
 
-  if (category === "salt & elsewhere.") {
+  if (category === "salt & frames.") {
+    const firstImgBlock = blocks.find((b) => /^!\[[^\]]*\]\(([^)]+)\)$/.test(b.trim()));
+    const imgMatch = firstImgBlock?.trim().match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
     return (
-      <div className="cms-room-preview cms-preview-elsewhere">
-        <div className="cms-boarding-top">
-          <span>DEPARTURE 01</span>
-          <span>{today}</span>
-        </div>
-        <div className="cms-boarding-mid">
+      <div className="cms-room-preview cms-preview-frames">
+        {imgMatch?.[2] ? (
+          <img src={imgMatch[2]} alt={imgMatch[1] || safeTitle} className="cms-frames-preview-img" />
+        ) : (
+          <div className="cms-frames-preview-empty">Upload or paste a photo to preview the frame</div>
+        )}
+        <div className="cms-frames-preview-meta">
           <h2 className="cms-room-preview-title">{safeTitle}</h2>
           {safeExcerpt && <p className="cms-room-preview-dek">{safeExcerpt}</p>}
-          <p className="cms-room-preview-copy">
-            {firstPlain.replace(/^[>!]\s*/, "") || "Your dispatch opening appears here."}
-          </p>
-        </div>
-        <div className="cms-boarding-stub">
-          <span>SEAT 1A · {readTime}</span>
-          <span>Read dispatch →</span>
+          <span className="cms-frames-preview-date">{today}</span>
         </div>
       </div>
     );
@@ -316,6 +346,11 @@ export function AdminCmsPage({
   const [mode, setMode] = useState<"write" | "preview">("write");
   const [previewScope, setPreviewScope] = useState<"room" | "sheet">("room");
   const [saving, setSaving] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoUrlOpen, setPhotoUrlOpen] = useState(false);
+  const [photoUrlInput, setPhotoUrlInput] = useState("");
+  const [photoCaptionInput, setPhotoCaptionInput] = useState("");
+  const [isDraggingPhoto, setIsDraggingPhoto] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [visitorCount, setVisitorCount] = useState<number | null>(null);
   const [confirmResetVisitors, setConfirmResetVisitors] = useState(false);
@@ -324,6 +359,7 @@ export function AdminCmsPage({
     null
   );
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const showStatus = (kind: "ok" | "err", text: string) => {
     const key = Date.now();
@@ -416,6 +452,76 @@ export function AdminCmsPage({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const handleUploadPhotoFiles = async (files: FileList | File[]) => {
+    if (!token || uploadingPhoto) return;
+    const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
+    if (list.length === 0) {
+      showStatus("err", "Pick a JPG, PNG, or WebP photograph.");
+      return;
+    }
+
+    setUploadingPhoto(true);
+    let uploadedCount = 0;
+    try {
+      for (const file of list.slice(0, 6)) {
+        const compressed = await compressPhotoForUpload(file);
+        const res = await fetch("/api/admin/media", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(compressed)
+        });
+        const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+        if (!res.ok || !data.url) {
+          showStatus("err", data.error || "Photo upload failed.");
+          continue;
+        }
+        const cleanCaption = file.name
+          .replace(/\.[^.]+$/, "")
+          .replace(/[-_]+/g, " ")
+          .trim()
+          .slice(0, 80);
+        const mdLine = `![${cleanCaption}](${data.url})`;
+        setDraft((d) => ({
+          ...d,
+          bodyText: d.bodyText.trim() ? `${d.bodyText.trimEnd()}\n\n${mdLine}\n` : `${mdLine}\n`
+        }));
+        uploadedCount += 1;
+      }
+      if (uploadedCount > 0) {
+        sound.playCopyChime();
+        showStatus("ok", uploadedCount === 1 ? "Photo uploaded & added." : `${uploadedCount} photos uploaded.`);
+      }
+    } catch (err) {
+      showStatus("err", err instanceof Error ? err.message : "Could not process photo.");
+    } finally {
+      setUploadingPhoto(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleInsertPhotoUrl = (e: React.FormEvent) => {
+    e.preventDefault();
+    const rawUrl = photoUrlInput.trim();
+    if (!/^https:\/\/\S+$/i.test(rawUrl) && !rawUrl.startsWith("/api/media/")) {
+      showStatus("err", "Paste a valid https:// image URL.");
+      return;
+    }
+    const cap = photoCaptionInput.trim().replace(/[\[\]]/g, "");
+    const mdLine = `![${cap}](${rawUrl})`;
+    setDraft((d) => ({
+      ...d,
+      bodyText: d.bodyText.trim() ? `${d.bodyText.trimEnd()}\n\n${mdLine}\n` : `${mdLine}\n`
+    }));
+    setPhotoUrlInput("");
+    setPhotoCaptionInput("");
+    setPhotoUrlOpen(false);
+    sound.playTabTick();
+    showStatus("ok", "Photo URL added.");
+  };
 
   const handleResetVisitors = async () => {
     if (!token || resettingVisitors) return;
@@ -1281,6 +1387,34 @@ export function AdminCmsPage({
                 />
 
                 <div className="cms-toolbar">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    style={{ display: "none" }}
+                    onChange={(e) => {
+                      if (e.target.files?.length) handleUploadPhotoFiles(e.target.files);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="cms-tool-btn is-photo-btn"
+                    disabled={uploadingPhoto}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {uploadingPhoto ? "Uploading..." : "+ Upload photo"}
+                  </button>
+                  <button
+                    type="button"
+                    className="cms-tool-btn"
+                    onClick={() => {
+                      sound.playTabTick();
+                      setPhotoUrlOpen((v) => !v);
+                    }}
+                  >
+                    Image URL
+                  </button>
                   <button type="button" className="cms-tool-btn" onClick={() => insertBlock("> ")}>
                     “ Quote
                   </button>
@@ -1307,6 +1441,62 @@ export function AdminCmsPage({
                     {words > 0 ? `${words} words · ~${estMins} min` : "Date & issue auto-set"}
                   </span>
                 </div>
+
+                {photoUrlOpen && (
+                  <form className="cms-photo-url-bar" onSubmit={handleInsertPhotoUrl}>
+                    <input
+                      type="url"
+                      className="cms-input"
+                      placeholder="https://... (direct image URL)"
+                      value={photoUrlInput}
+                      onChange={(e) => setPhotoUrlInput(e.target.value)}
+                      required
+                    />
+                    <input
+                      type="text"
+                      className="cms-input"
+                      placeholder="Caption (optional)"
+                      value={photoCaptionInput}
+                      onChange={(e) => setPhotoCaptionInput(e.target.value)}
+                    />
+                    <button type="submit" className="cms-btn cms-btn-primary">
+                      Add
+                    </button>
+                  </form>
+                )}
+
+                {draft.category === "salt & frames." && (
+                  <div
+                    className={`cms-photo-dropzone ${isDraggingPhoto ? "is-dragging" : ""}`}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDraggingPhoto(true);
+                    }}
+                    onDragLeave={() => setIsDraggingPhoto(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDraggingPhoto(false);
+                      if (e.dataTransfer.files?.length) {
+                        handleUploadPhotoFiles(e.dataTransfer.files);
+                      }
+                    }}
+                    onClick={() => fileInputRef.current?.click()}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                  >
+                    <span>
+                      {uploadingPhoto
+                        ? "Compressing & uploading photograph..."
+                        : "Drop photographs here or click to upload (auto-compressed WebP, $0 in D1)"}
+                    </span>
+                  </div>
+                )}
 
                 <textarea
                   ref={bodyRef}

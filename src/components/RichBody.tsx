@@ -140,6 +140,24 @@ export function RichBody({
           );
         }
 
+        // Standalone photograph block: ![Caption](/api/media/id) or ![Caption](https://...)
+        const photoMatch = block.match(/^!\[([^\]]*)\]\((\/api\/media\/[a-zA-Z0-9_-]+|https:\/\/[^\s)]+)\)$/);
+        if (photoMatch) {
+          const [, caption, src] = photoMatch;
+          return (
+            <figure key={idx} className="rich-photo-figure">
+              <img
+                src={src}
+                alt={caption || "Photograph"}
+                className="rich-photo-img"
+                loading="lazy"
+                decoding="async"
+              />
+              {caption && <figcaption className="rich-photo-caption">{caption}</figcaption>}
+            </figure>
+          );
+        }
+
         // Fenced code block: ```lang\n...\n```
         if (block.startsWith("```")) {
           const lines = block.split("\n");

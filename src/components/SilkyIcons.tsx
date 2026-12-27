@@ -4,6 +4,7 @@ import { ArrowRightIcon as AnimateArrowRight } from "@animateicons/react/lucide/
 import { ArrowUpIcon as AnimateArrowUp } from "@animateicons/react/lucide/arrow-up-icon";
 import { BookmarkIcon as AnimateBookmark } from "@animateicons/react/lucide/bookmark-icon";
 import { BookOpenIcon as AnimateBookOpen } from "@animateicons/react/lucide/book-open-icon";
+import { CameraIcon as AnimateCamera } from "@animateicons/react/lucide/camera-icon";
 import { CheckIcon as AnimateCheck } from "@animateicons/react/lucide/check-icon";
 import { CoffeeIcon as AnimateCoffee } from "@animateicons/react/lucide/coffee-icon";
 import { CompassIcon as AnimateCompass } from "@animateicons/react/lucide/compass-icon";
@@ -111,8 +112,8 @@ export function CategoryIcon({ category, size = 16 }: { category: Category; size
       return <AnimateSun size={size} className="motion-icon" />;
     case "salt & curiosity.":
       return <AnimateBookOpen size={size} className="motion-icon" />;
-    case "salt & elsewhere.":
-      return <AnimateCompass size={size} className="motion-icon" />;
+    case "salt & frames.":
+      return <AnimateCamera size={size} className="motion-icon" />;
     case "salt & static.":
       return <AnimateTerminal size={size} className="motion-icon" />;
   }

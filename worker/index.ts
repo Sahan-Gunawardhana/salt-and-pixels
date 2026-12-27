@@ -44,6 +44,9 @@ function ensureSchema(db: D1Database): Promise<void> {
           "CREATE TABLE IF NOT EXISTS jukebox (id TEXT PRIMARY KEY, provider TEXT NOT NULL, track_id TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL DEFAULT '', thumb TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', day_key TEXT NOT NULL, ip_hash TEXT NOT NULL, created_at INTEGER NOT NULL)"
         ),
         db.prepare(
+          "CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data_b64 TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL)"
+        ),
+        db.prepare(
           "CREATE INDEX IF NOT EXISTS idx_posts_pub_created ON posts(published, created_at DESC)"
         ),
         db.prepare(
@@ -94,9 +97,13 @@ const VALID_CATEGORIES = new Set([
   "salt & stories.",
   "salt & silence.",
   "salt & curiosity.",
-  "salt & elsewhere.",
+  "salt & frames.",
   "salt & static."
 ]);
+
+const memoryMedia = new Map<string, { mime: string; data_b64: string; size: number; created_at: number }>();
+const ALLOWED_MEDIA_MIMES = new Set(["image/webp", "image/jpeg", "image/png"]);
+const MAX_MEDIA_B64_CHARS = 650_000; // ~480 KB raw image after client-side WebP compression
 
 interface DbPostRow {
   id: string;
@@ -583,11 +590,11 @@ const ROOM_SEO: Record<
     heading: "salt & curiosity.",
     desc: "Research notes, curious rabbit holes, and ideas on salt & pixels."
   },
-  elsewhere: {
-    category: "salt & elsewhere.",
-    title: "salt & elsewhere. · salt & pixels",
-    heading: "salt & elsewhere.",
-    desc: "Travel notes, places visited, and postcards on salt & pixels."
+  frames: {
+    category: "salt & frames.",
+    title: "salt & frames. · salt & pixels",
+    heading: "salt & frames.",
+    desc: "Photographs, light, and small moments captured on salt & pixels."
   },
   static: {
     category: "salt & static.",
@@ -602,7 +609,7 @@ const CATEGORY_TO_SLUG: Record<string, string> = {
   "salt & stories.": "stories",
   "salt & silence.": "silence",
   "salt & curiosity.": "curiosity",
-  "salt & elsewhere.": "elsewhere",
+  "salt & frames.": "frames",
   "salt & static.": "static"
 };
 
@@ -638,7 +645,7 @@ async function handleLlmsTxt(url: URL, env: Env): Promise<Response> {
 - [salt & stories.](${origin}/stories): Short stories, fiction, and little worlds
 - [salt & silence.](${origin}/silence): Personal essays and quiet reflections
 - [salt & curiosity.](${origin}/curiosity): Research notes and curious rabbit holes
-- [salt & elsewhere.](${origin}/elsewhere): Travel notes and postcards
+- [salt & frames.](${origin}/frames): Photographs, light, and small moments
 - [salt & static.](${origin}/static): Software, design, and small web experiments
 
 ## Recent Writing (Titles & Short Summaries Only)
@@ -666,9 +673,10 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
 
   let pageTitle = "salt & pixels";
   let pageDesc =
-    "salt & pixels — an independent personal notebook of short stories, poetry, travel notes, quiet thoughts, research rabbit holes, technology reflections, and songs left for someone.";
+    "salt & pixels — an independent personal notebook of short stories, poetry, photography, quiet thoughts, research rabbit holes, technology reflections, and songs left for someone.";
   let canonicalUrl = `${origin}/`;
   let ogType = "website";
+  let ogImageUrl = `${origin}/assets/og-card.jpg`;
   let extraMeta = "";
   let jsonLd: unknown = null;
   let semanticFallback = "";
@@ -685,9 +693,23 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
     if (!post) return assetRes;
 
     const roomSlug = CATEGORY_TO_SLUG[post.category] || "ink";
+    // If the post includes a photograph (![caption](url)), use it as og:image for Pinterest & WhatsApp!
+    for (const block of post.body) {
+      const imgMatch = block.trim().match(/^!\[[^\]]*\]\((\/api\/media\/[a-zA-Z0-9_-]+|https:\/\/[^\s)]+)\)$/);
+      if (imgMatch?.[1]) {
+        ogImageUrl = imgMatch[1].startsWith("/") ? `${origin}${imgMatch[1]}` : imgMatch[1];
+        break;
+      }
+    }
     const rawDesc =
       post.excerpt ||
-      post.body.find((b) => b.trim() && !b.startsWith("```") && !/^[-*_]{3,}$/.test(b.trim())) ||
+      post.body.find(
+        (b) =>
+          b.trim() &&
+          !b.startsWith("```") &&
+          !b.trim().startsWith("![") &&
+          !/^[-*_]{3,}$/.test(b.trim())
+      ) ||
       "Read on salt & pixels.";
     const cleanDesc = rawDesc.replace(/\s+/g, " ").trim().slice(0, 160);
     const isoDate = post.createdAt ? new Date(post.createdAt).toISOString() : undefined;
@@ -720,7 +742,7 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
           description: cleanDesc,
           url: canonicalUrl,
           mainEntityOfPage: { "@type": "WebPage", "@id": canonicalUrl },
-          image: `${origin}/assets/og-card.jpg`,
+          image: ogImageUrl,
           articleSection: post.category,
           keywords: autoKeywords,
           wordCount,
@@ -823,7 +845,7 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
           name: "salt & pixels",
           url: `${origin}/`,
           description: pageDesc,
-          image: `${origin}/assets/og-card.jpg`,
+          image: ogImageUrl,
           inLanguage: "en",
           blogPost: posts.slice(0, 15).map((p) => ({
             "@type": "BlogPosting",
@@ -884,6 +906,14 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
     .replace(
       /<meta[^>]*\bname="twitter:title"[^>]*>/i,
       `<meta name="twitter:title" content="${safeTitle}" />`
+    )
+    .replace(
+      /<meta[^>]*\bproperty="og:image"[^>]*>/i,
+      `<meta property="og:image" content="${escapeXml(ogImageUrl)}" />`
+    )
+    .replace(
+      /<meta[^>]*\bname="twitter:image"[^>]*>/i,
+      `<meta name="twitter:image" content="${escapeXml(ogImageUrl)}" />`
     )
     .replace(
       /<meta[^>]*\bname="twitter:description"[^>]*>/i,
@@ -972,7 +1002,7 @@ async function handleSitemap(url: URL, env: Env): Promise<Response> {
     { path: "/stories", priority: "0.8", freq: "weekly" },
     { path: "/silence", priority: "0.8", freq: "weekly" },
     { path: "/curiosity", priority: "0.8", freq: "weekly" },
-    { path: "/elsewhere", priority: "0.8", freq: "weekly" },
+    { path: "/frames", priority: "0.8", freq: "weekly" },
     { path: "/static", priority: "0.8", freq: "weekly" }
   ];
   const staticUrls = staticPaths
@@ -2469,6 +2499,33 @@ async function handleAdminRoutes(
     }
   }
 
+  if (url.pathname === "/api/admin/media" && request.method === "POST") {
+    const parsed = await readJsonBody<{ mime?: unknown; dataB64?: unknown }>(request, 700_000);
+    if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
+    const mime = String(parsed.data.mime || "").trim().toLowerCase();
+    const dataB64 = String(parsed.data.dataB64 || "").replace(/\s+/g, "");
+    if (!ALLOWED_MEDIA_MIMES.has(mime)) {
+      return jsonResponse({ error: "Only WebP, JPEG, or PNG images are supported." }, 400);
+    }
+    if (!dataB64 || dataB64.length > MAX_MEDIA_B64_CHARS || !/^[A-Za-z0-9+/=]+$/.test(dataB64)) {
+      return jsonResponse({ error: "Image is too large (max ~450 KB after compression)." }, 400);
+    }
+    const id = `ph-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    const size = Math.floor((dataB64.length * 3) / 4);
+    const now = Date.now();
+    if (env.DB) {
+      await ensureSchema(env.DB);
+      await env.DB.prepare(
+        "INSERT INTO media (id, mime, data_b64, size, created_at) VALUES (?, ?, ?, ?, ?)"
+      )
+        .bind(id, mime, dataB64, size, now)
+        .run();
+    } else {
+      memoryMedia.set(id, { mime, data_b64: dataB64, size, created_at: now });
+    }
+    return jsonResponse({ id, url: `/api/media/${id}`, size }, 201);
+  }
+
   if (url.pathname === "/api/admin/visitors/reset" && request.method === "POST") {
     if (env.DB) {
       await env.DB.prepare(
@@ -2520,6 +2577,32 @@ export default {
         Boolean(ROOM_SEO[cleanPath.slice(1)])
       ) {
         return handleSeoHtml(request, url, env);
+      }
+
+      if (url.pathname.startsWith("/api/media/") && request.method === "GET") {
+        const mediaId = url.pathname.slice("/api/media/".length).replace(/[^a-zA-Z0-9_-]/g, "");
+        if (!mediaId) return new Response("Not found.", { status: 404 });
+        let row: { mime: string; data_b64: string } | null = null;
+        if (env.DB) {
+          await ensureSchema(env.DB);
+          row = await env.DB.prepare("SELECT mime, data_b64 FROM media WHERE id = ?")
+            .bind(mediaId)
+            .first<{ mime: string; data_b64: string }>();
+        } else {
+          row = memoryMedia.get(mediaId) ?? null;
+        }
+        if (!row) return new Response("Not found.", { status: 404 });
+        const binStr = atob(row.data_b64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        return new Response(bytes, {
+          status: 200,
+          headers: {
+            "Content-Type": row.mime,
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff"
+          }
+        });
       }
 
       if (url.pathname.startsWith("/api/")) {

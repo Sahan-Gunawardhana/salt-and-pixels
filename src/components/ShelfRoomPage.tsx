@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Volume2Icon } from "@animateicons/react/lucide/volume-2-icon";
 import { VolumeXIcon } from "@animateicons/react/lucide/volume-x-icon";
 import { BookOpenIcon, type BookOpenIconHandle } from "@animateicons/react/lucide/book-open-icon";
-import { CompassIcon, type CompassIconHandle } from "@animateicons/react/lucide/compass-icon";
+import { CameraIcon, type CameraIconHandle } from "@animateicons/react/lucide/camera-icon";
 import { FeatherIcon, type FeatherIconHandle } from "@animateicons/react/lucide/feather-icon";
 import { ScrollTextIcon, type ScrollTextIconHandle } from "@animateicons/react/lucide/scroll-text-icon";
 import { SunIcon as AnimatedSunIcon, type SunIconHandle } from "@animateicons/react/lucide/sun-icon";
@@ -15,9 +15,19 @@ import { RichBody } from "./RichBody";
 import { sound } from "../utils/sound";
 
 function plainSnippet(blocks: string[], fallback = ""): string {
-  const first = blocks.find((b) => !b.startsWith("```") && !/^[-*_]{3,}$/.test(b.trim()));
+  const first = blocks.find(
+    (b) => !b.startsWith("```") && !b.trim().startsWith("![") && !/^[-*_]{3,}$/.test(b.trim())
+  );
   if (!first) return fallback;
   return first.replace(/^(?:>|!|#{1,3}|[-*])\s+/gm, "").trim();
+}
+
+function extractFirstPhoto(blocks: string[]): { src: string; alt: string } | null {
+  for (const raw of blocks) {
+    const m = raw.trim().match(/^!\[([^\]]*)\]\((\/api\/media\/[a-zA-Z0-9_-]+|https:\/\/[^\s)]+)\)$/);
+    if (m?.[2]) return { src: m[2], alt: m[1] || "" };
+  }
+  return null;
 }
 
 export const CATEGORY_SLUGS: Record<Category, string> = {
@@ -25,7 +35,7 @@ export const CATEGORY_SLUGS: Record<Category, string> = {
   "salt & stories.": "stories",
   "salt & silence.": "silence",
   "salt & curiosity.": "curiosity",
-  "salt & elsewhere.": "elsewhere",
+  "salt & frames.": "frames",
   "salt & static.": "static"
 };
 
@@ -42,7 +52,7 @@ const ROOM_ACCENT: Record<Category, string> = {
   "salt & stories.": "rose",
   "salt & silence.": "sky",
   "salt & curiosity.": "coral",
-  "salt & elsewhere.": "sage",
+  "salt & frames.": "sage",
   "salt & static.": "lavender"
 };
 
@@ -92,7 +102,7 @@ type RoomEmptyIconHandle =
   | ScrollTextIconHandle
   | SunIconHandle
   | BookOpenIconHandle
-  | CompassIconHandle
+  | CameraIconHandle
   | TerminalIconHandle;
 
 const ROOM_EMPTY_SCENE: Record<
@@ -128,10 +138,10 @@ const ROOM_EMPTY_SCENE: Record<
     body: "Nothing filed here yet — we'll put the interesting ones up once we make sense of them.",
     hl: "coral"
   },
-  "salt & elsewhere.": {
-    eyebrow: "salt & elsewhere.",
-    heading: "Haven't unpacked the camera yet.",
-    body: "No trip notes up here yet, just ticket stubs still sitting in a jacket pocket.",
+  "salt & frames.": {
+    eyebrow: "salt & frames.",
+    heading: "No rolls developed yet.",
+    body: "Photographs, light, and small moments will live here once we drop them in.",
     hl: "sage"
   },
   "salt & static.": {
@@ -174,8 +184,8 @@ function RoomEmptyState({ category }: { category: Category }) {
         return <AnimatedSunIcon ref={iconRef as React.RefObject<SunIconHandle>} size={18} />;
       case "salt & curiosity.":
         return <BookOpenIcon ref={iconRef as React.RefObject<BookOpenIconHandle>} size={18} />;
-      case "salt & elsewhere.":
-        return <CompassIcon ref={iconRef as React.RefObject<CompassIconHandle>} size={18} />;
+      case "salt & frames.":
+        return <CameraIcon ref={iconRef as React.RefObject<CameraIconHandle>} size={18} />;
       case "salt & static.":
         return <TerminalIcon ref={iconRef as React.RefObject<TerminalIconHandle>} size={18} />;
     }
@@ -652,85 +662,77 @@ function CuriosityAtlasRoom({
 /* =====================================================================
    04. SALT & ELSEWHERE. — Horizontal Scenic Boarding-Pass Rail
    ===================================================================== */
-function ElsewhereRailRoom({
+function FramesGalleryRoom({
   essays,
   onOpenEssay
 }: {
   essays: Essay[];
   onOpenEssay: (essay: Essay) => void;
 }) {
-  const railRef = useRef<HTMLDivElement>(null);
-
-  const nudgeRail = (dir: -1 | 1) => {
-    sound.playTabTick();
-    railRef.current?.scrollBy({ left: dir * 520, behavior: "smooth" });
-  };
-
   return (
-    <div className="elsewhere-rail-stage">
-      <header className="elsewhere-top-row">
-        <div>
-          <p className="room-eyebrow">
-            <CategoryIcon category="salt & elsewhere." size={15} />
-            <span>WINDOW SEATS &amp; DEPARTURES</span>
-          </p>
-          <h1 className="elsewhere-title">salt &amp; elsewhere.</h1>
-        </div>
-
-        <div className="elsewhere-rail-nav">
-          <button type="button" className="rail-arrow-btn" onClick={() => nudgeRail(-1)} aria-label="Scroll left">
-            <ArrowIcon direction="left" size={16} />
-          </button>
-          <button type="button" className="rail-arrow-btn" onClick={() => nudgeRail(1)} aria-label="Scroll right">
-            <ArrowIcon direction="right" size={16} />
-          </button>
-        </div>
+    <div className="frames-gallery-stage">
+      <header className="room-intro room-intro-center">
+        <p className="room-kicker">
+          <CategoryIcon category="salt & frames." size={15} />
+          <span>salt &amp; frames. · photography</span>
+        </p>
+        <h1 className="room-title">Photographs &amp; small moments</h1>
+        <p className="room-lead">
+          Light, places, and quiet frames worth keeping.
+        </p>
       </header>
 
       {essays.length === 0 ? (
-        <RoomEmptyState category="salt & elsewhere." />
+        <RoomEmptyState category="salt & frames." />
       ) : (
-      <div ref={railRef} className="boarding-rail">
-        {essays.map((essay, idx) => (
-          <article
-            key={essay.id}
-            className="boarding-pass"
-            tabIndex={0}
-            role="button"
-            onClick={() => {
-              sound.playPageFlip();
-              onOpenEssay(essay);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                sound.playPageFlip();
-                onOpenEssay(essay);
-              }
-            }}
-          >
-            <div className="boarding-horizon-band" aria-hidden="true">
-              <span>DEPARTURE 0{idx + 1}</span>
-              <span>{essay.date}</span>
-            </div>
-
-            <div className="boarding-body">
-              <h2 className="boarding-title">
-                <ItalicGlide text={essay.title} />
-              </h2>
-              <p className="boarding-excerpt">{essay.excerpt}</p>
-              <p className="boarding-copy">{plainSnippet(essay.body)}</p>
-            </div>
-
-            <div className="boarding-tear-line" aria-hidden="true" />
-
-            <div className="boarding-stub">
-              <span>SEAT {idx + 1}A · {essay.readTime}</span>
-              <span className="boarding-cta">Read dispatch →</span>
-            </div>
-          </article>
-        ))}
-      </div>
+        <div className="frames-gallery-grid">
+          {essays.map((essay, idx) => {
+            const photo = extractFirstPhoto(essay.body);
+            return (
+              <motion.article
+                key={essay.id}
+                className="frames-photo-card icon-trigger"
+                data-hl="sage"
+                tabIndex={0}
+                role="button"
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.12 }}
+                transition={{ duration: 0.5, delay: Math.min(idx * 0.04, 0.2), ease: [0.22, 1, 0.36, 1] }}
+                onClick={() => {
+                  sound.playPageFlip();
+                  onOpenEssay(essay);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    sound.playPageFlip();
+                    onOpenEssay(essay);
+                  }
+                }}
+              >
+                {photo && (
+                  <div className="frames-photo-wrap">
+                    <img
+                      src={photo.src}
+                      alt={photo.alt || essay.title}
+                      className="frames-photo-img"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </div>
+                )}
+                <div className="frames-photo-meta">
+                  <span className="frames-photo-date">{essay.date}</span>
+                  <h2 className="frames-photo-title">
+                    <ItalicGlide text={essay.title} className="hl-swipe" />
+                  </h2>
+                  {essay.excerpt && <p className="frames-photo-caption">{essay.excerpt}</p>}
+                </div>
+              </motion.article>
+            );
+          })}
+        </div>
       )}
     </div>
   );
@@ -962,7 +964,7 @@ export function ShelfRoomPage({
             {slug === "stories" && <StoriesChapterRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
             {slug === "silence" && <SilenceHorizonRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
             {slug === "curiosity" && <CuriosityAtlasRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
-            {slug === "elsewhere" && <ElsewhereRailRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
+            {slug === "frames" && <FramesGalleryRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
             {slug === "static" && <StaticConsoleRoom essays={roomEssays} onOpenEssay={onOpenEssay} />}
           </motion.div>
         </AnimatePresence>

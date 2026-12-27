@@ -3,7 +3,7 @@ export type Category =
   | "salt & stories."
   | "salt & silence."
   | "salt & curiosity."
-  | "salt & elsewhere."
+  | "salt & frames."
   | "salt & static.";
 
 export interface CategoryMeta {
@@ -47,9 +47,9 @@ export const CATEGORY_TILES: CategoryMeta[] = [
     alt: "Library desk"
   },
   {
-    name: "salt & elsewhere.",
+    name: "salt & frames.",
     image: "/assets/cat-travel.jpg",
-    alt: "Train through the mountains"
+    alt: "Photographs and moments"
   },
   {
     name: "salt & static.",
@@ -63,7 +63,7 @@ export const CATEGORY_IMAGE_MAP: Record<Category, string> = {
   "salt & stories.": "/assets/cat-poetry.jpg",
   "salt & silence.": "/assets/cat-thoughts.jpg",
   "salt & curiosity.": "/assets/cat-research.jpg",
-  "salt & elsewhere.": "/assets/cat-travel.jpg",
+  "salt & frames.": "/assets/cat-travel.jpg",
   "salt & static.": "/assets/cat-tech.jpg"
 };
 
@@ -73,7 +73,7 @@ export const CATEGORIES: readonly ("Everything" | Category)[] = [
   "salt & stories.",
   "salt & silence.",
   "salt & curiosity.",
-  "salt & elsewhere.",
+  "salt & frames.",
   "salt & static."
 ];
 

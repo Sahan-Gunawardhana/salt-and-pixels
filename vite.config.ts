@@ -695,9 +695,10 @@ function serverClockPlugin(): Plugin {
   const VALID_REACTIONS = new Set(["heart", "coffee", "spark", "smile"]);
   const VALID_CATEGORIES = new Set([
     "salt & ink.",
+    "salt & stories.",
     "salt & silence.",
     "salt & curiosity.",
-    "salt & elsewhere.",
+    "salt & frames.",
     "salt & static."
   ]);
 
@@ -908,7 +909,7 @@ ${items}
     const posts = loadPosts()
       .filter((p) => p.published)
       .sort((a, b) => b.createdAt - a.createdAt);
-    const staticUrls = ["/", "/ink", "/silence", "/curiosity", "/elsewhere", "/static"]
+    const staticUrls = ["/", "/ink", "/stories", "/silence", "/curiosity", "/frames", "/static"]
       .map((p) => `  <url><loc>${escapeXml(`${origin}${p}`)}</loc></url>`)
       .join("\n");
     const postUrls = posts
@@ -1034,6 +1035,30 @@ ${items}
       } catch {
         res.statusCode = 400;
         res.end(JSON.stringify({ error: "Invalid request." }));
+      }
+      return;
+    }
+
+    if (reqPath === "/media" && req.method === "POST") {
+      try {
+        const data = await readJsonBody(req);
+        const mime = String(data.mime || "").trim().toLowerCase();
+        const dataB64 = String(data.dataB64 || "").replace(/\s+/g, "");
+        if (!["image/webp", "image/jpeg", "image/png"].includes(mime) || !dataB64 || dataB64.length > 650_000) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ error: "Invalid image payload." }));
+          return;
+        }
+        const mediaDir = path.resolve(process.cwd(), "media-store");
+        fs.mkdirSync(mediaDir, { recursive: true });
+        const id = `ph-${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
+        const ext = mime === "image/png" ? "png" : mime === "image/jpeg" ? "jpg" : "webp";
+        fs.writeFileSync(path.join(mediaDir, `${id}.${ext}`), Buffer.from(dataB64, "base64"));
+        res.statusCode = 201;
+        res.end(JSON.stringify({ id, url: `/api/media/${id}` }));
+      } catch {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: "Upload failed." }));
       }
       return;
     }
@@ -1442,6 +1467,27 @@ ${items}
       server.middlewares.use("/api/posts", publicPostsHandler);
       server.middlewares.use("/api/messages", publicMessagesHandler);
       server.middlewares.use("/api/jukebox", jukeboxHandler);
+      const mediaHandler = (req: IncomingMessage, res: ServerResponse) => {
+        const mediaId = (req.url || "").replace(/^\/+/, "").split("?")[0].replace(/[^a-zA-Z0-9_-]/g, "");
+        const mediaDir = path.resolve(process.cwd(), "media-store");
+        const candidates: Array<[string, string]> = [
+          [`${mediaId}.webp`, "image/webp"],
+          [`${mediaId}.jpg`, "image/jpeg"],
+          [`${mediaId}.png`, "image/png"]
+        ];
+        for (const [fname, mime] of candidates) {
+          const full = path.join(mediaDir, fname);
+          if (fs.existsSync(full)) {
+            res.setHeader("Content-Type", mime);
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+            res.end(fs.readFileSync(full));
+            return;
+          }
+        }
+        res.statusCode = 404;
+        res.end("Not found");
+      };
+      server.middlewares.use("/api/media", mediaHandler);
       server.middlewares.use("/api/admin", adminPostsHandler);
     },
     configurePreviewServer(server) {
@@ -1455,6 +1501,27 @@ ${items}
       server.middlewares.use("/api/posts", publicPostsHandler);
       server.middlewares.use("/api/messages", publicMessagesHandler);
       server.middlewares.use("/api/jukebox", jukeboxHandler);
+      const mediaHandler = (req: IncomingMessage, res: ServerResponse) => {
+        const mediaId = (req.url || "").replace(/^\/+/, "").split("?")[0].replace(/[^a-zA-Z0-9_-]/g, "");
+        const mediaDir = path.resolve(process.cwd(), "media-store");
+        const candidates: Array<[string, string]> = [
+          [`${mediaId}.webp`, "image/webp"],
+          [`${mediaId}.jpg`, "image/jpeg"],
+          [`${mediaId}.png`, "image/png"]
+        ];
+        for (const [fname, mime] of candidates) {
+          const full = path.join(mediaDir, fname);
+          if (fs.existsSync(full)) {
+            res.setHeader("Content-Type", mime);
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+            res.end(fs.readFileSync(full));
+            return;
+          }
+        }
+        res.statusCode = 404;
+        res.end("Not found");
+      };
+      server.middlewares.use("/api/media", mediaHandler);
       server.middlewares.use("/api/admin", adminPostsHandler);
     }
   };

@@ -12529,7 +12529,8 @@ html[data-sheet-open] .shelf-room {
 .is-room-stories .room-empty-eyebrow { color: var(--accent-rose); }
 .is-room-silence .room-empty-eyebrow { color: var(--accent-sky); }
 .is-room-curiosity .room-empty-eyebrow { color: var(--accent-coral); }
-.is-room-elsewhere .room-empty-eyebrow { color: var(--accent-sage); }
+.is-room-elsewhere .room-empty-eyebrow,
+.is-room-frames .room-empty-eyebrow { color: var(--accent-sage); }
 .is-room-static .room-empty-eyebrow { color: var(--accent-lavender); }
 
 .room-empty-title {
@@ -12597,8 +12598,183 @@ html[data-sheet-open] .shelf-room {
 
 .room-empty-minimal.is-room-ink .room-empty-title,
 .room-empty-minimal.is-room-stories .room-empty-title,
-.room-empty-minimal.is-room-elsewhere .room-empty-title {
+.room-empty-minimal.is-room-elsewhere .room-empty-title,
+.room-empty-minimal.is-room-frames .room-empty-title {
   font-style: italic;
+}
+
+/* ==========================================================================
+   SALT & FRAMES. — PHOTOGRAPHY GALLERY & RICH PHOTO FIGURES + CMS UPLOAD
+   ========================================================================== */
+
+.frames-gallery-grid {
+  columns: 2;
+  column-gap: 36px;
+  max-width: 960px;
+  margin: 16px auto 72px;
+}
+
+.frames-photo-card {
+  break-inside: avoid;
+  margin-bottom: 42px;
+  cursor: pointer;
+  outline: none;
+  transition: opacity 0.35s var(--ease-apple);
+}
+
+.frames-gallery-grid:has(.frames-photo-card:hover) .frames-photo-card:not(:hover) {
+  opacity: 0.72;
+}
+
+.frames-photo-wrap {
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--paper-warm);
+}
+
+.frames-photo-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 0.7s var(--ease-apple);
+}
+
+.frames-photo-card:hover .frames-photo-img {
+  transform: scale(1.025);
+}
+
+.frames-photo-meta {
+  padding: 12px 2px 0;
+}
+
+.frames-photo-date {
+  display: block;
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  color: var(--subtle);
+  margin-bottom: 4px;
+}
+
+.frames-photo-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 1.35rem;
+  line-height: 1.22;
+  color: var(--ink);
+}
+
+.frames-photo-card:hover .hl-swipe,
+.frames-photo-card:focus-visible .hl-swipe {
+  background-size: 100% 0.42em;
+}
+
+.frames-photo-caption {
+  margin: 5px 0 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.92rem;
+  line-height: 1.48;
+  color: var(--muted);
+}
+
+/* RichBody inline photograph figures */
+.rich-photo-figure {
+  margin: 28px 0;
+}
+
+.rich-photo-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  background: var(--paper-warm);
+}
+
+.rich-photo-caption {
+  margin-top: 10px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.9rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* CMS Photo Upload Dropzone & URL Bar */
+.cms-tool-btn.is-photo-btn {
+  border-color: var(--accent-sage);
+  color: var(--accent-sage);
+}
+
+.cms-photo-dropzone {
+  padding: 20px 18px;
+  border: 1.5px dashed var(--rule-strong);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--hl-sage) 14%, transparent);
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.cms-photo-dropzone:hover,
+.cms-photo-dropzone.is-dragging {
+  border-color: var(--accent-sage);
+  background: color-mix(in srgb, var(--hl-sage) 28%, transparent);
+  color: var(--ink);
+}
+
+.cms-photo-url-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.cms-photo-url-bar .cms-input {
+  flex: 1 1 200px;
+}
+
+.cms-preview-frames {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cms-frames-preview-img {
+  width: 100%;
+  max-height: 360px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+
+.cms-frames-preview-empty {
+  padding: 48px 20px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: 12px;
+  text-align: center;
+  color: var(--subtle);
+  font-style: italic;
+}
+
+.cms-frames-preview-date {
+  font-family: var(--font-pixel);
+  font-size: 0.74rem;
+  color: var(--subtle);
+}
+
+@media (max-width: 720px) {
+  .frames-gallery-grid {
+    columns: 1;
+    margin: 10px auto 56px;
+  }
+
+  .frames-photo-card {
+    margin-bottom: 32px;
+  }
 }
 
 /* Short Stories Chapter Folio Room */

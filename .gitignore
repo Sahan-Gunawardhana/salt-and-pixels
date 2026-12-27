@@ -10,6 +10,7 @@ reactions-store.json
 posts-store.json
 messages-store.json
 jukebox-store.json
+media-store/
 # Ignore large raw source media in root (optimized copies live in public/assets/)
 meadow_loop.gif
 meadow_loop.mp4
