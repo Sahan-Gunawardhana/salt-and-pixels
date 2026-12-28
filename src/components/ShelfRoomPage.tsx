@@ -693,7 +693,7 @@ function FramesGalleryRoom({
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/pinterest")
+    fetch("/api/pinterest", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!alive || !data) return;
@@ -797,10 +797,9 @@ function FramesGalleryRoom({
               className="frames-photo-card icon-trigger"
               data-hl="sage"
               style={{ textDecoration: "none", color: "inherit", display: "block" }}
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.12 }}
-              transition={{ duration: 0.5, delay: Math.min(idx * 0.04, 0.2), ease: [0.22, 1, 0.36, 1] }}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: Math.min(idx * 0.04, 0.2), ease: [0.22, 1, 0.36, 1] }}
             >
               <div className="frames-photo-wrap">
                 <img
@@ -809,6 +808,7 @@ function FramesGalleryRoom({
                   className="frames-photo-img"
                   loading="lazy"
                   decoding="async"
+                  referrerPolicy="no-referrer"
                 />
               </div>
               <div className="frames-photo-meta">
