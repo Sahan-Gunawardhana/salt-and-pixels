@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Volume2Icon } from "@animateicons/react/lucide/volume-2-icon";
 import { VolumeXIcon } from "@animateicons/react/lucide/volume-x-icon";
@@ -706,8 +707,11 @@ function FramesGalleryRoom({
   const [pins, setPins] = useState<SyncedPinterestPin[]>([]);
   const [pinsLoaded, setPinsLoaded] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [lightboxDir, setLightboxDir] = useState<-1 | 1>(1);
+  const [zoomed, setZoomed] = useState(false);
   const [dimsMap, setDimsMap] = useState<Record<string, { width: number; height: number }>>({});
   const [failedIds, setFailedIds] = useState<Record<string, true>>({});
+  const touchStartXRef = useRef<number | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -745,22 +749,40 @@ function FramesGalleryRoom({
     }))
   ].filter((item) => !failedIds[item.id]);
 
-  // Keyboard navigation in lightbox
+  const stepLightbox = (dir: -1 | 1) => {
+    if (lightboxItems.length <= 1) return;
+    sound.playTabTick();
+    setZoomed(false);
+    setLightboxDir(dir);
+    setLightboxIdx((i) =>
+      i === null ? null : (i + dir + lightboxItems.length) % lightboxItems.length
+    );
+  };
+
+  // Keyboard navigation + body scroll lock while lightbox is open
   useEffect(() => {
     if (lightboxIdx === null) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        setZoomed(false);
         setLightboxIdx(null);
       } else if (e.key === "ArrowRight") {
-        setLightboxIdx((i) => (i === null ? null : (i + 1) % lightboxItems.length));
+        stepLightbox(1);
       } else if (e.key === "ArrowLeft") {
-        setLightboxIdx((i) =>
-          i === null ? null : (i - 1 + lightboxItems.length) % lightboxItems.length
-        );
+        stepLightbox(-1);
+      } else if (e.key === " " || e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        setZoomed((z) => !z);
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lightboxIdx, lightboxItems.length]);
 
   const activeLightbox =
@@ -826,82 +848,161 @@ function FramesGalleryRoom({
         </div>
       )}
 
-      {/* Compact, Protected Full-Screen Lightbox Viewer */}
-      <AnimatePresence>
-        {activeLightbox && lightboxIdx !== null && (
-          <motion.div
-            className="frames-lightbox-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={() => setLightboxIdx(null)}
-            onContextMenu={(e) => e.preventDefault()}
-          >
-            <div className="frames-lightbox-topbar" onClick={(e) => e.stopPropagation()}>
-              <span className="frames-lightbox-count">
-                {String(lightboxIdx + 1).padStart(2, "0")} / {String(lightboxItems.length).padStart(2, "0")}
-                {activeLightbox.date ? ` · ${activeLightbox.date}` : ""}
-              </span>
-              <button
-                type="button"
-                className="frames-lightbox-close"
-                onClick={() => setLightboxIdx(null)}
-                aria-label="Close viewer"
-              >
-                ×
-              </button>
-            </div>
-
-            {lightboxItems.length > 1 && (
-              <button
-                type="button"
-                className="frames-lightbox-nav is-prev"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  sound.playTabTick();
-                  setLightboxIdx((lightboxIdx - 1 + lightboxItems.length) % lightboxItems.length);
+      {/* Full-Viewport Portal Lightbox Viewer with Ambient Aura, Zoom, Swipe & Filmstrip */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {activeLightbox && lightboxIdx !== null && (
+              <motion.div
+                className="frames-lightbox-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.22 }}
+                onClick={() => {
+                  setZoomed(false);
+                  setLightboxIdx(null);
                 }}
-                aria-label="Previous photo"
-              >
-                <ArrowIcon direction="left" size={18} />
-              </button>
-            )}
-
-            <motion.div
-              key={activeLightbox.id}
-              className="frames-lightbox-frame"
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <ProtectedPhoto
-                src={activeLightbox.src}
-                alt={activeLightbox.alt}
-                className="frames-lightbox-photo"
-                imgClassName="frames-lightbox-img"
-              />
-            </motion.div>
-
-            {lightboxItems.length > 1 && (
-              <button
-                type="button"
-                className="frames-lightbox-nav is-next"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  sound.playTabTick();
-                  setLightboxIdx((lightboxIdx + 1) % lightboxItems.length);
+                onContextMenu={(e) => e.preventDefault()}
+                onTouchStart={(e) => {
+                  touchStartXRef.current = e.touches[0]?.clientX ?? null;
                 }}
-                aria-label="Next photo"
+                onTouchEnd={(e) => {
+                  if (touchStartXRef.current === null || zoomed) return;
+                  const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+                  const dx = endX - touchStartXRef.current;
+                  touchStartXRef.current = null;
+                  if (Math.abs(dx) > 48) {
+                    stepLightbox(dx < 0 ? 1 : -1);
+                  }
+                }}
               >
-                <ArrowIcon direction="right" size={18} />
-              </button>
+                {/* Soft ambient color glow sampled from the active photograph */}
+                <img
+                  src={activeLightbox.src}
+                  alt=""
+                  aria-hidden="true"
+                  className="frames-lightbox-ambient"
+                  referrerPolicy="no-referrer"
+                />
+
+                <div className="frames-lightbox-topbar" onClick={(e) => e.stopPropagation()}>
+                  <span className="frames-lightbox-count">
+                    {String(lightboxIdx + 1).padStart(2, "0")} /{" "}
+                    {String(lightboxItems.length).padStart(2, "0")}
+                    {activeLightbox.date ? ` · ${activeLightbox.date}` : ""}
+                  </span>
+                  <div className="frames-lightbox-actions">
+                    <button
+                      type="button"
+                      className="frames-lightbox-pill"
+                      onClick={() => setZoomed((z) => !z)}
+                      aria-label={zoomed ? "Reset zoom" : "Zoom in"}
+                    >
+                      {zoomed ? "1×" : "2×"}
+                    </button>
+                    <button
+                      type="button"
+                      className="frames-lightbox-close"
+                      onClick={() => {
+                        setZoomed(false);
+                        setLightboxIdx(null);
+                      }}
+                      aria-label="Close viewer"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+
+                {lightboxItems.length > 1 && (
+                  <button
+                    type="button"
+                    className="frames-lightbox-nav is-prev"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      stepLightbox(-1);
+                    }}
+                    aria-label="Previous photo"
+                  >
+                    <ArrowIcon direction="left" size={18} />
+                  </button>
+                )}
+
+                <div className="frames-lightbox-stage" onClick={(e) => e.stopPropagation()}>
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={activeLightbox.id}
+                      className={`frames-lightbox-frame ${zoomed ? "is-zoomed" : ""}`}
+                      initial={{ opacity: 0, x: lightboxDir * 36, scale: 0.97 }}
+                      animate={{ opacity: 1, x: 0, scale: 1 }}
+                      exit={{ opacity: 0, x: -lightboxDir * 36, scale: 0.97 }}
+                      transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                      onClick={() => setZoomed((z) => !z)}
+                    >
+                      <ProtectedPhoto
+                        src={activeLightbox.src}
+                        alt={activeLightbox.alt}
+                        className="frames-lightbox-photo"
+                        imgClassName="frames-lightbox-img"
+                      />
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+
+                {lightboxItems.length > 1 && (
+                  <button
+                    type="button"
+                    className="frames-lightbox-nav is-next"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      stepLightbox(1);
+                    }}
+                    aria-label="Next photo"
+                  >
+                    <ArrowIcon direction="right" size={18} />
+                  </button>
+                )}
+
+                {/* Bottom Apple-Photos-style Filmstrip Scrubber */}
+                {lightboxItems.length > 1 && (
+                  <div
+                    className="frames-lightbox-filmstrip"
+                    onClick={(e) => e.stopPropagation()}
+                    role="tablist"
+                    aria-label="Frame filmstrip"
+                  >
+                    {lightboxItems.map((thumb, idx) => (
+                      <button
+                        key={`strip-${thumb.id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={idx === lightboxIdx}
+                        className={`frames-filmstrip-thumb ${idx === lightboxIdx ? "is-active" : ""}`}
+                        onClick={() => {
+                          if (idx === lightboxIdx) return;
+                          sound.playTabTick();
+                          setZoomed(false);
+                          setLightboxDir(idx > lightboxIdx ? 1 : -1);
+                          setLightboxIdx(idx);
+                        }}
+                        aria-label={`Jump to frame ${idx + 1}`}
+                      >
+                        <img
+                          src={thumb.src}
+                          alt=""
+                          draggable={false}
+                          referrerPolicy="no-referrer"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
             )}
-          </motion.div>
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </div>
   );
 }
