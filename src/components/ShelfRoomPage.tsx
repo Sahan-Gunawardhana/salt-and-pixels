@@ -794,9 +794,9 @@ function FramesGalleryRoom({
               href={pin.pinUrl}
               target="_blank"
               rel="noreferrer"
-              className="frames-photo-card icon-trigger"
+              aria-label={pin.title || "Open photograph on Pinterest"}
+              className="frames-photo-card frames-pin-card"
               data-hl="sage"
-              style={{ textDecoration: "none", color: "inherit", display: "block" }}
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, delay: Math.min(idx * 0.04, 0.2), ease: [0.22, 1, 0.36, 1] }}
@@ -804,22 +804,19 @@ function FramesGalleryRoom({
               <div className="frames-photo-wrap">
                 <img
                   src={pin.imageUrl}
-                  alt={pin.title}
+                  alt={pin.title || "Photograph"}
                   className="frames-photo-img"
                   loading="lazy"
                   decoding="async"
                   referrerPolicy="no-referrer"
                 />
               </div>
-              <div className="frames-photo-meta">
-                <span className="frames-photo-date">
-                  {pin.date ? `${pin.date} · ` : ""}pinterest ↗
-                </span>
-                <h2 className="frames-photo-title">
-                  <ItalicGlide text={pin.title} className="hl-swipe" />
-                </h2>
-                {pin.caption && <p className="frames-photo-caption">{pin.caption}</p>}
-              </div>
+              {pin.date && (
+                <div className="frames-pin-foot">
+                  <span>{pin.date}</span>
+                  <span aria-hidden="true">↗</span>
+                </div>
+              )}
             </motion.a>
           ))}
         </div>

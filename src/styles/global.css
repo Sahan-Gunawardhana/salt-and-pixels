@@ -12626,11 +12626,30 @@ html[data-sheet-open] .shelf-room {
 }
 
 .frames-photo-card {
+  display: block;
   break-inside: avoid;
   margin-bottom: 42px;
   cursor: pointer;
   outline: none;
+  text-decoration: none;
+  color: inherit;
   transition: opacity 0.35s var(--ease-apple);
+}
+
+.frames-pin-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 4px 0;
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  color: var(--subtle);
+  opacity: 0.72;
+  transition: opacity 0.25s ease;
+}
+
+.frames-pin-card:hover .frames-pin-foot {
+  opacity: 1;
 }
 
 .frames-gallery-grid:has(.frames-photo-card:hover) .frames-photo-card:not(:hover) {
