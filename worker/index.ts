@@ -1524,7 +1524,9 @@ async function handleVisitors(request: Request, url: URL, env: Env, clientIp: st
 
     // Never block search/preview bots — just return 200 OK without incrementing the human count
     const ua = request.headers.get("User-Agent") || "";
-    const isBot = !ua || NON_HUMAN_VISITOR_RE.test(ua);
+    const fetchSite = (request.headers.get("Sec-Fetch-Site") || "").toLowerCase();
+    const hasBrowserFetchHeader = fetchSite === "same-origin";
+    const isBot = !ua || NON_HUMAN_VISITOR_RE.test(ua) || !hasBrowserFetchHeader;
 
     if (!isBot) {
       const dayKey = new Date().toISOString().slice(0, 10);

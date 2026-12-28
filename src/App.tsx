@@ -138,31 +138,87 @@ export function App() {
   const [visitorCount, setVisitorCount] = useState<number | null>(null);
   const userToggledTheme = useRef(storedTheme !== null);
 
-  // Privacy-first visitor count (zero cookies, zero tracking; skips CMS author & headless bots)
+  // Privacy-first human visitor count:
+  // 1) Immediately GET current count so the footer displays without delay.
+  // 2) Only POST an increment after real human engagement (scroll / tap / mouse move / key)
+  //    plus >= 1.8s dwell on a visible tab, deduplicated per day in localStorage + D1.
+  //    Headless bots, link expanders, and passive crawlers never trigger a count.
   useEffect(() => {
-    let skipCount = Boolean(navigator.webdriver);
-    try {
-      if (sessionStorage.getItem("salt-pixels-desk-session")) skipCount = true;
-      if (sessionStorage.getItem("salt-pixels-counted")) skipCount = true;
-    } catch {
-      // ignore storage restrictions
-    }
-
-    fetch("/api/visitors", { method: skipCount ? "GET" : "POST", cache: "no-store" })
+    let alive = true;
+    fetch("/api/visitors", { method: "GET", cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { count?: number } | null) => {
-        if (typeof data?.count === "number") {
+        if (alive && typeof data?.count === "number") {
           setVisitorCount(data.count);
-        }
-        if (!skipCount) {
-          try {
-            sessionStorage.setItem("salt-pixels-counted", "1");
-          } catch {
-            // ignore
-          }
         }
       })
       .catch(() => {});
+
+    const todayKey = new Date().toISOString().slice(0, 10);
+    let skipCount =
+      Boolean(navigator.webdriver) || window.location.pathname.startsWith("/_studio-9x4k2m");
+    try {
+      if (sessionStorage.getItem("salt-pixels-desk-session")) skipCount = true;
+      if (localStorage.getItem("salt-pixels-visit-day") === todayKey) skipCount = true;
+    } catch {
+      // ignore storage restrictions
+    }
+    if (skipCount) {
+      return () => {
+        alive = false;
+      };
+    }
+
+    let interacted = false;
+    let dwellReady = false;
+    let sent = false;
+
+    const tryRecordHumanVisit = () => {
+      if (sent || !alive || !interacted || !dwellReady || document.hidden) return;
+      sent = true;
+      cleanupListeners();
+      try {
+        localStorage.setItem("salt-pixels-visit-day", todayKey);
+      } catch {
+        // ignore
+      }
+      fetch("/api/visitors", { method: "POST", cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { count?: number } | null) => {
+          if (alive && typeof data?.count === "number") {
+            setVisitorCount(data.count);
+          }
+        })
+        .catch(() => {});
+    };
+
+    const onHumanSignal = () => {
+      interacted = true;
+      tryRecordHumanVisit();
+    };
+
+    const cleanupListeners = () => {
+      window.removeEventListener("scroll", onHumanSignal);
+      window.removeEventListener("pointermove", onHumanSignal);
+      window.removeEventListener("touchstart", onHumanSignal);
+      window.removeEventListener("keydown", onHumanSignal);
+    };
+
+    window.addEventListener("scroll", onHumanSignal, { passive: true, once: true });
+    window.addEventListener("pointermove", onHumanSignal, { passive: true, once: true });
+    window.addEventListener("touchstart", onHumanSignal, { passive: true, once: true });
+    window.addEventListener("keydown", onHumanSignal, { passive: true, once: true });
+
+    const dwellTimer = window.setTimeout(() => {
+      dwellReady = true;
+      tryRecordHumanVisit();
+    }, 1800);
+
+    return () => {
+      alive = false;
+      window.clearTimeout(dwellTimer);
+      cleanupListeners();
+    };
   }, []);
 
   // Fetch live published posts from Cloudflare D1 (/api/posts)

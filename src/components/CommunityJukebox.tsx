@@ -42,6 +42,7 @@ interface SearchResult {
 }
 
 const DAILY_STORAGE_KEY = "salt-pixels-jukebox-day";
+const FEATURE_SPOTIFY_EXPORT = false;
 
 type DuckMoodKey =
   | "idle"
@@ -1358,13 +1359,15 @@ export function CommunityJukebox() {
                   {tracks.length} {tracks.length === 1 ? "song" : "songs"}
                 </span>
 
-                <button
-                  type="button"
-                  className="song-foot-link"
-                  onClick={handleExportForSpotify}
-                >
-                  {exportNotice || "Export to Spotify ↗"}
-                </button>
+                {FEATURE_SPOTIFY_EXPORT && (
+                  <button
+                    type="button"
+                    className="song-foot-link"
+                    onClick={handleExportForSpotify}
+                  >
+                    {exportNotice || "Export to Spotify ↗"}
+                  </button>
+                )}
               </div>
             </>
           )}
