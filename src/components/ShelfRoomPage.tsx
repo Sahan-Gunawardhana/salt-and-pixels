@@ -681,6 +681,22 @@ interface SyncedPinterestPin {
   date: string;
 }
 
+function computeBentoSpan(
+  dims: { width: number; height: number } | undefined,
+  idx: number
+): "is-wide" | "is-tall" | "is-hero" | "is-square" {
+  if (!dims || dims.height === 0) return idx === 0 ? "is-tall" : "is-square";
+  const ratio = dims.width / dims.height;
+  const megapixels = (dims.width * dims.height) / 1_000_000;
+  // Wide landscape photo -> 3 cols x 2 rows
+  if (ratio >= 1.3) return "is-wide";
+  // Tall portrait photo -> 2 cols x 3 rows
+  if (ratio <= 0.78) return "is-tall";
+  // High-res featured square/4:3 photo -> 3 cols x 3 rows
+  if (idx % 5 === 0 && megapixels >= 0.45) return "is-hero";
+  return "is-square";
+}
+
 function FramesGalleryRoom({
   essays,
   onOpenEssay
@@ -691,6 +707,8 @@ function FramesGalleryRoom({
   const [pins, setPins] = useState<SyncedPinterestPin[]>([]);
   const [pinsLoaded, setPinsLoaded] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [dimsMap, setDimsMap] = useState<Record<string, { width: number; height: number }>>({});
+  const [failedIds, setFailedIds] = useState<Record<string, true>>({});
 
   useEffect(() => {
     let alive = true;
@@ -709,7 +727,7 @@ function FramesGalleryRoom({
     };
   }, []);
 
-  // Build unified list of viewable frames for the lightbox
+  // Build unified list of viewable frames (automatically excluding any broken image URL)
   const lightboxItems = [
     ...essays
       .map((e) => {
@@ -726,7 +744,7 @@ function FramesGalleryRoom({
       date: p.date || "",
       essay: null as Essay | null
     }))
-  ];
+  ].filter((item) => !failedIds[item.id]);
 
   // Keyboard navigation in lightbox
   useEffect(() => {
@@ -764,35 +782,48 @@ function FramesGalleryRoom({
       {!hasAnyFrames && pinsLoaded ? (
         <RoomEmptyState category="salt & frames." />
       ) : (
-        <div className="frames-gallery-grid">
-          {lightboxItems.map((item, idx) => (
-            <motion.button
-              key={item.id}
-              type="button"
-              className="frames-photo-card"
-              data-hl="sage"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: Math.min(idx * 0.03, 0.2), ease: [0.22, 1, 0.36, 1] }}
-              onContextMenu={(e) => e.preventDefault()}
-              onClick={() => {
-                sound.playTabTick();
-                if (item.essay) {
-                  onOpenEssay(item.essay);
-                } else {
-                  setLightboxIdx(idx);
-                }
-              }}
-              aria-label={`View frame ${idx + 1}`}
-            >
-              <ProtectedPhoto
-                src={item.src}
-                alt={item.alt}
-                className="frames-photo-wrap"
-                imgClassName="frames-photo-img"
-              />
-            </motion.button>
-          ))}
+        <div className="frames-gallery-grid frames-bento-grid">
+          {lightboxItems.map((item, idx) => {
+            const spanClass = computeBentoSpan(dimsMap[item.id], idx);
+            return (
+              <motion.button
+                key={item.id}
+                type="button"
+                className={`frames-photo-card ${spanClass}`}
+                data-hl="sage"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4, delay: Math.min(idx * 0.03, 0.2), ease: [0.22, 1, 0.36, 1] }}
+                onContextMenu={(e) => e.preventDefault()}
+                onClick={() => {
+                  sound.playTabTick();
+                  if (item.essay) {
+                    onOpenEssay(item.essay);
+                  } else {
+                    setLightboxIdx(idx);
+                  }
+                }}
+                aria-label={`View frame ${idx + 1}`}
+              >
+                <ProtectedPhoto
+                  src={item.src}
+                  alt={item.alt}
+                  className="frames-photo-wrap"
+                  imgClassName="frames-photo-img"
+                  onImageLoad={(dims) =>
+                    setDimsMap((prev) =>
+                      prev[item.id]?.width === dims.width && prev[item.id]?.height === dims.height
+                        ? prev
+                        : { ...prev, [item.id]: dims }
+                    )
+                  }
+                  onImageError={() =>
+                    setFailedIds((prev) => (prev[item.id] ? prev : { ...prev, [item.id]: true }))
+                  }
+                />
+              </motion.button>
+            );
+          })}
         </div>
       )}
 

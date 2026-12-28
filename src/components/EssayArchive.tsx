@@ -159,6 +159,7 @@ export function EssayArchive({
   const [isRolling, setIsRolling] = useState(false);
   const [idleEntryIdx, setIdleEntryIdx] = useState(0);
   const [listHovered, setListHovered] = useState(false);
+  const [failedPinIds, setFailedPinIds] = useState<Record<string, true>>({});
   const barRef = useRef<HTMLDivElement>(null);
   const underlineRef = useRef<HTMLSpanElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -283,14 +284,15 @@ export function EssayArchive({
   };
 
   const isFiltered = activeCategory !== "Everything" || query.trim().length > 0;
+  const validPinterestPins = pinterestPins.filter((p) => !failedPinIds[p.id]);
   const showFramesGrid =
-    pinterestPins.length > 0 &&
+    validPinterestPins.length > 0 &&
     query.trim().length === 0 &&
     (activeCategory === "Everything" || activeCategory === "salt & frames.");
   const visibleFrames = showFramesGrid
-    ? pinterestPins.slice(0, activeCategory === "salt & frames." ? 12 : 6)
+    ? validPinterestPins.slice(0, activeCategory === "salt & frames." ? 12 : 6)
     : [];
-  const totalCount = essays.length + pinterestPins.length;
+  const totalCount = essays.length + validPinterestPins.length;
   const shownCount = filtered.length + visibleFrames.length;
 
   return (
@@ -458,6 +460,9 @@ export function EssayArchive({
                     alt={pin.title || "Photograph"}
                     className="recents-frame-photo"
                     imgClassName="recents-frame-img"
+                    onImageError={() =>
+                      setFailedPinIds((prev) => (prev[pin.id] ? prev : { ...prev, [pin.id]: true }))
+                    }
                   />
                 </motion.button>
               ))}

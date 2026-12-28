@@ -300,7 +300,9 @@ async function getSavedPinterestSource(env: Env): Promise<string> {
 function parsePinterestBoardHtml(html: string, sourceUrl: string): PinterestPin[] {
   const seen = new Set<string>();
   const pins: PinterestPin[] = [];
-  const imgRe = /https:\/\/i\.pinimg\.com\/(?:236x|474x|564x|736x|originals)\/([0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]+\.(?:jpg|jpeg|png|webp))/gi;
+  // Only match standard board pin renditions (236x/474x/564x/736x .jpg/.webp),
+  // skipping /originals/ UI icons & profile PNGs that 403 when rewritten to 736x.
+  const imgRe = /https:\/\/i\.pinimg\.com\/(?:236x|474x|564x|736x)\/([0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]+\.(?:jpg|jpeg|webp))/gi;
   let match: RegExpExecArray | null;
   while ((match = imgRe.exec(html)) !== null && pins.length < 40) {
     const hashPath = match[1].toLowerCase();

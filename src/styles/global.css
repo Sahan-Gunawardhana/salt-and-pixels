@@ -12619,8 +12619,10 @@ html[data-sheet-open] .shelf-room {
 
 .frames-gallery-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: 112px;
+  grid-auto-flow: dense;
+  gap: 10px;
   max-width: 960px;
   margin: 8px auto 72px;
 }
@@ -12628,15 +12630,38 @@ html[data-sheet-open] .shelf-room {
 .frames-photo-card {
   display: block;
   width: 100%;
+  height: 100%;
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--paper-warm);
   cursor: pointer;
   outline: none;
   overflow: hidden;
+  grid-column: span 2;
+  grid-row: span 2;
   transition: transform 0.42s var(--ease-apple), opacity 0.35s var(--ease-apple), box-shadow 0.42s var(--ease-apple);
+}
+
+.frames-photo-card.is-wide {
+  grid-column: span 3;
+  grid-row: span 2;
+}
+
+.frames-photo-card.is-tall {
+  grid-column: span 2;
+  grid-row: span 3;
+}
+
+.frames-photo-card.is-hero {
+  grid-column: span 3;
+  grid-row: span 3;
+}
+
+.frames-photo-card.is-square {
+  grid-column: span 2;
+  grid-row: span 2;
 }
 
 .frames-gallery-grid:has(.frames-photo-card:hover) .frames-photo-card:not(:hover) {
@@ -12644,14 +12669,14 @@ html[data-sheet-open] .shelf-room {
 }
 
 .frames-photo-card:hover {
-  transform: translate3d(0, -3px, 0);
+  transform: translate3d(0, -2px, 0);
   box-shadow: 0 14px 30px -16px rgba(24, 20, 14, 0.3);
 }
 
 .frames-photo-wrap {
   width: 100%;
-  aspect-ratio: 4 / 5;
-  border-radius: 12px;
+  height: 100%;
+  border-radius: 10px;
   overflow: hidden;
   background: var(--paper-warm);
 }
@@ -12777,8 +12802,29 @@ html[data-sheet-open] .shelf-room {
 
 @media (max-width: 720px) {
   .frames-gallery-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: 84px;
+    gap: 8px;
+  }
+
+  .frames-photo-card.is-wide {
+    grid-column: span 4;
+    grid-row: span 2;
+  }
+
+  .frames-photo-card.is-tall {
+    grid-column: span 2;
+    grid-row: span 3;
+  }
+
+  .frames-photo-card.is-hero {
+    grid-column: span 4;
+    grid-row: span 3;
+  }
+
+  .frames-photo-card.is-square {
+    grid-column: span 2;
+    grid-row: span 2;
   }
 
   .frames-lightbox-backdrop {

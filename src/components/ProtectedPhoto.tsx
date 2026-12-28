@@ -80,6 +80,8 @@ interface ProtectedPhotoProps {
   className?: string;
   imgClassName?: string;
   referrerPolicy?: React.HTMLAttributeReferrerPolicy;
+  onImageLoad?: (dims: { width: number; height: number }) => void;
+  onImageError?: () => void;
 }
 
 export function ProtectedPhoto({
@@ -87,7 +89,9 @@ export function ProtectedPhoto({
   alt,
   className = "",
   imgClassName = "",
-  referrerPolicy = "no-referrer"
+  referrerPolicy = "no-referrer",
+  onImageLoad,
+  onImageError
 }: ProtectedPhotoProps) {
   const blackout = usePhotoBlackout();
 
@@ -105,6 +109,13 @@ export function ProtectedPhoto({
         decoding="async"
         draggable={false}
         referrerPolicy={referrerPolicy}
+        onLoad={(e) => {
+          const el = e.currentTarget;
+          if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+            onImageLoad?.({ width: el.naturalWidth, height: el.naturalHeight });
+          }
+        }}
+        onError={() => onImageError?.()}
       />
       <span className="protected-photo-shield" aria-hidden="true" />
       <span className="protected-photo-blackout" aria-hidden="true" />
