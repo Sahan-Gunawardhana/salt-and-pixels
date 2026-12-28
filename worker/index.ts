@@ -297,6 +297,28 @@ async function getSavedPinterestSource(env: Env): Promise<string> {
   return memoryPinterestSource;
 }
 
+function parsePinterestBoardHtml(html: string, sourceUrl: string): PinterestPin[] {
+  const seen = new Set<string>();
+  const pins: PinterestPin[] = [];
+  const imgRe = /https:\/\/i\.pinimg\.com\/(?:236x|474x|564x|736x|originals)\/([0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]+\.(?:jpg|jpeg|png|webp))/gi;
+  let match: RegExpExecArray | null;
+  while ((match = imgRe.exec(html)) !== null && pins.length < 40) {
+    const hashPath = match[1].toLowerCase();
+    if (seen.has(hashPath)) continue;
+    seen.add(hashPath);
+    const id = hashPath.replace(/[^a-z0-9]/g, "").slice(-20);
+    pins.push({
+      id: `html-${id}`,
+      title: "Frame",
+      caption: "",
+      imageUrl: `https://i.pinimg.com/736x/${match[1]}`,
+      pinUrl: sourceUrl,
+      date: ""
+    });
+  }
+  return pins;
+}
+
 async function handlePublicPinterest(request: Request, env: Env): Promise<Response> {
   if (request.method !== "GET") return jsonResponse({ error: "Method not allowed." }, 405);
   const saved = await getSavedPinterestSource(env);
@@ -310,22 +332,41 @@ async function handlePublicPinterest(request: Request, env: Env): Promise<Respon
     return jsonResponse(
       { configured: true, sourceUrl: norm.sourceUrl, pins: pinterestCache.pins },
       200,
-      { "Cache-Control": "public, max-age=300, s-maxage=600" }
+      { "Cache-Control": "public, max-age=60, s-maxage=300" }
     );
   }
 
   try {
-    const res = await fetch(norm.rssUrl, {
+    let pins: PinterestPin[] = [];
+    const rssRes = await fetch(norm.rssUrl, {
       headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; saltandpixels/1.0; +https://saltandpixels.blog)",
+        "User-Agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
         Accept: "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8"
       }
     });
-    if (!res.ok) {
-      return jsonResponse({ configured: true, sourceUrl: norm.sourceUrl, pins: [], error: "Could not read Pinterest RSS feed." });
+    if (rssRes.ok) {
+      const xml = await rssRes.text();
+      pins = parsePinterestRss(xml);
     }
-    const xml = await res.text();
-    const pins = parsePinterestRss(xml);
+
+    // Pinterest's legacy .rss endpoint sometimes returns an empty placeholder for newly renamed
+    // accounts/boards; fall back to extracting the board's public pin images from its HTML page.
+    if (pins.length === 0) {
+      const htmlRes = await fetch(norm.sourceUrl, {
+        redirect: "follow",
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+          Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8"
+        }
+      });
+      if (htmlRes.ok) {
+        const html = await htmlRes.text();
+        pins = parsePinterestBoardHtml(html, htmlRes.url || norm.sourceUrl);
+      }
+    }
+
     if (pins.length > 0) {
       pinterestCache = { rssUrl: norm.rssUrl, expiresAt: now + 5 * 60 * 1000, pins };
     }

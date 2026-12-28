@@ -514,48 +514,64 @@ export function CommunityJukebox() {
 
     let cancelled = false;
     setSearching(true);
-    const timer = window.setTimeout(() => {
-      // Query Apple iTunes Search API directly from the visitor's browser (CORS * supported,
-      // avoids Apple blocking Cloudflare datacenter IPs & uses 0 Worker requests while typing)
-      fetch(
-        `https://itunes.apple.com/search?media=music&entity=song&limit=6&term=${encodeURIComponent(q)}`
-      )
-        .then((r) => (r.ok ? r.json() : { results: [] }))
-        .then(
-          (data: {
-            results?: Array<{
-              trackId?: number;
-              trackName?: string;
-              artistName?: string;
-              primaryGenreName?: string;
-              artworkUrl100?: string;
-              previewUrl?: string;
-              trackViewUrl?: string;
-            }>;
-          }) => {
-            if (!cancelled) {
-              const mapped: SearchResult[] = (data.results || [])
-                .filter((r) => r.trackId && r.trackName && r.artistName)
-                .map((r) => ({
-                  provider: "itunes",
-                  trackId: String(r.trackId),
-                  title: String(r.trackName).slice(0, 120),
-                  artist: String(r.artistName).slice(0, 80),
-                  thumb: String(r.artworkUrl100 || "").replace("100x100bb", "200x200bb"),
-                  previewUrl: String(r.previewUrl || ""),
-                  url: String(r.trackViewUrl || "https://music.apple.com/"),
-                  genre: String(r.primaryGenreName || "").slice(0, 32)
-                }));
-              setSearchResults(mapped);
+    const timer = window.setTimeout(async () => {
+      try {
+        let mapped: SearchResult[] = [];
+
+        // 1. Try Apple iTunes Search API directly from the visitor's browser
+        try {
+          const directRes = await fetch(
+            `https://itunes.apple.com/search?media=music&entity=song&limit=6&term=${encodeURIComponent(q)}`
+          );
+          if (directRes.ok) {
+            const data = (await directRes.json()) as {
+              results?: Array<{
+                trackId?: number;
+                trackName?: string;
+                artistName?: string;
+                primaryGenreName?: string;
+                artworkUrl100?: string;
+                previewUrl?: string;
+                trackViewUrl?: string;
+              }>;
+            };
+            mapped = (data.results || [])
+              .filter((r) => r.trackId && r.trackName && r.artistName)
+              .map((r) => ({
+                provider: "itunes" as const,
+                trackId: String(r.trackId),
+                title: String(r.trackName).slice(0, 120),
+                artist: String(r.artistName).slice(0, 80),
+                thumb: String(r.artworkUrl100 || "").replace("100x100bb", "200x200bb"),
+                previewUrl: String(r.previewUrl || ""),
+                url: String(r.trackViewUrl || "https://music.apple.com/"),
+                genre: String(r.primaryGenreName || "").slice(0, 32)
+              }));
+          }
+        } catch {
+          // Mobile Safari / content blockers / carrier may block cross-origin iTunes; fall back below
+        }
+
+        // 2. Same-origin Worker fallback if direct iTunes search failed or returned empty
+        if (mapped.length === 0) {
+          const fallbackRes = await fetch(
+            `/api/jukebox/search?q=${encodeURIComponent(q)}`,
+            { cache: "no-store" }
+          );
+          if (fallbackRes.ok) {
+            const fbData = (await fallbackRes.json()) as { results?: SearchResult[] };
+            if (Array.isArray(fbData.results)) {
+              mapped = fbData.results;
             }
           }
-        )
-        .catch(() => {
-          if (!cancelled) setSearchResults([]);
-        })
-        .finally(() => {
-          if (!cancelled) setSearching(false);
-        });
+        }
+
+        if (!cancelled) setSearchResults(mapped);
+      } catch {
+        if (!cancelled) setSearchResults([]);
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
     }, 280);
 
     return () => {
@@ -1058,10 +1074,10 @@ export function CommunityJukebox() {
                         {(searching || searchResults.length > 0) && (
                           <motion.div
                             className="jukebox-search-dropdown"
-                            initial={{ opacity: 0, y: -8, scale: 0.98, filter: "blur(4px)" }}
-                            animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-                            exit={{ opacity: 0, y: -6, scale: 0.98, filter: "blur(3px)" }}
-                            transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+                            initial={{ opacity: 0, y: -6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -4 }}
+                            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                           >
                             {searching && searchResults.length === 0 ? (
                               <p className="jukebox-search-status">
