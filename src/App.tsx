@@ -14,7 +14,6 @@ import { SectionGreeter } from "./components/SectionGreeter";
 import { DepixelHeading } from "./components/DepixelHeading";
 import { LatestTicket } from "./components/LatestTicket";
 import { CategoriesSection } from "./components/CategoriesSection";
-import { HomeFramesStrip } from "./components/HomeFramesStrip";
 import { EssayArchive } from "./components/EssayArchive";
 import { CATEGORY_SLUGS, categoryFromPathname } from "./utils/routes";
 import { SiteFooter } from "./components/SiteFooter";
@@ -112,6 +111,9 @@ export function App() {
   const initialEnv = getInitialLocalEnv();
   const [route, setRoute] = useState<AppRoute>(resolveRoute);
   const [essays, setEssays] = useState<Essay[]>(ESSAYS);
+  const [pinterestPins, setPinterestPins] = useState<
+    Array<{ id: string; title: string; imageUrl: string; date: string }>
+  >([]);
   const [activeEssay, setActiveEssay] = useState<Essay | null>(null);
   const [sheetDir, setSheetDir] = useState<-1 | 1>(1);
   const [activeCategory, setActiveCategory] = useState<"Everything" | Category>("Everything");
@@ -177,6 +179,18 @@ export function App() {
 
   useEffect(() => {
     fetchLivePosts();
+    fetch("/api/pinterest", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.pins)) {
+          setPinterestPins(
+            data.pins.filter(
+              (p: { imageUrl?: string }) => typeof p?.imageUrl === "string" && p.imageUrl
+            )
+          );
+        }
+      })
+      .catch(() => {});
   }, []);
 
   // Open an article directly when arriving via a clean shared link (/p/essay-id or /#essay-id)
@@ -723,17 +737,12 @@ export function App() {
         {/* 03. Categories — Click any salt & shelf to enter its dedicated themed room */}
         <CategoriesSection
           essays={essays}
+          extraFramesCount={pinterestPins.length}
           activeCategory={activeCategory}
           season={season}
           daylight={daylight}
           isNight={isNight}
           onSelectCategory={(cat) => navigateTo(cat)}
-        />
-
-        {/* Hanging Polaroid Clothesline Preview for salt & frames. */}
-        <HomeFramesStrip
-          essays={essays}
-          onOpenFrames={() => navigateTo("salt & frames.")}
         />
 
         {/* 04. Leave a song for someone (lazy-loaded) */}
@@ -746,9 +755,10 @@ export function App() {
           <CreatorNoteSection />
         </Suspense>
 
-        {/* 06. Recent writing — 8 most recent articles with search, filter & view all */}
+        {/* 06. Recents — articles + responsive salt & frames photo grid */}
         <EssayArchive
           essays={essays}
+          pinterestPins={pinterestPins}
           activeCategory={activeCategory}
           season={season}
           weather={weather}
@@ -757,6 +767,7 @@ export function App() {
           greeting={greeting}
           onCategoryChange={setActiveCategory}
           onOpenEssay={setActiveEssay}
+          onOpenFrames={() => navigateTo("salt & frames.")}
         />
 
         {/* 07. Footer — Animated Icons, Shelves, Explore & Pixel Grass */}

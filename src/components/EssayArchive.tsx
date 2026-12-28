@@ -11,6 +11,7 @@ import { TerminalIcon, type TerminalIconHandle } from "@animateicons/react/lucid
 import { CATEGORIES, type Category, type Essay } from "../data/essays";
 import { ArrowIcon, RandomSparkIcon } from "./SilkyIcons";
 import { EmptyStateIllustration } from "./EmptyStateIllustration";
+import { ProtectedPhoto } from "./ProtectedPhoto";
 import { DepixelHeading } from "./DepixelHeading";
 import { ItalicGlide } from "./ItalicGlide";
 import { SectionGreeter, type DaylightPhase } from "./SectionGreeter";
@@ -119,8 +120,16 @@ function WritingEntry({
   );
 }
 
+interface SyncedFramePin {
+  id: string;
+  title: string;
+  imageUrl: string;
+  date: string;
+}
+
 interface EssayArchiveProps {
   essays: Essay[];
+  pinterestPins?: SyncedFramePin[];
   activeCategory: "Everything" | Category;
   season: Season;
   weather?: WeatherKind;
@@ -129,10 +138,12 @@ interface EssayArchiveProps {
   greeting: string;
   onCategoryChange: (cat: "Everything" | Category) => void;
   onOpenEssay: (essay: Essay) => void;
+  onOpenFrames?: () => void;
 }
 
 export function EssayArchive({
   essays,
+  pinterestPins = [],
   activeCategory,
   season,
   weather = "clear",
@@ -140,7 +151,8 @@ export function EssayArchive({
   isNight = false,
   greeting: _greeting,
   onCategoryChange,
-  onOpenEssay
+  onOpenEssay,
+  onOpenFrames
 }: EssayArchiveProps) {
   const [query, setQuery] = useState("");
   const [rolledId, setRolledId] = useState<string | null>(null);
@@ -271,6 +283,15 @@ export function EssayArchive({
   };
 
   const isFiltered = activeCategory !== "Everything" || query.trim().length > 0;
+  const showFramesGrid =
+    pinterestPins.length > 0 &&
+    query.trim().length === 0 &&
+    (activeCategory === "Everything" || activeCategory === "salt & frames.");
+  const visibleFrames = showFramesGrid
+    ? pinterestPins.slice(0, activeCategory === "salt & frames." ? 12 : 6)
+    : [];
+  const totalCount = essays.length + pinterestPins.length;
+  const shownCount = filtered.length + visibleFrames.length;
 
   return (
     <section className="section section-writing" id="writing">
@@ -281,10 +302,10 @@ export function EssayArchive({
               <p className="kicker kicker-with-pixel reveal-fade">
                 <span>06</span>
                 <span className="desk-status">
-                  · {essays.length} posts
+                  · {totalCount} {totalCount === 1 ? "entry" : "entries"}
                 </span>
               </p>
-              <DepixelHeading as="h2" text="Recent writing" className="display-heading" />
+              <DepixelHeading as="h2" text="Recents" className="display-heading" />
             </div>
 
             <SectionGreeter
@@ -350,13 +371,15 @@ export function EssayArchive({
           <span className="filter-count" aria-live="polite">
             <AnimatePresence mode="wait" initial={false}>
               <motion.span
-                key={filtered.length}
+                key={shownCount}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               >
-                {filtered.length} {filtered.length === 1 ? "article" : "articles"}
+                {activeCategory === "salt & frames."
+                  ? `${shownCount} ${shownCount === 1 ? "frame" : "frames"}`
+                  : `${shownCount} ${shownCount === 1 ? "item" : "items"}`}
               </motion.span>
             </AnimatePresence>
           </span>
@@ -369,7 +392,7 @@ export function EssayArchive({
           onMouseEnter={() => setListHovered(true)}
           onMouseLeave={() => setListHovered(false)}
         >
-          {filtered.length === 0 ? (
+          {filtered.length === 0 && visibleFrames.length === 0 ? (
             <EmptyStateIllustration
               query={query}
               onReset={() => {
@@ -392,7 +415,57 @@ export function EssayArchive({
           )}
         </div>
 
-        {(isFiltered || filtered.length > 0) && (
+        {visibleFrames.length > 0 && (
+          <div className="recents-frames-block">
+            {activeCategory === "Everything" && (
+              <div className="recents-frames-head">
+                <span className="recents-frames-label">
+                  <CameraIcon size={14} />
+                  <span>salt &amp; frames.</span>
+                </span>
+                {onOpenFrames && (
+                  <button
+                    type="button"
+                    className="recents-frames-all icon-trigger"
+                    onClick={() => {
+                      sound.playTabTick();
+                      onOpenFrames();
+                    }}
+                  >
+                    <span>All {pinterestPins.length} {pinterestPins.length === 1 ? "frame" : "frames"}</span>
+                    <ArrowIcon size={13} />
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="recents-frames-grid">
+              {visibleFrames.map((pin, idx) => (
+                <motion.button
+                  key={`recent-pin-${pin.id}`}
+                  type="button"
+                  className="recents-frame-tile"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.4, delay: Math.min(idx * 0.04, 0.2), ease: [0.22, 1, 0.36, 1] }}
+                  onClick={() => {
+                    sound.playPageFlip();
+                    onOpenFrames?.();
+                  }}
+                  aria-label="View frame in salt and frames"
+                >
+                  <ProtectedPhoto
+                    src={pin.imageUrl}
+                    alt={pin.title || "Photograph"}
+                    className="recents-frame-photo"
+                    imgClassName="recents-frame-img"
+                  />
+                </motion.button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {(isFiltered || shownCount > 0) && (
           <div className="archive-footer">
             <button
               type="button"
@@ -407,10 +480,10 @@ export function EssayArchive({
               <ItalicGlide
                 text={
                   isFiltered
-                    ? "View all writing"
-                    : filtered.length === 1
-                      ? "1 article on the shelf"
-                      : `All ${filtered.length} articles shown`
+                    ? "View everything"
+                    : shownCount === 1
+                      ? "1 item on the shelf"
+                      : `All ${shownCount} items shown`
                 }
               />
               <ArrowIcon size={15} />

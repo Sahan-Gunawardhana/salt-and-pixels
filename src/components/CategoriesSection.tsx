@@ -116,6 +116,7 @@ function ShelfWord({
 
 interface CategoriesSectionProps {
   essays: Essay[];
+  extraFramesCount?: number;
   activeCategory: "Everything" | Category;
   season?: Season;
   daylight?: DaylightPhase;
@@ -125,6 +126,7 @@ interface CategoriesSectionProps {
 
 export function CategoriesSection({
   essays,
+  extraFramesCount = 0,
   activeCategory,
   season = "winter",
   daylight = "afternoon",
@@ -195,7 +197,9 @@ export function CategoriesSection({
 
             <div className="sunlit-shelf-words">
               {CATEGORY_TILES.map((tile) => {
-                const count = essays.filter((e) => e.category === tile.name).length;
+                const count =
+                  essays.filter((e) => e.category === tile.name).length +
+                  (tile.name === "salt & frames." ? extraFramesCount : 0);
                 const isFocused = focusedCategory === tile.name;
                 return (
                   <ShelfWord
@@ -224,12 +228,19 @@ export function CategoriesSection({
                 transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
               >
                 <span className="sunlit-whisper-cat">{focusedCategory}</span>
-                {latestInCat && (
+                {latestInCat ? (
                   <>
                     <span className="sunlit-whisper-dash" aria-hidden="true">—</span>
                     <span className="sunlit-whisper-title">{latestInCat.title}</span>
                   </>
-                )}
+                ) : focusedCategory === "salt & frames." && extraFramesCount > 0 ? (
+                  <>
+                    <span className="sunlit-whisper-dash" aria-hidden="true">—</span>
+                    <span className="sunlit-whisper-title">
+                      {extraFramesCount} {extraFramesCount === 1 ? "frame" : "frames"}
+                    </span>
+                  </>
+                ) : null}
               </motion.p>
             </AnimatePresence>
           </div>
