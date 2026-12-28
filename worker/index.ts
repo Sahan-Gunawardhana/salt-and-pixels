@@ -2030,7 +2030,7 @@ async function classifySongMoodWithAI(
     "- dreamy: ethereal, floating, hazy, lush synth/shoegaze, stargazing, gentle wonder",
     "- nostalgic: warm throwback, old memories, bittersweet past, childhood/old summer vibes",
     "- yearning: aching longing, missing someone deeply, unrequited/distant love (ONLY use for painful longing, do NOT default to this)",
-    "- latenight: 2am drive, moody midnight, neon city lights, quiet after-hours introspection",
+    "- latenight: 2am drive, moody midnight, dark alt-R&B/trap/pop (e.g. Chase Atlantic, The Weeknd), neon city lights, after-hours vibe",
     "- rain: rainy-day, overcast, lo-fi, stormy calm, grey afternoon window vibes",
     "- sad: heartbreak, grief, crying, lonely, heavy, devastating",
     "",
@@ -2795,7 +2795,7 @@ async function handleAdminRoutes(
   }
 
   if (url.pathname === "/api/admin/media" && request.method === "POST") {
-    const parsed = await readJsonBody<{ mime?: unknown; dataB64?: unknown }>(request, 700_000);
+    const parsed = await readBoundedJson<{ mime?: unknown; dataB64?: unknown }>(request, 700_000);
     if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
     const mime = String(parsed.data.mime || "").trim().toLowerCase();
     const dataB64 = String(parsed.data.dataB64 || "").replace(/\s+/g, "");
@@ -2842,9 +2842,22 @@ async function handleAdminRoutes(
   }
 
   if (url.pathname === "/api/admin/pinterest" && request.method === "POST") {
-    const parsed = await readJsonBody<{ source?: unknown }>(request, 1024);
+    const parsed = await readBoundedJson<{ source?: unknown }>(request, 1024);
     if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
-    const raw = String(parsed.data.source || "").trim();
+    let raw = String(parsed.data.source || "").trim();
+    // Auto-resolve pin.it shortlinks (e.g. https://pin.it/78fL4BKFT) safely
+    if (/^https?:\/\/pin\.it\/[a-zA-Z0-9_-]{3,32}\/?$/i.test(raw)) {
+      try {
+        const resolved = await fetch(raw, {
+          method: "GET",
+          redirect: "follow",
+          headers: { "User-Agent": "Mozilla/5.0" }
+        });
+        if (resolved.url) raw = resolved.url;
+      } catch {
+        // fall through to validation
+      }
+    }
     let normalizedSource = "";
     if (raw) {
       const norm = normalizePinterestInput(raw);

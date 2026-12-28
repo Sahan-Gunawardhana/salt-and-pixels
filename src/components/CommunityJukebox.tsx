@@ -201,7 +201,7 @@ const DUCK_MOOD_DIALOGS: Record<DuckMoodKey, string[]> = {
     "head against the train glass",
     "staring at the ceiling to this",
     "unsent draft energy",
-    "oh... this is a *that* person song",
+    "quietly replaying this one",
     "miles away, still right here",
     "heart doing a little somersault",
     "late night bus ride soundtrack",
