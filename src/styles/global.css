@@ -12618,41 +12618,188 @@ html[data-sheet-open] .shelf-room {
    ========================================================================== */
 
 .frames-gallery-grid {
-  columns: 2;
-  column-gap: 36px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
   max-width: 960px;
-  margin: 16px auto 72px;
+  margin: 8px auto 72px;
 }
 
 .frames-photo-card {
   display: block;
-  margin: 0 0 42px;
-  break-inside: avoid;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: var(--paper-warm);
   cursor: pointer;
   outline: none;
-  text-decoration: none;
-  color: inherit;
-  transition: opacity 0.35s var(--ease-apple);
+  overflow: hidden;
+  transition: transform 0.42s var(--ease-apple), opacity 0.35s var(--ease-apple), box-shadow 0.42s var(--ease-apple);
 }
 
-.frames-pin-card {
-  cursor: default;
+.frames-gallery-grid:has(.frames-photo-card:hover) .frames-photo-card:not(:hover) {
+  opacity: 0.72;
 }
 
-.frames-pin-foot {
+.frames-photo-card:hover {
+  transform: translate3d(0, -3px, 0);
+  box-shadow: 0 14px 30px -16px rgba(24, 20, 14, 0.3);
+}
+
+.frames-photo-wrap {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--paper-warm);
+}
+
+.frames-photo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.65s var(--ease-apple);
+}
+
+.frames-photo-card:hover .frames-photo-img {
+  transform: scale(1.035);
+}
+
+/* Protected Full-Screen Lightbox Viewer */
+.frames-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: rgba(14, 15, 18, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 24px 32px;
+}
+
+.frames-lightbox-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 4px 0;
-  font-family: var(--font-pixel);
-  font-size: 0.72rem;
-  color: var(--subtle);
-  opacity: 0.72;
-  transition: opacity 0.25s ease;
+  padding: 16px 22px;
+  z-index: 960;
 }
 
-.frames-pin-card:hover .frames-pin-foot {
-  opacity: 1;
+.frames-lightbox-count {
+  font-family: var(--font-pixel);
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.75);
+  letter-spacing: 0.05em;
+}
+
+.frames-lightbox-close {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 1.4rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.frames-lightbox-close:hover {
+  background: rgba(255, 255, 255, 0.18);
+  transform: scale(1.06);
+}
+
+.frames-lightbox-frame {
+  max-width: min(88vw, 920px);
+  max-height: 82vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.frames-lightbox-photo {
+  border-radius: 10px;
+  max-width: 100%;
+  max-height: 82vh;
+}
+
+.frames-lightbox-img {
+  display: block;
+  max-width: min(88vw, 920px);
+  max-height: 82vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.frames-lightbox-nav {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 960;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.frames-lightbox-nav:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.frames-lightbox-nav.is-prev {
+  left: 18px;
+}
+
+.frames-lightbox-nav.is-next {
+  right: 18px;
+}
+
+@media (max-width: 720px) {
+  .frames-gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .frames-lightbox-backdrop {
+    padding: 56px 12px 24px;
+  }
+
+  .frames-lightbox-nav {
+    width: 38px;
+    height: 38px;
+    top: auto;
+    bottom: 20px;
+    transform: none;
+  }
+
+  .frames-lightbox-nav.is-prev {
+    left: calc(50% - 52px);
+  }
+
+  .frames-lightbox-nav.is-next {
+    right: calc(50% - 52px);
+  }
 }
 
 /* Protected non-downloadable photographs + screenshot/print blackout curtain */
@@ -12803,24 +12950,6 @@ html[data-sheet-open] .shelf-room {
 
 .frames-gallery-grid:has(.frames-photo-card:hover) .frames-photo-card:not(:hover) {
   opacity: 0.72;
-}
-
-.frames-photo-wrap {
-  width: 100%;
-  border-radius: 14px;
-  overflow: hidden;
-  background: var(--paper-warm);
-}
-
-.frames-photo-img {
-  display: block;
-  width: 100%;
-  height: auto;
-  transition: transform 0.7s var(--ease-apple);
-}
-
-.frames-photo-card:hover .frames-photo-img {
-  transform: scale(1.025);
 }
 
 .frames-photo-meta {

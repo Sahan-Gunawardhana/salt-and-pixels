@@ -690,6 +690,7 @@ function FramesGalleryRoom({
 }) {
   const [pins, setPins] = useState<SyncedPinterestPin[]>([]);
   const [pinsLoaded, setPinsLoaded] = useState(false);
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -708,7 +709,47 @@ function FramesGalleryRoom({
     };
   }, []);
 
-  const hasAnyFrames = essays.length > 0 || pins.length > 0;
+  // Build unified list of viewable frames for the lightbox
+  const lightboxItems = [
+    ...essays
+      .map((e) => {
+        const photo = extractFirstPhoto(e.body);
+        return photo
+          ? { id: e.id, src: photo.src, alt: photo.alt || e.title, date: e.date, essay: e }
+          : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x)),
+    ...pins.map((p) => ({
+      id: `pin-${p.id}`,
+      src: p.imageUrl,
+      alt: p.title || "Photograph",
+      date: p.date || "",
+      essay: null as Essay | null
+    }))
+  ];
+
+  // Keyboard navigation in lightbox
+  useEffect(() => {
+    if (lightboxIdx === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setLightboxIdx(null);
+      } else if (e.key === "ArrowRight") {
+        setLightboxIdx((i) => (i === null ? null : (i + 1) % lightboxItems.length));
+      } else if (e.key === "ArrowLeft") {
+        setLightboxIdx((i) =>
+          i === null ? null : (i - 1 + lightboxItems.length) % lightboxItems.length
+        );
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightboxIdx, lightboxItems.length]);
+
+  const activeLightbox =
+    lightboxIdx !== null ? lightboxItems[lightboxIdx] ?? null : null;
+
+  const hasAnyFrames = lightboxItems.length > 0;
 
   return (
     <div className="frames-gallery-stage">
@@ -724,75 +765,113 @@ function FramesGalleryRoom({
         <RoomEmptyState category="salt & frames." />
       ) : (
         <div className="frames-gallery-grid">
-          {essays.map((essay, idx) => {
-            const photo = extractFirstPhoto(essay.body);
-            return (
-              <motion.article
-                key={essay.id}
-                className="frames-photo-card icon-trigger"
-                data-hl="sage"
-                tabIndex={0}
-                role="button"
-                initial={{ opacity: 0, y: 18 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.12 }}
-                transition={{ duration: 0.5, delay: Math.min(idx * 0.04, 0.2), ease: [0.22, 1, 0.36, 1] }}
-                onClick={() => {
-                  sound.playPageFlip();
-                  onOpenEssay(essay);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    sound.playPageFlip();
-                    onOpenEssay(essay);
-                  }
-                }}
-              >
-                {photo && (
-                  <ProtectedPhoto
-                    src={photo.src}
-                    alt={photo.alt || essay.title}
-                    className="frames-photo-wrap"
-                    imgClassName="frames-photo-img"
-                  />
-                )}
-                <div className="frames-photo-meta">
-                  <span className="frames-photo-date">{essay.date}</span>
-                  <h2 className="frames-photo-title">
-                    <ItalicGlide text={essay.title} className="hl-swipe" />
-                  </h2>
-                  {essay.excerpt && <p className="frames-photo-caption">{essay.excerpt}</p>}
-                </div>
-              </motion.article>
-            );
-          })}
-
-          {pins.map((pin, idx) => (
-            <motion.figure
-              key={`pin-${pin.id}`}
-              className="frames-photo-card frames-pin-card"
+          {lightboxItems.map((item, idx) => (
+            <motion.button
+              key={item.id}
+              type="button"
+              className="frames-photo-card"
               data-hl="sage"
-              initial={{ opacity: 0, y: 14 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: Math.min(idx * 0.04, 0.2), ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.4, delay: Math.min(idx * 0.03, 0.2), ease: [0.22, 1, 0.36, 1] }}
               onContextMenu={(e) => e.preventDefault()}
+              onClick={() => {
+                sound.playTabTick();
+                if (item.essay) {
+                  onOpenEssay(item.essay);
+                } else {
+                  setLightboxIdx(idx);
+                }
+              }}
+              aria-label={`View frame ${idx + 1}`}
             >
               <ProtectedPhoto
-                src={pin.imageUrl}
-                alt={pin.title || "Photograph"}
+                src={item.src}
+                alt={item.alt}
                 className="frames-photo-wrap"
                 imgClassName="frames-photo-img"
               />
-              {pin.date && (
-                <figcaption className="frames-pin-foot">
-                  <span>{pin.date}</span>
-                </figcaption>
-              )}
-            </motion.figure>
+            </motion.button>
           ))}
         </div>
       )}
+
+      {/* Compact, Protected Full-Screen Lightbox Viewer */}
+      <AnimatePresence>
+        {activeLightbox && lightboxIdx !== null && (
+          <motion.div
+            className="frames-lightbox-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setLightboxIdx(null)}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <div className="frames-lightbox-topbar" onClick={(e) => e.stopPropagation()}>
+              <span className="frames-lightbox-count">
+                {String(lightboxIdx + 1).padStart(2, "0")} / {String(lightboxItems.length).padStart(2, "0")}
+                {activeLightbox.date ? ` · ${activeLightbox.date}` : ""}
+              </span>
+              <button
+                type="button"
+                className="frames-lightbox-close"
+                onClick={() => setLightboxIdx(null)}
+                aria-label="Close viewer"
+              >
+                ×
+              </button>
+            </div>
+
+            {lightboxItems.length > 1 && (
+              <button
+                type="button"
+                className="frames-lightbox-nav is-prev"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  sound.playTabTick();
+                  setLightboxIdx((lightboxIdx - 1 + lightboxItems.length) % lightboxItems.length);
+                }}
+                aria-label="Previous photo"
+              >
+                <ArrowIcon direction="left" size={18} />
+              </button>
+            )}
+
+            <motion.div
+              key={activeLightbox.id}
+              className="frames-lightbox-frame"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <ProtectedPhoto
+                src={activeLightbox.src}
+                alt={activeLightbox.alt}
+                className="frames-lightbox-photo"
+                imgClassName="frames-lightbox-img"
+              />
+            </motion.div>
+
+            {lightboxItems.length > 1 && (
+              <button
+                type="button"
+                className="frames-lightbox-nav is-next"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  sound.playTabTick();
+                  setLightboxIdx((lightboxIdx + 1) % lightboxItems.length);
+                }}
+                aria-label="Next photo"
+              >
+                <ArrowIcon direction="right" size={18} />
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
