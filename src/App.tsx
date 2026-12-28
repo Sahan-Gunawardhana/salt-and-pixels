@@ -135,13 +135,28 @@ export function App() {
   const [visitorCount, setVisitorCount] = useState<number | null>(null);
   const userToggledTheme = useRef(storedTheme !== null);
 
-  // Privacy-first visitor count (zero cookies, zero tracking)
+  // Privacy-first visitor count (zero cookies, zero tracking; skips CMS author & headless bots)
   useEffect(() => {
-    fetch("/api/visitors", { method: "POST", cache: "no-store" })
+    let skipCount = Boolean(navigator.webdriver);
+    try {
+      if (sessionStorage.getItem("salt-pixels-desk-session")) skipCount = true;
+      if (sessionStorage.getItem("salt-pixels-counted")) skipCount = true;
+    } catch {
+      // ignore storage restrictions
+    }
+
+    fetch("/api/visitors", { method: skipCount ? "GET" : "POST", cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { count?: number } | null) => {
         if (typeof data?.count === "number") {
           setVisitorCount(data.count);
+        }
+        if (!skipCount) {
+          try {
+            sessionStorage.setItem("salt-pixels-counted", "1");
+          } catch {
+            // ignore
+          }
         }
       })
       .catch(() => {});

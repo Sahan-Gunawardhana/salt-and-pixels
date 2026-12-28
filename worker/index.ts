@@ -47,6 +47,9 @@ function ensureSchema(db: D1Database): Promise<void> {
           "CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data_b64 TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL)"
         ),
         db.prepare(
+          "CREATE TABLE IF NOT EXISTS visitors_daily (day_key TEXT NOT NULL, ip_hash TEXT NOT NULL, PRIMARY KEY (day_key, ip_hash))"
+        ),
+        db.prepare(
           "CREATE INDEX IF NOT EXISTS idx_posts_pub_created ON posts(published, created_at DESC)"
         ),
         db.prepare(
@@ -1262,6 +1265,9 @@ async function handleServerTime(request: Request, url: URL): Promise<Response> {
   );
 }
 
+const NON_HUMAN_VISITOR_RE =
+  /(bot|crawl|spider|slurp|headless|lighthouse|pagespeed|cloudflare|whatsapp|pinterest|facebook|twitter|telegram|discord|slack|preview|googleother|inspectiontool|apis-google|mediapartners|bingpreview|duckduck|applebot|yandex|baidu|ahrefs|semrush|curl|wget|python|go-http|node-fetch|undici)/i;
+
 async function handleVisitors(request: Request, url: URL, env: Env, clientIp: string): Promise<Response> {
   if (env.DB) await ensureSchema(env.DB);
 
@@ -1270,24 +1276,40 @@ async function handleVisitors(request: Request, url: URL, env: Env, clientIp: st
       return jsonResponse({ error: "Forbidden." }, 403);
     }
 
-    const now = Date.now();
-    if (recentVisitors.size > 4000) {
-      for (const [k, ts] of recentVisitors) {
-        if (now - ts > VISITOR_DEDUPE_MS) recentVisitors.delete(k);
-      }
-    }
+    // Never block search/preview bots — just return 200 OK without incrementing the human count
+    const ua = request.headers.get("User-Agent") || "";
+    const isBot = !ua || NON_HUMAN_VISITOR_RE.test(ua);
 
-    const lastSeen = recentVisitors.get(clientIp) ?? 0;
-    const isNewVisit = now - lastSeen > VISITOR_DEDUPE_MS;
+    if (!isBot) {
+      const dayKey = new Date().toISOString().slice(0, 10);
+      const ipHash = await hashDailyIp(clientIp, dayKey);
 
-    if (isNewVisit) {
-      recentVisitors.set(clientIp, now);
       if (env.DB) {
-        await env.DB.prepare(
-          "INSERT INTO meta (key, value) VALUES ('visitors', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)"
-        ).run();
+        const insertRes = await env.DB.prepare(
+          "INSERT OR IGNORE INTO visitors_daily (day_key, ip_hash) VALUES (?, ?)"
+        )
+          .bind(dayKey, ipHash)
+          .run();
+
+        if ((insertRes.meta?.changes ?? 0) > 0) {
+          await env.DB.prepare(
+            "INSERT INTO meta (key, value) VALUES ('visitors', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)"
+          ).run();
+
+          // Keep visitors_daily tiny: prune entries older than 2 days
+          const cutoff = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+          env.DB.prepare("DELETE FROM visitors_daily WHERE day_key < ?")
+            .bind(cutoff)
+            .run()
+            .catch(() => {});
+        }
       } else {
-        memoryVisitors += 1;
+        const now = Date.now();
+        const lastSeen = recentVisitors.get(ipHash) ?? 0;
+        if (now - lastSeen > 24 * 60 * 60 * 1000) {
+          recentVisitors.set(ipHash, now);
+          memoryVisitors += 1;
+        }
       }
     }
   } else if (request.method !== "GET") {
@@ -2528,10 +2550,15 @@ async function handleAdminRoutes(
 
   if (url.pathname === "/api/admin/visitors/reset" && request.method === "POST") {
     if (env.DB) {
-      await env.DB.prepare(
-        "INSERT INTO meta (key, value) VALUES ('visitors', '0') ON CONFLICT(key) DO UPDATE SET value = '0'"
-      ).run();
+      await ensureSchema(env.DB);
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO meta (key, value) VALUES ('visitors', '0') ON CONFLICT(key) DO UPDATE SET value = '0'"
+        ),
+        env.DB.prepare("DELETE FROM visitors_daily")
+      ]);
     }
+    recentVisitors.clear();
     memoryVisitors = 0;
     return jsonResponse({ count: 0 });
   }
