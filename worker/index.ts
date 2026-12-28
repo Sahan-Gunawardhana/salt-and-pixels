@@ -2989,6 +2989,101 @@ async function handleAdminRoutes(
   return jsonResponse({ error: "Not found." }, 404);
 }
 
+const ttsRateMap = new Map<string, { count: number; resetAt: number }>();
+
+async function handleTts(request: Request, url: URL, env: Env, clientIp: string): Promise<Response> {
+  if (request.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
+  if (!isSameOriginPost(request, url)) return jsonResponse({ error: "Forbidden." }, 403);
+  if (!env.AI) return jsonResponse({ error: "TTS unavailable." }, 503);
+
+  const rl = checkRateLimit(ttsRateMap, clientIp, 30, 60_000);
+  if (!rl.allowed) {
+    return jsonResponse({ error: "Rate limit exceeded." }, 429, {
+      "Retry-After": String(rl.retryAfterSec)
+    });
+  }
+
+  const parsed = await readBoundedJson<{ text?: unknown; speaker?: unknown }>(request, 2048);
+  if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
+
+  const text = String(parsed.data.text || "")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/[#*_>`~]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 650);
+
+  if (text.length < 2) {
+    return jsonResponse({ error: "Text is required." }, 400);
+  }
+
+  const allowedSpeakers = new Set(["asteria", "luna", "stella", "orion", "arcas", "angus"]);
+  const rawSpeaker = String(parsed.data.speaker || "luna").toLowerCase().trim();
+  const speaker = allowedSpeakers.has(rawSpeaker) ? rawSpeaker : "luna";
+
+  // 1. Primary: Deepgram Aura-1 neural TTS on Cloudflare Workers AI (warm, natural human cadence)
+  try {
+    const aura = await env.AI.run("@cf/deepgram/aura-1", {
+      text,
+      speaker
+    });
+    if (aura instanceof ReadableStream || aura instanceof Uint8Array || aura instanceof ArrayBuffer) {
+      return new Response(aura as BodyInit, {
+        status: 200,
+        headers: {
+          "Content-Type": "audio/mpeg",
+          "Cache-Control": "private, max-age=3600",
+          "X-Content-Type-Options": "nosniff",
+          "X-TTS-Engine": "aura-1"
+        }
+      });
+    }
+    if (aura && typeof aura === "object" && "audio" in aura && typeof (aura as { audio?: unknown }).audio === "string") {
+      const bin = atob((aura as { audio: string }).audio);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": "audio/mpeg",
+          "Cache-Control": "private, max-age=3600",
+          "X-Content-Type-Options": "nosniff",
+          "X-TTS-Engine": "aura-1"
+        }
+      });
+    }
+  } catch (err) {
+    console.log("[tts:aura-1] error", String(err));
+  }
+
+  // 2. Fallback: MyShell MeloTTS on Cloudflare Workers AI
+  try {
+    const melo = (await env.AI.run("@cf/myshell-ai/melotts", {
+      prompt: text,
+      lang: "en"
+    })) as { audio?: string } | null;
+    if (melo && typeof melo.audio === "string" && melo.audio.length > 0) {
+      const bin = atob(melo.audio);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": "audio/mpeg",
+          "Cache-Control": "private, max-age=3600",
+          "X-Content-Type-Options": "nosniff",
+          "X-TTS-Engine": "melotts"
+        }
+      });
+    }
+  } catch (err) {
+    console.log("[tts:melotts] error", String(err));
+  }
+
+  return jsonResponse({ error: "TTS generation failed." }, 502);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
@@ -3102,6 +3197,9 @@ export default {
         }
         if (url.pathname === "/api/pinterest") {
           return handlePublicPinterest(request, env);
+        }
+        if (url.pathname === "/api/tts") {
+          return handleTts(request, url, env, clientIp);
         }
         if (url.pathname.startsWith("/api/admin/")) {
           return handleAdminRoutes(request, url, env, clientIp);

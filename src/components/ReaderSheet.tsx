@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { Volume2Icon } from "@animateicons/react/lucide/volume-2-icon";
 import type { Category, Essay } from "../data/essays";
 import { SharePopover } from "./SharePopover";
 import { RichBody } from "./RichBody";
 import { ArrowIcon, CategoryIcon, CloseIcon, FocusModeIcon } from "./SilkyIcons";
+import { NaturalTtsPlayer, type TtsState } from "../utils/naturalTts";
 import { sound } from "../utils/sound";
 
 const CATEGORY_ACCENT: Record<Category, string> = {
@@ -170,6 +172,34 @@ export function ReaderSheet({
   const progressRef = useRef<HTMLSpanElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const [focusMode, setFocusMode] = useState(false);
+  const [ttsState, setTtsState] = useState<TtsState>("idle");
+  const ttsRef = useRef<NaturalTtsPlayer | null>(null);
+
+  useEffect(() => {
+    ttsRef.current = new NaturalTtsPlayer((nextState) => {
+      setTtsState(nextState);
+    });
+    return () => {
+      ttsRef.current?.stop();
+    };
+  }, []);
+
+  // Stop narration when closing the sheet or flipping to another article
+  useEffect(() => {
+    ttsRef.current?.stop();
+  }, [essay?.id]);
+
+  const handleToggleTts = () => {
+    if (!essay) return;
+    sound.playTabTick();
+    if (ttsState === "idle") {
+      ttsRef.current?.start(essay.title, essay.body);
+    } else if (ttsState === "playing" || ttsState === "paused") {
+      ttsRef.current?.togglePause();
+    } else {
+      ttsRef.current?.stop();
+    }
+  };
   const [counts, setCounts] = useState<Partial<Record<ReactionKey, number>>>({});
   const [userPicked, setUserPicked] = useState(readUserReactions);
   const [burstKey, setBurstKey] = useState<{ key: ReactionKey; id: number } | null>(null);
@@ -402,6 +432,55 @@ export function ReaderSheet({
                 </div>
 
                 <div className="stack-header-right">
+                  <button
+                    type="button"
+                    className={`folio-focus-btn ${ttsState !== "idle" ? "is-active" : ""}`}
+                    aria-pressed={ttsState !== "idle"}
+                    aria-label={
+                      ttsState === "playing"
+                        ? "Pause narration"
+                        : ttsState === "paused"
+                          ? "Resume narration"
+                          : ttsState === "loading"
+                            ? "Preparing voice"
+                            : "Listen to this piece"
+                    }
+                    title={
+                      ttsState === "playing"
+                        ? "Pause voice"
+                        : ttsState === "paused"
+                          ? "Resume voice"
+                          : "Listen aloud"
+                    }
+                    onClick={handleToggleTts}
+                  >
+                    <Volume2Icon size={14} />
+                    <span>
+                      {ttsState === "loading"
+                        ? "Warming..."
+                        : ttsState === "playing"
+                          ? "Pause"
+                          : ttsState === "paused"
+                            ? "Resume"
+                            : "Listen"}
+                    </span>
+                  </button>
+
+                  {ttsState !== "idle" && (
+                    <button
+                      type="button"
+                      className="folio-focus-btn"
+                      onClick={() => {
+                        sound.playTabTick();
+                        ttsRef.current?.stop();
+                      }}
+                      aria-label="Stop narration"
+                      title="Stop voice"
+                    >
+                      <span>Stop</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     className={`folio-focus-btn ${focusMode ? "is-active" : ""}`}

@@ -708,7 +708,6 @@ function FramesGalleryRoom({
   const [pinsLoaded, setPinsLoaded] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [lightboxDir, setLightboxDir] = useState<-1 | 1>(1);
-  const [zoomed, setZoomed] = useState(false);
   const [dimsMap, setDimsMap] = useState<Record<string, { width: number; height: number }>>({});
   const [failedIds, setFailedIds] = useState<Record<string, true>>({});
   const touchStartXRef = useRef<number | null>(null);
@@ -752,7 +751,6 @@ function FramesGalleryRoom({
   const stepLightbox = (dir: -1 | 1) => {
     if (lightboxItems.length <= 1) return;
     sound.playTabTick();
-    setZoomed(false);
     setLightboxDir(dir);
     setLightboxIdx((i) =>
       i === null ? null : (i + dir + lightboxItems.length) % lightboxItems.length
@@ -766,15 +764,11 @@ function FramesGalleryRoom({
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setZoomed(false);
         setLightboxIdx(null);
       } else if (e.key === "ArrowRight") {
         stepLightbox(1);
       } else if (e.key === "ArrowLeft") {
         stepLightbox(-1);
-      } else if (e.key === " " || e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        setZoomed((z) => !z);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -860,7 +854,6 @@ function FramesGalleryRoom({
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.22 }}
                 onClick={() => {
-                  setZoomed(false);
                   setLightboxIdx(null);
                 }}
                 onContextMenu={(e) => e.preventDefault()}
@@ -868,7 +861,7 @@ function FramesGalleryRoom({
                   touchStartXRef.current = e.touches[0]?.clientX ?? null;
                 }}
                 onTouchEnd={(e) => {
-                  if (touchStartXRef.current === null || zoomed) return;
+                  if (touchStartXRef.current === null) return;
                   const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
                   const dx = endX - touchStartXRef.current;
                   touchStartXRef.current = null;
@@ -895,19 +888,8 @@ function FramesGalleryRoom({
                   <div className="frames-lightbox-actions">
                     <button
                       type="button"
-                      className="frames-lightbox-pill"
-                      onClick={() => setZoomed((z) => !z)}
-                      aria-label={zoomed ? "Reset zoom" : "Zoom in"}
-                    >
-                      {zoomed ? "1×" : "2×"}
-                    </button>
-                    <button
-                      type="button"
                       className="frames-lightbox-close"
-                      onClick={() => {
-                        setZoomed(false);
-                        setLightboxIdx(null);
-                      }}
+                      onClick={() => setLightboxIdx(null)}
                       aria-label="Close viewer"
                     >
                       ×
@@ -933,12 +915,11 @@ function FramesGalleryRoom({
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.div
                       key={activeLightbox.id}
-                      className={`frames-lightbox-frame ${zoomed ? "is-zoomed" : ""}`}
+                      className="frames-lightbox-frame"
                       initial={{ opacity: 0, x: lightboxDir * 36, scale: 0.97 }}
                       animate={{ opacity: 1, x: 0, scale: 1 }}
                       exit={{ opacity: 0, x: -lightboxDir * 36, scale: 0.97 }}
                       transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-                      onClick={() => setZoomed((z) => !z)}
                     >
                       <ProtectedPhoto
                         src={activeLightbox.src}
@@ -982,7 +963,6 @@ function FramesGalleryRoom({
                         onClick={() => {
                           if (idx === lightboxIdx) return;
                           sound.playTabTick();
-                          setZoomed(false);
                           setLightboxDir(idx > lightboxIdx ? 1 : -1);
                           setLightboxIdx(idx);
                         }}
