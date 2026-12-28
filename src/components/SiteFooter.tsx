@@ -372,16 +372,6 @@ export function SiteFooter({
         </div>
       </div>
 
-      <img
-        src="/assets/duck-family-and-cat.gif"
-        alt=""
-        className="footer-duck-parade"
-        width={270}
-        height={58}
-        loading="lazy"
-        decoding="async"
-        aria-hidden="true"
-      />
       <div className="pixel-grass-strip" aria-hidden="true" />
     </footer>
   );

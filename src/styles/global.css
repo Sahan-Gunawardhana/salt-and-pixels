@@ -12859,47 +12859,6 @@ html[data-sheet-open] .shelf-room {
   margin: 0 0 4px -6px;
 }
 
-/* Duck family & cat slowly waddling across the footer pixel grass horizon */
-.footer-duck-parade {
-  position: absolute;
-  left: 0;
-  bottom: 20px;
-  z-index: 1;
-  height: 58px;
-  width: auto;
-  pointer-events: none;
-  image-rendering: pixelated;
-  animation: duckFamilyParade 34s linear infinite;
-}
-
-.pixel-grass-strip {
-  z-index: 2;
-}
-
-@keyframes duckFamilyParade {
-  0% {
-    transform: translate3d(-320px, 0, 0);
-  }
-  100% {
-    transform: translate3d(calc(100vw + 40px), 0, 0);
-  }
-}
-
-@media (max-width: 768px) {
-  .footer-duck-parade {
-    height: 44px;
-    bottom: 22px;
-    animation-duration: 24s;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .footer-duck-parade {
-    animation: none;
-    left: 24px;
-  }
-}
-
 @media (max-width: 768px) {
   .greeter-bowl-btn {
     min-width: 36px;
