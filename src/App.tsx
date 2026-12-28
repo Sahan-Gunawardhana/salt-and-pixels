@@ -345,7 +345,7 @@ export function App() {
   useEffect(() => {
     const baseTitle = "salt & pixels";
     const baseDesc =
-      "salt & pixels is an independent personal notebook of stories, poetry, travel notes, technology reflections, research rabbit holes, and songs left for someone.";
+      "A quiet, sunlit corner of the internet — pull up a chair, wander around, and stay a while.";
     let nextTitle = baseTitle;
     let nextDesc = baseDesc;
     let canonicalPath = "/";

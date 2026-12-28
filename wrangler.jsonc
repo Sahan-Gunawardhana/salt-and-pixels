@@ -36,5 +36,8 @@
       "binding": "DB",
       "database_name": "salt-and-pixels-db"
     }
-  ]
+  ],
+  "ai": {
+    "binding": "AI"
+  }
 }

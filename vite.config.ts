@@ -1070,6 +1070,35 @@ ${items}
       return;
     }
 
+    const pinterestFile = path.resolve(process.cwd(), "pinterest-source.json");
+    if (reqPath === "/pinterest" && req.method === "GET") {
+      let source = "";
+      try {
+        if (fs.existsSync(pinterestFile)) {
+          source = String(JSON.parse(fs.readFileSync(pinterestFile, "utf8")).source || "");
+        }
+      } catch {
+        // ignore
+      }
+      res.statusCode = 200;
+      res.end(JSON.stringify({ source }));
+      return;
+    }
+
+    if (reqPath === "/pinterest" && req.method === "POST") {
+      try {
+        const data = await readJsonBody(req);
+        const raw = String(data.source || "").trim();
+        fs.writeFileSync(pinterestFile, JSON.stringify({ source: raw }, null, 2), "utf8");
+        res.statusCode = 200;
+        res.end(JSON.stringify({ source: raw }));
+      } catch {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: "Invalid request." }));
+      }
+      return;
+    }
+
     const match = reqPath.match(/^\/posts\/([a-zA-Z0-9_-]{1,64})$/);
     if (match) {
       const id = match[1];
@@ -1467,6 +1496,64 @@ ${items}
       server.middlewares.use("/api/posts", publicPostsHandler);
       server.middlewares.use("/api/messages", publicMessagesHandler);
       server.middlewares.use("/api/jukebox", jukeboxHandler);
+      server.middlewares.use("/api/pinterest", async (_req, res) => {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        const pinterestFile = path.resolve(process.cwd(), "pinterest-source.json");
+        let raw = "";
+        try {
+          if (fs.existsSync(pinterestFile)) {
+            raw = String(JSON.parse(fs.readFileSync(pinterestFile, "utf8")).source || "").trim();
+          }
+        } catch {
+          // ignore
+        }
+        if (!raw) {
+          res.end(JSON.stringify({ configured: false, sourceUrl: "", pins: [] }));
+          return;
+        }
+        const cleaned = raw.replace(/^@/, "").replace(/^https?:\/\/(www\.)?pinterest\.com\//i, "").replace(/\.rss$/i, "").replace(/\/+$/, "");
+        const parts = cleaned.split("/").filter(Boolean);
+        if (parts.length === 0) {
+          res.end(JSON.stringify({ configured: false, sourceUrl: "", pins: [] }));
+          return;
+        }
+        const rssUrl =
+          parts.length === 1
+            ? `https://www.pinterest.com/${parts[0]}/feed.rss`
+            : `https://www.pinterest.com/${parts[0]}/${parts[1]}.rss`;
+        const sourceUrl =
+          parts.length === 1
+            ? `https://www.pinterest.com/${parts[0]}/`
+            : `https://www.pinterest.com/${parts[0]}/${parts[1]}/`;
+        try {
+          const r = await fetch(rssUrl, { headers: { "User-Agent": "Mozilla/5.0" } });
+          const xml = await r.text();
+          const pins: Array<{ id: string; title: string; caption: string; imageUrl: string; pinUrl: string; date: string }> = [];
+          const itemRe = /<item>([\s\S]*?)<\/item>/gi;
+          let m: RegExpExecArray | null;
+          while ((m = itemRe.exec(xml)) !== null && pins.length < 40) {
+            const b = m[1];
+            const desc = (b.match(/<description>([\s\S]*?)<\/description>/i)?.[1] || "")
+              .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+            const img = desc.match(/<img[^>]+src=["'](https:\/\/i\.pinimg\.com\/[^"']+)["']/i)?.[1];
+            const link = (b.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || "").trim();
+            if (!img || !link) continue;
+            const title = (b.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").trim();
+            const caption = desc.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
+            pins.push({
+              id: `pin-${pins.length}`,
+              title: title || caption.slice(0, 60) || "Untitled frame",
+              caption: caption && caption !== title ? caption : "",
+              imageUrl: img.replace(/\/236x\//, "/736x/"),
+              pinUrl: link,
+              date: ""
+            });
+          }
+          res.end(JSON.stringify({ configured: true, sourceUrl, pins }));
+        } catch {
+          res.end(JSON.stringify({ configured: true, sourceUrl, pins: [] }));
+        }
+      });
       const mediaHandler = (req: IncomingMessage, res: ServerResponse) => {
         const mediaId = (req.url || "").replace(/^\/+/, "").split("?")[0].replace(/[^a-zA-Z0-9_-]/g, "");
         const mediaDir = path.resolve(process.cwd(), "media-store");
@@ -1501,6 +1588,64 @@ ${items}
       server.middlewares.use("/api/posts", publicPostsHandler);
       server.middlewares.use("/api/messages", publicMessagesHandler);
       server.middlewares.use("/api/jukebox", jukeboxHandler);
+      server.middlewares.use("/api/pinterest", async (_req, res) => {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        const pinterestFile = path.resolve(process.cwd(), "pinterest-source.json");
+        let raw = "";
+        try {
+          if (fs.existsSync(pinterestFile)) {
+            raw = String(JSON.parse(fs.readFileSync(pinterestFile, "utf8")).source || "").trim();
+          }
+        } catch {
+          // ignore
+        }
+        if (!raw) {
+          res.end(JSON.stringify({ configured: false, sourceUrl: "", pins: [] }));
+          return;
+        }
+        const cleaned = raw.replace(/^@/, "").replace(/^https?:\/\/(www\.)?pinterest\.com\//i, "").replace(/\.rss$/i, "").replace(/\/+$/, "");
+        const parts = cleaned.split("/").filter(Boolean);
+        if (parts.length === 0) {
+          res.end(JSON.stringify({ configured: false, sourceUrl: "", pins: [] }));
+          return;
+        }
+        const rssUrl =
+          parts.length === 1
+            ? `https://www.pinterest.com/${parts[0]}/feed.rss`
+            : `https://www.pinterest.com/${parts[0]}/${parts[1]}.rss`;
+        const sourceUrl =
+          parts.length === 1
+            ? `https://www.pinterest.com/${parts[0]}/`
+            : `https://www.pinterest.com/${parts[0]}/${parts[1]}/`;
+        try {
+          const r = await fetch(rssUrl, { headers: { "User-Agent": "Mozilla/5.0" } });
+          const xml = await r.text();
+          const pins: Array<{ id: string; title: string; caption: string; imageUrl: string; pinUrl: string; date: string }> = [];
+          const itemRe = /<item>([\s\S]*?)<\/item>/gi;
+          let m: RegExpExecArray | null;
+          while ((m = itemRe.exec(xml)) !== null && pins.length < 40) {
+            const b = m[1];
+            const desc = (b.match(/<description>([\s\S]*?)<\/description>/i)?.[1] || "")
+              .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+            const img = desc.match(/<img[^>]+src=["'](https:\/\/i\.pinimg\.com\/[^"']+)["']/i)?.[1];
+            const link = (b.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || "").trim();
+            if (!img || !link) continue;
+            const title = (b.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").trim();
+            const caption = desc.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
+            pins.push({
+              id: `pin-${pins.length}`,
+              title: title || caption.slice(0, 60) || "Untitled frame",
+              caption: caption && caption !== title ? caption : "",
+              imageUrl: img.replace(/\/236x\//, "/736x/"),
+              pinUrl: link,
+              date: ""
+            });
+          }
+          res.end(JSON.stringify({ configured: true, sourceUrl, pins }));
+        } catch {
+          res.end(JSON.stringify({ configured: true, sourceUrl, pins: [] }));
+        }
+      });
       const mediaHandler = (req: IncomingMessage, res: ServerResponse) => {
         const mediaId = (req.url || "").replace(/^\/+/, "").split("?")[0].replace(/[^a-zA-Z0-9_-]/g, "");
         const mediaDir = path.resolve(process.cwd(), "media-store");

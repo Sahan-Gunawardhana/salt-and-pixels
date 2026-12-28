@@ -43,7 +43,32 @@ interface SearchResult {
 
 const DAILY_STORAGE_KEY = "salt-pixels-jukebox-day";
 
-type DuckMoodKey = "idle" | "happy" | "mellow" | "yearning" | "sad" | "rain" | "jam";
+type DuckMoodKey =
+  | "idle"
+  | "happy"
+  | "romantic"
+  | "hype"
+  | "mellow"
+  | "dreamy"
+  | "nostalgic"
+  | "yearning"
+  | "latenight"
+  | "sad"
+  | "rain"
+  | "jam";
+
+const EXACT_AI_MOODS = new Set<string>([
+  "happy",
+  "romantic",
+  "hype",
+  "mellow",
+  "dreamy",
+  "nostalgic",
+  "yearning",
+  "latenight",
+  "sad",
+  "rain"
+]);
 
 const DUCK_MOOD_DIALOGS: Record<DuckMoodKey, string[]> = {
   idle: [
@@ -51,7 +76,16 @@ const DUCK_MOOD_DIALOGS: Record<DuckMoodKey, string[]> = {
     "ready when you are",
     "pick a tune, i'll vibe",
     "burrito in a blanket & a song?",
-    "drop one for someone today"
+    "drop one for someone today",
+    "headphones on standby",
+    "what are we listening to?",
+    "queue's looking good today",
+    "give me a song to nod to",
+    "sitting by the speakers",
+    "one song before you go?",
+    "still warming up my wings",
+    "who's on aux today?",
+    "tiny dj, big feelings"
   ],
   happy: [
     "ok wait this one's a bop",
@@ -59,7 +93,54 @@ const DUCK_MOOD_DIALOGS: Record<DuckMoodKey, string[]> = {
     "windows down energy",
     "quack quack!!",
     "certified sunny track",
-    "dance break on the desk"
+    "dance break on the desk",
+    "sunlight in song form",
+    "waddling at 120 bpm",
+    "oh yeah turn this up",
+    "instant serotonin unlocked",
+    "main character strutting music",
+    "feet tapping under the desk",
+    "golden retriever energy right here",
+    "smile crept up on me",
+    "this one feels like a friday",
+    "feathers fully fluffed for this",
+    "good mood restored immediately",
+    "spin it back when it ends!",
+    "sunroof open, no thoughts",
+    "pure sunshine on speakers"
+  ],
+  romantic: [
+    "oh this one's pure butterflies",
+    "blushing a tiny bit over here",
+    "softest love song on the shelf",
+    "heart eyes activated",
+    "someone's smiling at their screen",
+    "sweetest dedication energy",
+    "slow dancing in the kitchen",
+    "warm cheeks, good song",
+    "this one feels like holding hands",
+    "little hearts floating off my beak",
+    "certified crush soundtrack",
+    "sweet enough to melt butter",
+    "sending this straight to the heart",
+    "tender, warm, and a little shy",
+    "love song hours officially open"
+  ],
+  hype: [
+    "OKAY TURN IT UP!!",
+    "headbanging with zero chill",
+    "bass shaking my little feathers",
+    "main character boss walk",
+    "instant energy boost",
+    "volume dial just broke",
+    "dj duckie going full send",
+    "this beat goes ridiculously hard",
+    "no sitting still during this one",
+    "pure adrenaline on the speakers",
+    "windows rattling a little bit",
+    "certified banger alert",
+    "hyped up on a random afternoon",
+    "wings up for this drop!!"
   ],
   mellow: [
     "tea's warm, song's warmer",
@@ -67,7 +148,49 @@ const DUCK_MOOD_DIALOGS: Record<DuckMoodKey, string[]> = {
     "burrito in a blanket mood",
     "soft and unhurried",
     "closing my eyes for this one",
-    "cozy acoustic hours"
+    "cozy acoustic hours",
+    "slow sunday afternoon vibe",
+    "like warm toast and honey",
+    "taking a deep breath to this",
+    "gentle on the ears",
+    "candle lit, shoulders dropped",
+    "just swaying side to side",
+    "feels like golden hour",
+    "quiet coffee shop corner",
+    "no rush at all right now",
+    "softest track on the shelf",
+    "wrapping myself in a cardigan",
+    "peaceful little pocket of time",
+    "warm static and soft strings",
+    "this one slows the room down"
+  ],
+  dreamy: [
+    "floating somewhere above the clouds",
+    "head in the clouds, wings tucked",
+    "stargazing through headphones",
+    "soft pink sky kind of song",
+    "drifting on a little cloud",
+    "feels like a half-remembered dream",
+    "weightless for the next three minutes",
+    "shimmering guitars & quiet air",
+    "daydreaming with my eyes open",
+    "like sunlight through sheer curtains",
+    "soft haze, good melody",
+    "floating gently off the floor"
+  ],
+  nostalgic: [
+    "feels like an old summer evening",
+    "polaroid memories right here",
+    "taking me way back",
+    "warm sepia-toned feelings",
+    "remember when life felt like this?",
+    "dusty cassette tape magic",
+    "golden afternoon throwback",
+    "a whole chapter of life in one song",
+    "sweet little time machine",
+    "old road trip energy",
+    "replaying good days in my head",
+    "warm nostalgia hitting softly"
   ],
   yearning: [
     "thinking about someone, huh?",
@@ -75,14 +198,57 @@ const DUCK_MOOD_DIALOGS: Record<DuckMoodKey, string[]> = {
     "this one hits a little close",
     "2am indie feelings right here",
     "quietly yearning",
-    "head against the train glass"
+    "head against the train glass",
+    "staring at the ceiling to this",
+    "unsent draft energy",
+    "oh... this is a *that* person song",
+    "miles away, still right here",
+    "heart doing a little somersault",
+    "late night bus ride soundtrack",
+    "replaying old memories to this",
+    "bittersweet in the best way",
+    "wishing they could hear this too",
+    "soft ache, good melody",
+    "somebody's name just popped up",
+    "moonlight through the blinds",
+    "holding onto this chorus",
+    "almost texted them, didn't"
+  ],
+  latenight: [
+    "2am empty highway soundtrack",
+    "neon streetlights & quiet thoughts",
+    "after-hours headphone club",
+    "city asleep, speakers awake",
+    "midnight drive energy",
+    "moonlight on the dashboard",
+    "best listened to past midnight",
+    "quiet room, glowing screen",
+    "night owl hours officially started",
+    "streetlamps blurring past the window",
+    "late-night thoughts on repeat",
+    "cool night air & soft bass"
   ],
   sad: [
     "handing you a tiny tissue",
     "it's okay to sit with this",
     "little raincloud above me",
     "sending a quiet duck hug",
-    "heavy heart, soft song"
+    "heavy heart, soft song",
+    "i'll sit right here with you",
+    "yeah... this one stings a bit",
+    "letting the song carry it",
+    "no rushing past the sad ones",
+    "tucking you in with a blanket",
+    "big feelings for a small duck",
+    "take all the time you need",
+    "quiet company while this plays",
+    "even sad songs feel less lonely shared",
+    "gentle pat on the shoulder",
+    "soft sigh and a warm mug",
+    "this bridge gets me every time",
+    "here if you just wanna listen",
+    "tiny wing around your shoulder",
+    "we'll get through this track together"
   ],
   rain: [
     "cozy rain on the window",
@@ -90,13 +256,33 @@ const DUCK_MOOD_DIALOGS: Record<DuckMoodKey, string[]> = {
     "best kind of rainy song",
     "stay inside with me",
     "little raincoat duck",
-    "lo-fi clouds rolling in"
+    "lo-fi clouds rolling in",
+    "watching droplets race on glass",
+    "petrichor & soft speakers",
+    "overcast sky, warm room",
+    "umbrella left by the door",
+    "thunder far away, song close by",
+    "grey afternoon perfection",
+    "steaming mug by the sill",
+    "rainy bus window soundtrack",
+    "wet pavement and warm streetlights",
+    "drizzle tapping on the roof",
+    "best weather for this exact track",
+    "foggy morning headphone walk",
+    "cool air, cozy sweater",
+    "clouds rolled in right on cue"
   ],
   jam: [
     "ooh good pick",
     "spinning this one",
     "quack along with me",
-    "listening closely"
+    "listening closely",
+    "solid taste, honestly",
+    "nodding along over here",
+    "putting this on repeat in my head",
+    "nice addition to the shelf",
+    "vibe check passed",
+    "playing this with full respect"
   ]
 };
 
@@ -105,7 +291,12 @@ const DUCK_POKE_DIALOGS = [
   "Elor!",
   "don't poke the dj",
   "burrito in a blanket later?",
-  "nighty night... or one more song?"
+  "nighty night... or one more song?",
+  "hey! my headphones slipped!",
+  "careful, i'm curating vibes",
+  "yes yes i hear you",
+  "request line is open",
+  "ticklish feathers!"
 ];
 
 function pickDuckMoodGif(
@@ -124,13 +315,28 @@ function pickDuckMoodGif(
   if (tag === "rain" || tag === "rainy") {
     return { mood: "rain", src: "/assets/duck-jukebox-rain.gif", alt: "Duckie listening in the rain" };
   }
+  if (tag === "latenight" || tag === "late night") {
+    return { mood: "latenight", src: "/assets/duck-jukebox-rain.gif", alt: "Duckie vibing late at night" };
+  }
   if (tag === "happy" || tag === "upbeat" || tag === "drive") {
     return { mood: "happy", src: "/assets/duck-jukebox-happy.gif", alt: "Duckie happily jamming" };
+  }
+  if (tag === "hype") {
+    return { mood: "hype", src: "/assets/duck-jukebox.gif", alt: "Duckie hyped up to the beat" };
+  }
+  if (tag === "romantic") {
+    return { mood: "romantic", src: "/assets/duck-jukebox-mellow.gif", alt: "Duckie swaying to a love song" };
+  }
+  if (tag === "dreamy") {
+    return { mood: "dreamy", src: "/assets/duck-jukebox-mellow.gif", alt: "Duckie floating dreamily" };
+  }
+  if (tag === "nostalgic") {
+    return { mood: "nostalgic", src: "/assets/duck-jukebox-yearning.gif", alt: "Duckie feeling nostalgic" };
   }
   if (tag === "sad") {
     return { mood: "sad", src: "/assets/duck-jukebox-sad.gif", alt: "Duckie listening to a sad song" };
   }
-  if (tag === "yearning" || tag === "nostalgic" || tag === "late night") {
+  if (tag === "yearning") {
     return {
       mood: "yearning",
       src: "/assets/duck-jukebox-yearning.gif",
@@ -398,13 +604,20 @@ export function CommunityJukebox() {
     if (playingAudioUrl && audio) {
       if (!analyzerRef.current) analyzerRef.current = new AcousticMoodAnalyzer();
       const attached = analyzerRef.current.attach(audio);
+      const hasAiMood = EXACT_AI_MOODS.has((playingTrack.tag || "").toLowerCase());
+      // Start each track on a fresh varied line index so Duckie doesn't repeat line #0
+      let hash = 0;
+      for (let i = 0; i < playingTrack.id.length; i++) {
+        hash = (hash * 31 + playingTrack.id.charCodeAt(i)) | 0;
+      }
+      setDuckLineIdx(Math.abs(hash));
       audio.src = playingAudioUrl;
       audio.currentTime = 0;
       audio
         .play()
         .then(() => {
           setIsPaused(false);
-          if (attached) {
+          if (attached && !hasAiMood) {
             analyzerRef.current?.analyzeTrack(
               playingTrack.id,
               {
@@ -647,6 +860,11 @@ export function CommunityJukebox() {
   const isMusicPlaying = Boolean(playingTrack) && !isPaused;
   const effectivePlayingTrack = useMemo(() => {
     if (!playingTrack) return null;
+    const storedTag = (playingTrack.tag || "").toLowerCase();
+    // Trust Workers AI mood stored at submit time; fall back to acoustic/heuristic only for older tracks
+    if (EXACT_AI_MOODS.has(storedTag)) {
+      return { ...playingTrack, tag: storedTag };
+    }
     const acoustic = detectedMoods[playingTrack.id];
     if (acoustic) return { ...playingTrack, tag: acoustic };
     const instantMood = pickBestMood(

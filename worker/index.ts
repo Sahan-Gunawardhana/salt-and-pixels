@@ -77,6 +77,7 @@ function ensureSchema(db: D1Database): Promise<void> {
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   DB?: D1Database;
+  AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
   PASS_SAHAN?: string;
   PASS_SENALI?: string;
   SESSION_SECRET?: string;
@@ -151,8 +152,180 @@ const adminFailRateMap = new Map<string, { count: number; resetAt: number }>();
 const recentVisitors = new Map<string, number>();
 
 let memoryVisitors = 0;
+let memoryPinterestSource = "";
+let pinterestCache: { rssUrl: string; expiresAt: number; pins: PinterestPin[] } | null = null;
 const memoryReactions: Record<string, Record<string, number>> = {};
 const memoryPosts = new Map<string, DbPostRow>();
+
+interface PinterestPin {
+  id: string;
+  title: string;
+  caption: string;
+  imageUrl: string;
+  pinUrl: string;
+  date: string;
+}
+
+function normalizePinterestInput(raw: string): { sourceUrl: string; rssUrl: string } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Support plain username or @username
+  if (/^@?[a-zA-Z0-9_.-]{2,64}$/.test(trimmed)) {
+    const user = trimmed.replace(/^@/, "");
+    return {
+      sourceUrl: `https://www.pinterest.com/${user}/`,
+      rssUrl: `https://www.pinterest.com/${user}/feed.rss`
+    };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
+  } catch {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (host !== "pinterest.com" && host !== "www.pinterest.com" && !host.endsWith(".pinterest.com")) {
+    return null;
+  }
+
+  const segments = parsed.pathname
+    .replace(/\.rss$/i, "")
+    .split("/")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (segments.length === 0) return null;
+  const user = segments[0];
+  if (!/^[a-zA-Z0-9_.-]{2,64}$/.test(user)) return null;
+
+  if (segments.length === 1 || segments[1].toLowerCase() === "feed") {
+    return {
+      sourceUrl: `https://www.pinterest.com/${user}/`,
+      rssUrl: `https://www.pinterest.com/${user}/feed.rss`
+    };
+  }
+
+  const board = segments[1];
+  if (!/^[a-zA-Z0-9_.-]{1,80}$/.test(board)) return null;
+  return {
+    sourceUrl: `https://www.pinterest.com/${user}/${board}/`,
+    rssUrl: `https://www.pinterest.com/${user}/${board}.rss`
+  };
+}
+
+function decodeXmlEntities(str: string): string {
+  return str
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'");
+}
+
+function parsePinterestRss(xml: string): PinterestPin[] {
+  const pins: PinterestPin[] = [];
+  const itemRe = /<item>([\s\S]*?)<\/item>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = itemRe.exec(xml)) !== null && pins.length < 40) {
+    const block = match[1];
+    const titleRaw = block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || "";
+    const linkRaw = block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || "";
+    const descRaw = block.match(/<description>([\s\S]*?)<\/description>/i)?.[1] || "";
+    const pubDateRaw = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || "";
+    const guidRaw = block.match(/<guid[^>]*>([\s\S]*?)<\/guid>/i)?.[1] || linkRaw;
+
+    const descDecoded = decodeXmlEntities(descRaw);
+    const imgMatch = descDecoded.match(/<img[^>]+src=["'](https:\/\/i\.pinimg\.com\/[^"']+)["']/i);
+    if (!imgMatch?.[1]) continue;
+
+    // Upgrade 236x RSS thumbnail to crisp 736x gallery resolution
+    const imageUrl = imgMatch[1].replace(/\/236x\//, "/736x/");
+    const pinUrl = decodeXmlEntities(linkRaw).trim();
+    if (!pinUrl.startsWith("https://")) continue;
+
+    const title = decodeXmlEntities(titleRaw).replace(/<[^>]*>/g, "").trim();
+    const caption = descDecoded
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 180);
+
+    let dateStr = "";
+    const parsedDate = Date.parse(pubDateRaw.trim());
+    if (!Number.isNaN(parsedDate)) {
+      dateStr = new Date(parsedDate).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric"
+      });
+    }
+
+    const id = decodeXmlEntities(guidRaw).replace(/[^a-zA-Z0-9_-]/g, "").slice(-24) || `pin-${pins.length}`;
+    pins.push({
+      id,
+      title: title || caption.slice(0, 60) || "Untitled frame",
+      caption: caption && caption !== title ? caption : "",
+      imageUrl,
+      pinUrl,
+      date: dateStr
+    });
+  }
+  return pins;
+}
+
+async function getSavedPinterestSource(env: Env): Promise<string> {
+  if (env.DB) {
+    await ensureSchema(env.DB);
+    const row = await env.DB.prepare("SELECT value FROM meta WHERE key = 'pinterest_source'")
+      .first<{ value: string }>();
+    return (row?.value || "").trim();
+  }
+  return memoryPinterestSource;
+}
+
+async function handlePublicPinterest(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "GET") return jsonResponse({ error: "Method not allowed." }, 405);
+  const saved = await getSavedPinterestSource(env);
+  const norm = normalizePinterestInput(saved);
+  if (!norm) {
+    return jsonResponse({ configured: false, sourceUrl: "", pins: [] });
+  }
+
+  const now = Date.now();
+  if (pinterestCache && pinterestCache.rssUrl === norm.rssUrl && pinterestCache.expiresAt > now) {
+    return jsonResponse(
+      { configured: true, sourceUrl: norm.sourceUrl, pins: pinterestCache.pins },
+      200,
+      { "Cache-Control": "public, max-age=300, s-maxage=600" }
+    );
+  }
+
+  try {
+    const res = await fetch(norm.rssUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; saltandpixels/1.0; +https://saltandpixels.blog)",
+        Accept: "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8"
+      }
+    });
+    if (!res.ok) {
+      return jsonResponse({ configured: true, sourceUrl: norm.sourceUrl, pins: [], error: "Could not read Pinterest RSS feed." });
+    }
+    const xml = await res.text();
+    const pins = parsePinterestRss(xml);
+    pinterestCache = { rssUrl: norm.rssUrl, expiresAt: now + 10 * 60 * 1000, pins };
+    return jsonResponse(
+      { configured: true, sourceUrl: norm.sourceUrl, pins },
+      200,
+      { "Cache-Control": "public, max-age=300, s-maxage=600" }
+    );
+  } catch {
+    return jsonResponse({ configured: true, sourceUrl: norm.sourceUrl, pins: [] });
+  }
+}
 const memoryMessages: Array<{
   id: string;
   sender: string;
@@ -633,7 +806,7 @@ async function handleLlmsTxt(url: URL, env: Env): Promise<Response> {
 
   const body = `# salt & pixels
 
-> An independent personal blog and sunlit pixel-art notebook for short stories, poetry, travel notes, quiet thoughts, research rabbit holes, technology notes, and a shared song-dedication jukebox.
+> A quiet, sunlit corner of the internet — pull up a chair, wander around, and stay a while.
 
 - Website: ${origin}/
 - Sitemap: ${origin}/sitemap.xml
@@ -676,7 +849,7 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
 
   let pageTitle = "salt & pixels";
   let pageDesc =
-    "salt & pixels — an independent personal notebook of short stories, poetry, photography, quiet thoughts, research rabbit holes, technology reflections, and songs left for someone.";
+    "A quiet, sunlit corner of the internet — pull up a chair, wander around, and stay a while.";
   let canonicalUrl = `${origin}/`;
   let ogType = "website";
   let ogImageUrl = `${origin}/assets/og-card.jpg`;
@@ -954,12 +1127,28 @@ async function handleRssFeed(url: URL, env: Env): Promise<Response> {
     ? new Date(posts[0].createdAt).toUTCString()
     : new Date().toUTCString();
 
-  // Excerpt-only RSS: lets readers & feeds discover posts without exposing full bodies to scrapers
+  // Excerpt-only RSS with media:content & enclosure so Pinterest Auto-Publish from RSS can pin every post
   const items = posts
     .map((p) => {
       const link = `${origin}/p/${encodeURIComponent(p.id)}`;
       const pubDate = p.createdAt ? new Date(p.createdAt).toUTCString() : new Date().toUTCString();
       const shortExcerpt = `${p.excerpt.slice(0, 220)}${p.excerpt.length > 220 ? "…" : ""}`;
+      let imageUrl = `${origin}/assets/og-card.jpg`;
+      let imageMime = "image/jpeg";
+      for (const block of p.body) {
+        const imgMatch = block
+          .trim()
+          .match(/^!\[[^\]]*\]\((\/api\/media\/[a-zA-Z0-9_-]+|https:\/\/[^\s)]+)\)$/);
+        if (imgMatch?.[1]) {
+          imageUrl = imgMatch[1].startsWith("/") ? `${origin}${imgMatch[1]}` : imgMatch[1];
+          imageMime = imageUrl.endsWith(".png")
+            ? "image/png"
+            : imageUrl.endsWith(".jpg") || imageUrl.endsWith(".jpeg")
+              ? "image/jpeg"
+              : "image/webp";
+          break;
+        }
+      }
       return `    <item>
       <title>${escapeXml(p.title)}</title>
       <link>${escapeXml(link)}</link>
@@ -967,16 +1156,18 @@ async function handleRssFeed(url: URL, env: Env): Promise<Response> {
       <pubDate>${pubDate}</pubDate>
       <category>${escapeXml(p.category)}</category>
       <description>${escapeXml(shortExcerpt)}</description>
+      <enclosure url="${escapeXml(imageUrl)}" type="${imageMime}" length="0" />
+      <media:content url="${escapeXml(imageUrl)}" medium="image" />
     </item>`;
     })
     .join("\n");
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
   <channel>
     <title>salt &amp; pixels</title>
     <link>${escapeXml(origin)}</link>
-    <description>Personal blog for short stories, poetry, travel notes, technology reflections, and quiet thoughts.</description>
+    <description>Personal blog for short stories, poetry, photography, travel notes, technology reflections, and quiet thoughts.</description>
     <language>en</language>
     <lastBuildDate>${lastBuild}</lastBuildDate>
     <atom:link href="${escapeXml(origin)}/rss.xml" rel="self" type="application/rss+xml" />
@@ -1805,9 +1996,83 @@ async function lookupItunesTrack(
   }
 }
 
+const AI_VALID_MOODS = new Set([
+  "happy",
+  "romantic",
+  "hype",
+  "mellow",
+  "dreamy",
+  "nostalgic",
+  "yearning",
+  "latenight",
+  "rain",
+  "sad"
+]);
+
 function classifySongByGenre(genre = ""): string {
-  // Store the clean raw iTunes genre so the client Mood Engine can combine exact genre + title + acoustics
+  // Fallback: store the clean raw iTunes genre so the client Mood Engine can infer mood
   return genre.trim().slice(0, 32);
+}
+
+async function classifySongMoodWithAI(
+  env: Env,
+  song: { title: string; artist: string; genre?: string; note?: string; toName?: string }
+): Promise<{ tag: string; source: "ai" | "fallback" }> {
+  const fallback = classifySongByGenre(song.genre || "");
+  if (!env.AI) return { tag: fallback, source: "fallback" };
+
+  const prompt = [
+    "Classify this song's true emotional vibe into EXACTLY ONE category from these 10 options:",
+    "- happy: upbeat, joyful, smiling, bright, sunny, playful, celebratory, feel-good",
+    "- romantic: sweet love, crushing, tender affection, warm devotion, butterflies (happy/warm love, NOT sad)",
+    "- hype: energetic, confident, driving beat, rock/rap/electronic banger, adrenaline, bold",
+    "- mellow: cozy, warm, acoustic, soft, peaceful, unhurried, easygoing chill",
+    "- dreamy: ethereal, floating, hazy, lush synth/shoegaze, stargazing, gentle wonder",
+    "- nostalgic: warm throwback, old memories, bittersweet past, childhood/old summer vibes",
+    "- yearning: aching longing, missing someone deeply, unrequited/distant love (ONLY use for painful longing, do NOT default to this)",
+    "- latenight: 2am drive, moody midnight, neon city lights, quiet after-hours introspection",
+    "- rain: rainy-day, overcast, lo-fi, stormy calm, grey afternoon window vibes",
+    "- sad: heartbreak, grief, crying, lonely, heavy, devastating",
+    "",
+    "Important: Understand non-English song titles too (e.g. Sinhala, Hindi, Tamil, Korean, Japanese, Spanish). For example, Sinhala words like 'sina' / 'sinaha' mean smile/laughter (happy or romantic, not sad).",
+    `Song: "${song.title}" by ${song.artist || "Unknown"}`,
+    song.genre ? `Genre: ${song.genre}` : "",
+    song.toName ? `Dedicated to: ${song.toName}` : "",
+    song.note ? `Listener note: "${song.note}"` : "",
+    "Reply with ONLY one lowercase word from: happy, romantic, hype, mellow, dreamy, nostalgic, yearning, latenight, rain, sad."
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  try {
+    const aiCall = env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast", {
+      messages: [
+        {
+          role: "system",
+          content:
+            "You are an expert multilingual music mood classifier. Reply with ONLY one lowercase word from: happy, romantic, hype, mellow, dreamy, nostalgic, yearning, latenight, rain, sad."
+        },
+        { role: "user", content: prompt }
+      ],
+      max_tokens: 10,
+      temperature: 0.1
+    });
+
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000));
+    const result = (await Promise.race([aiCall, timeout])) as { response?: string } | null;
+    const raw = String(result?.response || "").toLowerCase().trim();
+    const match = raw.match(
+      /\b(happy|romantic|hype|mellow|dreamy|nostalgic|yearning|latenight|rain|sad)\b/
+    );
+    if (match && AI_VALID_MOODS.has(match[1])) {
+      console.log(`[jukebox:ai] "${song.title}" by ${song.artist} -> ${match[1]}`);
+      return { tag: match[1], source: "ai" };
+    }
+    console.log(`[jukebox:ai] unparsed response "${raw}" -> fallback "${fallback}"`);
+  } catch (err) {
+    console.log(`[jukebox:ai] error -> fallback "${fallback}"`, String(err));
+  }
+  return { tag: fallback, source: "fallback" };
 }
 
 const VALID_SONG_TAGS = new Set([
@@ -2077,7 +2342,14 @@ async function handleJukebox(
 
     const cleanTo = sanitizeDbText(rawTo, 32);
     const cleanNote = sanitizeDbText(rawNote, 80);
-    const cleanTag = classifySongByGenre(meta.genre || "");
+    const moodResult = await classifySongMoodWithAI(env, {
+      title: meta.title,
+      artist: meta.artist,
+      genre: meta.genre || "",
+      note: cleanNote,
+      toName: cleanTo
+    });
+    const cleanTag = moodResult.tag;
     const packedNote = packTrackMeta(cleanTo, cleanTag, cleanNote);
 
     const ipHash = await hashDailyIp(clientIp, dayKey);
@@ -2181,6 +2453,7 @@ async function handleJukebox(
           note: cleanNote,
           createdAt
         },
+        moodSource: moodResult.source,
         addedToday: true
       },
       201
@@ -2563,6 +2836,40 @@ async function handleAdminRoutes(
     return jsonResponse({ count: 0 });
   }
 
+  if (url.pathname === "/api/admin/pinterest" && request.method === "GET") {
+    const source = await getSavedPinterestSource(env);
+    return jsonResponse({ source });
+  }
+
+  if (url.pathname === "/api/admin/pinterest" && request.method === "POST") {
+    const parsed = await readJsonBody<{ source?: unknown }>(request, 1024);
+    if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
+    const raw = String(parsed.data.source || "").trim();
+    let normalizedSource = "";
+    if (raw) {
+      const norm = normalizePinterestInput(raw);
+      if (!norm) {
+        return jsonResponse(
+          { error: "Enter a valid Pinterest username or board URL (e.g. https://www.pinterest.com/you/board/)." },
+          400
+        );
+      }
+      normalizedSource = norm.sourceUrl;
+    }
+    if (env.DB) {
+      await ensureSchema(env.DB);
+      await env.DB.prepare(
+        "INSERT INTO meta (key, value) VALUES ('pinterest_source', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+      )
+        .bind(normalizedSource)
+        .run();
+    } else {
+      memoryPinterestSource = normalizedSource;
+    }
+    pinterestCache = null;
+    return jsonResponse({ source: normalizedSource });
+  }
+
   return jsonResponse({ error: "Not found." }, 404);
 }
 
@@ -2676,6 +2983,9 @@ export default {
         }
         if (url.pathname === "/api/jukebox") {
           return handleJukebox(request, url, env, clientIp);
+        }
+        if (url.pathname === "/api/pinterest") {
+          return handlePublicPinterest(request, env);
         }
         if (url.pathname.startsWith("/api/admin/")) {
           return handleAdminRoutes(request, url, env, clientIp);

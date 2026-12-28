@@ -671,6 +671,15 @@ function CuriosityAtlasRoom({
 /* =====================================================================
    04. SALT & ELSEWHERE. — Horizontal Scenic Boarding-Pass Rail
    ===================================================================== */
+interface SyncedPinterestPin {
+  id: string;
+  title: string;
+  caption: string;
+  imageUrl: string;
+  pinUrl: string;
+  date: string;
+}
+
 function FramesGalleryRoom({
   essays,
   onOpenEssay
@@ -678,20 +687,57 @@ function FramesGalleryRoom({
   essays: Essay[];
   onOpenEssay: (essay: Essay) => void;
 }) {
+  const [pins, setPins] = useState<SyncedPinterestPin[]>([]);
+  const [boardUrl, setBoardUrl] = useState("");
+  const [pinsLoaded, setPinsLoaded] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/pinterest")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!alive || !data) return;
+        if (Array.isArray(data.pins)) setPins(data.pins);
+        if (typeof data.sourceUrl === "string") setBoardUrl(data.sourceUrl);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setPinsLoaded(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const hasAnyFrames = essays.length > 0 || pins.length > 0;
+
   return (
     <div className="frames-gallery-stage">
       <header className="room-hero">
         <p className="room-eyebrow">
           <CategoryIcon category="salt & frames." size={15} />
-          <span>PHOTOGRAPHY · SALT &amp; FRAMES.</span>
+          <span>SALT &amp; FRAMES.</span>
         </p>
         <h1 className="room-title">Photographs &amp; small moments</h1>
         <p className="room-tagline">
           Light, places, and quiet frames worth keeping.
+          {boardUrl && pins.length > 0 && (
+            <>
+              {" "}
+              <a
+                href={boardUrl}
+                target="_blank"
+                rel="noreferrer"
+                style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: "3px" }}
+              >
+                Synced with Pinterest ↗
+              </a>
+            </>
+          )}
         </p>
       </header>
 
-      {essays.length === 0 ? (
+      {!hasAnyFrames && pinsLoaded ? (
         <RoomEmptyState category="salt & frames." />
       ) : (
         <div className="frames-gallery-grid">
@@ -741,6 +787,41 @@ function FramesGalleryRoom({
               </motion.article>
             );
           })}
+
+          {pins.map((pin, idx) => (
+            <motion.a
+              key={`pin-${pin.id}`}
+              href={pin.pinUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="frames-photo-card icon-trigger"
+              data-hl="sage"
+              style={{ textDecoration: "none", color: "inherit", display: "block" }}
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.12 }}
+              transition={{ duration: 0.5, delay: Math.min(idx * 0.04, 0.2), ease: [0.22, 1, 0.36, 1] }}
+            >
+              <div className="frames-photo-wrap">
+                <img
+                  src={pin.imageUrl}
+                  alt={pin.title}
+                  className="frames-photo-img"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div className="frames-photo-meta">
+                <span className="frames-photo-date">
+                  {pin.date ? `${pin.date} · ` : ""}pinterest ↗
+                </span>
+                <h2 className="frames-photo-title">
+                  <ItalicGlide text={pin.title} className="hl-swipe" />
+                </h2>
+                {pin.caption && <p className="frames-photo-caption">{pin.caption}</p>}
+              </div>
+            </motion.a>
+          ))}
         </div>
       )}
     </div>

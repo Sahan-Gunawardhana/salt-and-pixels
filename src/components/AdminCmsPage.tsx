@@ -355,6 +355,8 @@ export function AdminCmsPage({
   const [visitorCount, setVisitorCount] = useState<number | null>(null);
   const [confirmResetVisitors, setConfirmResetVisitors] = useState(false);
   const [resettingVisitors, setResettingVisitors] = useState(false);
+  const [pinterestSource, setPinterestSource] = useState("");
+  const [savingPinterest, setSavingPinterest] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ key: number; kind: "ok" | "err"; text: string } | null>(
     null
   );
@@ -372,7 +374,7 @@ export function AdminCmsPage({
   const loadAdminSession = async (authToken: string) => {
     setLoadingPosts(true);
     try {
-      const [meRes, postsRes, msgsRes, jukeRes, visitorsRes] = await Promise.all([
+      const [meRes, postsRes, msgsRes, jukeRes, visitorsRes, pinRes] = await Promise.all([
         fetch("/api/admin/me", {
           headers: { Authorization: `Bearer ${authToken}` },
           cache: "no-store"
@@ -386,7 +388,11 @@ export function AdminCmsPage({
           cache: "no-store"
         }),
         fetch("/api/jukebox", { cache: "no-store" }),
-        fetch("/api/visitors", { cache: "no-store" })
+        fetch("/api/visitors", { cache: "no-store" }),
+        fetch("/api/admin/pinterest", {
+          headers: { Authorization: `Bearer ${authToken}` },
+          cache: "no-store"
+        })
       ]);
 
       if (meRes.status === 401 || meRes.status === 503 || postsRes.status === 401) {
@@ -417,11 +423,15 @@ export function AdminCmsPage({
       const visitorsData = visitorsRes.ok
         ? ((await visitorsRes.json()) as { count?: number })
         : null;
+      const pinData = pinRes.ok
+        ? ((await pinRes.json()) as { source?: string })
+        : null;
       if (meData.user) setUser(meData.user);
       setPosts(Array.isArray(postsData.posts) ? postsData.posts : []);
       setMessages(Array.isArray(msgsData.messages) ? msgsData.messages : []);
       setJukeboxTracks(Array.isArray(jukeData.tracks) ? jukeData.tracks : []);
       if (typeof visitorsData?.count === "number") setVisitorCount(visitorsData.count);
+      if (typeof pinData?.source === "string") setPinterestSource(pinData.source);
       setAuthError(null);
       setNeedsSetup(false);
       return true;
@@ -521,6 +531,37 @@ export function AdminCmsPage({
     setPhotoUrlOpen(false);
     sound.playTabTick();
     showStatus("ok", "Photo URL added.");
+  };
+
+  const handleSavePinterest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || savingPinterest) return;
+    setSavingPinterest(true);
+    try {
+      const res = await fetch("/api/admin/pinterest", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ source: pinterestSource.trim() })
+      });
+      const data = (await res.json().catch(() => ({}))) as { source?: string; error?: string };
+      if (!res.ok) {
+        showStatus("err", data.error || "Couldn't save Pinterest board.");
+        return;
+      }
+      setPinterestSource(data.source || "");
+      sound.playCopyChime();
+      showStatus(
+        "ok",
+        data.source ? "Pinterest board synced to salt & frames." : "Pinterest sync cleared."
+      );
+    } catch {
+      showStatus("err", "Couldn't reach the server.");
+    } finally {
+      setSavingPinterest(false);
+    }
   };
 
   const handleResetVisitors = async () => {
@@ -1264,6 +1305,64 @@ export function AdminCmsPage({
               </AnimatePresence>
             )}
           </div>
+
+          <form
+            onSubmit={handleSavePinterest}
+            style={{
+              padding: "10px 12px",
+              borderTop: "1px solid var(--rule)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "6px"
+            }}
+          >
+            <label
+              htmlFor="cms-pinterest-source"
+              style={{
+                fontFamily: "var(--font-pixel)",
+                fontSize: "0.72rem",
+                color: "var(--muted)",
+                letterSpacing: "0.03em"
+              }}
+            >
+              Pinterest → salt &amp; frames.
+            </label>
+            <div style={{ display: "flex", gap: "6px" }}>
+              <input
+                id="cms-pinterest-source"
+                type="text"
+                value={pinterestSource}
+                onChange={(e) => setPinterestSource(e.target.value)}
+                placeholder="pinterest.com/you/board"
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  fontSize: "0.78rem",
+                  padding: "6px 8px",
+                  borderRadius: "6px",
+                  border: "1px solid var(--rule)",
+                  background: "var(--paper)",
+                  color: "var(--ink)"
+                }}
+              />
+              <button
+                type="submit"
+                disabled={savingPinterest}
+                style={{
+                  fontFamily: "var(--font-pixel)",
+                  fontSize: "0.72rem",
+                  padding: "6px 10px",
+                  borderRadius: "6px",
+                  border: "1px solid var(--rule)",
+                  background: "var(--ink)",
+                  color: "var(--paper)",
+                  cursor: "pointer"
+                }}
+              >
+                {savingPinterest ? "..." : "Sync"}
+              </button>
+            </div>
+          </form>
 
           <div className="cms-sidebar-foot">
             <a href="/rss.xml" target="_blank" rel="noreferrer" className="cms-foot-link">
