@@ -762,10 +762,9 @@ body::before {
   transform: translateX(-50%) scale(1.08);
 }
 
+.inline-flex.items-center.justify-center,
 .motion-icon,
-.pixel-icon-svg,
-div:has(> svg.lucide),
-span:has(> svg.lucide) {
+.pixel-icon-svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -773,8 +772,8 @@ span:has(> svg.lucide) {
   line-height: 0;
 }
 
-.motion-icon svg,
-svg.lucide {
+.inline-flex.items-center.justify-center > svg,
+.motion-icon > svg {
   display: block;
   flex-shrink: 0;
 }
