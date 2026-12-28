@@ -247,12 +247,22 @@ function parsePinterestRss(xml: string): PinterestPin[] {
     const pinUrl = decodeXmlEntities(linkRaw).trim();
     if (!pinUrl.startsWith("https://")) continue;
 
-    const title = decodeXmlEntities(titleRaw).replace(/<[^>]*>/g, "").trim();
-    const caption = descDecoded
-      .replace(/<[^>]*>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 180);
+    const cleanText = (s: string) =>
+      s
+        .replace(/https?:\/\/\S+/gi, "")
+        .replace(/#[a-zA-Z0-9_]+/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const rawTitle = cleanText(decodeXmlEntities(titleRaw).replace(/<[^>]*>/g, ""));
+    const rawCaption = cleanText(descDecoded.replace(/<[^>]*>/g, " "));
+    const title = (rawTitle || rawCaption || "Untitled frame").slice(0, 90);
+    const isDupCaption =
+      !rawCaption ||
+      rawCaption.toLowerCase() === rawTitle.toLowerCase() ||
+      rawTitle.toLowerCase().startsWith(rawCaption.toLowerCase().slice(0, 40)) ||
+      rawCaption.toLowerCase().startsWith(rawTitle.toLowerCase().slice(0, 40));
+    const caption = isDupCaption ? "" : rawCaption.slice(0, 180);
 
     let dateStr = "";
     const parsedDate = Date.parse(pubDateRaw.trim());
@@ -316,11 +326,13 @@ async function handlePublicPinterest(request: Request, env: Env): Promise<Respon
     }
     const xml = await res.text();
     const pins = parsePinterestRss(xml);
-    pinterestCache = { rssUrl: norm.rssUrl, expiresAt: now + 10 * 60 * 1000, pins };
+    if (pins.length > 0) {
+      pinterestCache = { rssUrl: norm.rssUrl, expiresAt: now + 5 * 60 * 1000, pins };
+    }
     return jsonResponse(
       { configured: true, sourceUrl: norm.sourceUrl, pins },
       200,
-      { "Cache-Control": "public, max-age=300, s-maxage=600" }
+      { "Cache-Control": pins.length > 0 ? "public, max-age=60, s-maxage=300" : "no-store" }
     );
   } catch {
     return jsonResponse({ configured: true, sourceUrl: norm.sourceUrl, pins: [] });
