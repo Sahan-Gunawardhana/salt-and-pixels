@@ -12656,7 +12656,7 @@ html[data-sheet-open] .shelf-room {
 
 .frames-photo-card.is-hero {
   grid-column: span 3;
-  grid-row: span 3;
+  grid-row: span 4;
 }
 
 .frames-photo-card.is-square {

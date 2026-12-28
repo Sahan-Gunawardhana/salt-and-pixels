@@ -518,51 +518,56 @@ export function CommunityJukebox() {
       try {
         let mapped: SearchResult[] = [];
 
-        // 1. Try Apple iTunes Search API directly from the visitor's browser
+        // 1. Primary: same-origin Worker search (Deezer + iTunes) — works reliably on iOS Safari
+        // without cross-origin CORS/attachment issues or mobile content-blocker failures.
         try {
-          const directRes = await fetch(
-            `https://itunes.apple.com/search?media=music&entity=song&limit=6&term=${encodeURIComponent(q)}`
-          );
-          if (directRes.ok) {
-            const data = (await directRes.json()) as {
-              results?: Array<{
-                trackId?: number;
-                trackName?: string;
-                artistName?: string;
-                primaryGenreName?: string;
-                artworkUrl100?: string;
-                previewUrl?: string;
-                trackViewUrl?: string;
-              }>;
-            };
-            mapped = (data.results || [])
-              .filter((r) => r.trackId && r.trackName && r.artistName)
-              .map((r) => ({
-                provider: "itunes" as const,
-                trackId: String(r.trackId),
-                title: String(r.trackName).slice(0, 120),
-                artist: String(r.artistName).slice(0, 80),
-                thumb: String(r.artworkUrl100 || "").replace("100x100bb", "200x200bb"),
-                previewUrl: String(r.previewUrl || ""),
-                url: String(r.trackViewUrl || "https://music.apple.com/"),
-                genre: String(r.primaryGenreName || "").slice(0, 32)
-              }));
-          }
-        } catch {
-          // Mobile Safari / content blockers / carrier may block cross-origin iTunes; fall back below
-        }
-
-        // 2. Same-origin Worker fallback if direct iTunes search failed or returned empty
-        if (mapped.length === 0) {
-          const fallbackRes = await fetch(
+          const workerRes = await fetch(
             `/api/jukebox/search?q=${encodeURIComponent(q)}`,
             { cache: "no-store" }
           );
-          if (fallbackRes.ok) {
-            const fbData = (await fallbackRes.json()) as { results?: SearchResult[] };
-            if (Array.isArray(fbData.results)) {
-              mapped = fbData.results;
+          if (workerRes.ok) {
+            const wData = (await workerRes.json()) as { results?: SearchResult[] };
+            if (Array.isArray(wData.results)) {
+              mapped = wData.results;
             }
+          }
+        } catch {
+          // fall through to direct iTunes
+        }
+
+        // 2. Fallback: direct Apple iTunes Search API if Worker returned empty
+        if (mapped.length === 0) {
+          try {
+            const directRes = await fetch(
+              `https://itunes.apple.com/search?media=music&entity=song&limit=6&term=${encodeURIComponent(q)}`
+            );
+            if (directRes.ok) {
+              const data = (await directRes.json()) as {
+                results?: Array<{
+                  trackId?: number;
+                  trackName?: string;
+                  artistName?: string;
+                  primaryGenreName?: string;
+                  artworkUrl100?: string;
+                  previewUrl?: string;
+                  trackViewUrl?: string;
+                }>;
+              };
+              mapped = (data.results || [])
+                .filter((r) => r.trackId && r.trackName && r.artistName)
+                .map((r) => ({
+                  provider: "itunes" as const,
+                  trackId: String(r.trackId),
+                  title: String(r.trackName).slice(0, 120),
+                  artist: String(r.artistName).slice(0, 80),
+                  thumb: String(r.artworkUrl100 || "").replace("100x100bb", "200x200bb"),
+                  previewUrl: String(r.previewUrl || ""),
+                  url: String(r.trackViewUrl || "https://music.apple.com/"),
+                  genre: String(r.primaryGenreName || "").slice(0, 32)
+                }));
+            }
+          } catch {
+            // ignore
           }
         }
 

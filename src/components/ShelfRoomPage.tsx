@@ -684,16 +684,15 @@ interface SyncedPinterestPin {
 function computeBentoSpan(
   dims: { width: number; height: number } | undefined,
   idx: number
-): "is-wide" | "is-tall" | "is-hero" | "is-square" {
-  if (!dims || dims.height === 0) return idx === 0 ? "is-tall" : "is-square";
-  const ratio = dims.width / dims.height;
-  const megapixels = (dims.width * dims.height) / 1_000_000;
-  // Wide landscape photo -> 3 cols x 2 rows
-  if (ratio >= 1.3) return "is-wide";
-  // Tall portrait photo -> 2 cols x 3 rows
-  if (ratio <= 0.78) return "is-tall";
-  // High-res featured square/4:3 photo -> 3 cols x 3 rows
-  if (idx % 5 === 0 && megapixels >= 0.45) return "is-hero";
+): "is-hero" | "is-wide" | "is-tall" | "is-square" {
+  // Apple Photos Days-style curated mosaic: every 6-photo block leads with a big featured hero
+  // paired with compact stacked tiles, while respecting wide landscapes and tall portraits.
+  const slot = idx % 6;
+  const ratio = dims && dims.height > 0 ? dims.width / dims.height : 0.85;
+  if (slot === 0) return "is-hero";
+  if (slot === 1 || slot === 2) return ratio >= 1.25 ? "is-wide" : "is-wide";
+  if (ratio >= 1.28) return "is-wide";
+  if (ratio <= 0.72 && slot === 4) return "is-tall";
   return "is-square";
 }
 

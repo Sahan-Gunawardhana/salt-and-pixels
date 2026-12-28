@@ -1971,6 +1971,45 @@ async function handleJukeboxSearch(request: Request, url: URL): Promise<Response
   if (q.length < 2) {
     return jsonResponse({ results: [] });
   }
+
+  // 1. Primary: Deezer public search API (free, no key, never blocks Cloudflare Workers IPs)
+  try {
+    const dzRes = await fetch(
+      `https://api.deezer.com/search?limit=6&q=${encodeURIComponent(q)}`,
+      { headers: { Accept: "application/json" } }
+    );
+    if (dzRes.ok) {
+      const dzData = (await dzRes.json()) as {
+        data?: Array<{
+          id?: number;
+          title?: string;
+          link?: string;
+          preview?: string;
+          artist?: { name?: string };
+          album?: { cover_medium?: string; cover_big?: string };
+        }>;
+      };
+      const results = (dzData.data || [])
+        .filter((r) => r.id && r.title && r.artist?.name)
+        .map((r) => ({
+          provider: "itunes" as const,
+          trackId: `dz-${r.id}`,
+          title: String(r.title).slice(0, 120),
+          artist: String(r.artist?.name || "").slice(0, 80),
+          thumb: String(r.album?.cover_medium || r.album?.cover_big || "").slice(0, 300),
+          previewUrl: String(r.preview || "").slice(0, 360),
+          url: String(r.link || "https://www.deezer.com/"),
+          genre: ""
+        }));
+      if (results.length > 0) {
+        return jsonResponse({ results }, 200, { "Cache-Control": "public, max-age=120, s-maxage=300" });
+      }
+    }
+  } catch {
+    // fall through to iTunes
+  }
+
+  // 2. Fallback: Apple iTunes Search API
   try {
     const res = await fetch(
       `https://itunes.apple.com/search?media=music&entity=song&limit=6&term=${encodeURIComponent(q)}`
@@ -1981,6 +2020,7 @@ async function handleJukeboxSearch(request: Request, url: URL): Promise<Response
         trackId?: number;
         trackName?: string;
         artistName?: string;
+        primaryGenreName?: string;
         artworkUrl100?: string;
         previewUrl?: string;
         trackViewUrl?: string;
@@ -1995,7 +2035,8 @@ async function handleJukeboxSearch(request: Request, url: URL): Promise<Response
         artist: String(r.artistName).slice(0, 80),
         thumb: String(r.artworkUrl100 || "").replace("100x100bb", "200x200bb"),
         previewUrl: String(r.previewUrl || ""),
-        url: String(r.trackViewUrl || `https://music.apple.com/`)
+        url: String(r.trackViewUrl || `https://music.apple.com/`),
+        genre: String(r.primaryGenreName || "").slice(0, 32)
       }));
     return jsonResponse({ results }, 200, { "Cache-Control": "public, max-age=120, s-maxage=300" });
   } catch {
@@ -2302,10 +2343,10 @@ async function handleJukebox(
 
     if (parsedBody.data.itunesTrackId) {
       const tid = String(parsedBody.data.itunesTrackId).trim();
-      if (!/^\d{4,16}$/.test(tid)) {
+      if (!/^(?:dz-)?\d{4,16}$/.test(tid)) {
         return jsonResponse({ error: "Invalid song selection." }, 400);
       }
-      const looked = await lookupItunesTrack(tid);
+      const looked = tid.startsWith("dz-") ? null : await lookupItunesTrack(tid);
       if (looked) {
         provider = "itunes";
         trackId = looked.trackId;
@@ -2317,7 +2358,7 @@ async function handleJukebox(
           genre: looked.genre
         };
       } else {
-        // Fallback when Apple rate-limits Cloudflare datacenter IPs: strictly validate Apple-owned URLs
+        // Deezer or Apple fallback: strictly validate Apple or Deezer CDN URLs
         const cTitle = String(parsedBody.data.title || "").replace(/<[^>]*>/g, "").trim().slice(0, 120);
         const cArtist = String(parsedBody.data.artist || "").replace(/<[^>]*>/g, "").trim().slice(0, 80);
         if (!cTitle || !cArtist) {
@@ -2326,9 +2367,9 @@ async function handleJukebox(
         const safePreview = (() => {
           try {
             const u = new URL(String(parsedBody.data.previewUrl || ""));
-            return u.protocol === "https:" && u.hostname === "audio-ssl.itunes.apple.com"
-              ? u.toString().slice(0, 360)
-              : "";
+            const okHost =
+              u.hostname === "audio-ssl.itunes.apple.com" || u.hostname.endsWith(".dzcdn.net");
+            return u.protocol === "https:" && okHost ? u.toString().slice(0, 360) : "";
           } catch {
             return "";
           }
@@ -2336,19 +2377,24 @@ async function handleJukebox(
         const safeView = (() => {
           try {
             const u = new URL(String(parsedBody.data.viewUrl || ""));
-            return u.protocol === "https:" && (u.hostname === "music.apple.com" || u.hostname === "itunes.apple.com")
+            const okHost =
+              u.hostname === "music.apple.com" ||
+              u.hostname === "itunes.apple.com" ||
+              u.hostname === "www.deezer.com" ||
+              u.hostname === "deezer.com";
+            return u.protocol === "https:" && okHost
               ? u.toString().slice(0, 300)
-              : "https://music.apple.com/";
+              : "https://www.deezer.com/";
           } catch {
-            return "https://music.apple.com/";
+            return "https://www.deezer.com/";
           }
         })();
         const safeThumb = (() => {
           try {
             const u = new URL(String(parsedBody.data.thumb || ""));
-            return u.protocol === "https:" && u.hostname.endsWith(".mzstatic.com")
-              ? u.toString().slice(0, 300)
-              : "";
+            const okHost =
+              u.hostname.endsWith(".mzstatic.com") || u.hostname.endsWith(".dzcdn.net");
+            return u.protocol === "https:" && okHost ? u.toString().slice(0, 300) : "";
           } catch {
             return "";
           }
