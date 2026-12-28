@@ -457,13 +457,13 @@ function StoriesChapterRoom({
 }) {
   return (
     <div className="stories-room">
-      <header className="room-intro room-intro-center">
-        <p className="room-kicker">
+      <header className="room-hero">
+        <p className="room-eyebrow">
           <CategoryIcon category="salt & stories." size={15} />
-          <span>salt &amp; stories. · short fiction</span>
+          <span>SHORT FICTION · SALT &amp; STORIES.</span>
         </p>
         <h1 className="room-title">Stories &amp; little worlds</h1>
-        <p className="room-lead">
+        <p className="room-tagline">
           Short stories, half-true fictions, and chapters best read slowly.
         </p>
       </header>
@@ -680,13 +680,13 @@ function FramesGalleryRoom({
 }) {
   return (
     <div className="frames-gallery-stage">
-      <header className="room-intro room-intro-center">
-        <p className="room-kicker">
+      <header className="room-hero">
+        <p className="room-eyebrow">
           <CategoryIcon category="salt & frames." size={15} />
-          <span>salt &amp; frames. · photography</span>
+          <span>PHOTOGRAPHY · SALT &amp; FRAMES.</span>
         </p>
         <h1 className="room-title">Photographs &amp; small moments</h1>
-        <p className="room-lead">
+        <p className="room-tagline">
           Light, places, and quiet frames worth keeping.
         </p>
       </header>
