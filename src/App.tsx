@@ -14,6 +14,7 @@ import { SectionGreeter } from "./components/SectionGreeter";
 import { DepixelHeading } from "./components/DepixelHeading";
 import { LatestTicket } from "./components/LatestTicket";
 import { CategoriesSection } from "./components/CategoriesSection";
+import { HomeFramesStrip } from "./components/HomeFramesStrip";
 import { EssayArchive } from "./components/EssayArchive";
 import { CATEGORY_SLUGS, categoryFromPathname } from "./utils/routes";
 import { SiteFooter } from "./components/SiteFooter";
@@ -727,6 +728,12 @@ export function App() {
           daylight={daylight}
           isNight={isNight}
           onSelectCategory={(cat) => navigateTo(cat)}
+        />
+
+        {/* Hanging Polaroid Clothesline Preview for salt & frames. */}
+        <HomeFramesStrip
+          essays={essays}
+          onOpenFrames={() => navigateTo("salt & frames.")}
         />
 
         {/* 04. Leave a song for someone (lazy-loaded) */}

@@ -11,6 +11,7 @@ import { TerminalIcon, type TerminalIconHandle } from "@animateicons/react/lucid
 import { CATEGORY_TILES, type Category, type Essay } from "../data/essays";
 import { ArrowIcon, CategoryIcon, DayNightIcon, SunIcon } from "./SilkyIcons";
 import { ItalicGlide } from "./ItalicGlide";
+import { ProtectedPhoto } from "./ProtectedPhoto";
 import { RichBody } from "./RichBody";
 import { sound } from "../utils/sound";
 
@@ -688,7 +689,6 @@ function FramesGalleryRoom({
   onOpenEssay: (essay: Essay) => void;
 }) {
   const [pins, setPins] = useState<SyncedPinterestPin[]>([]);
-  const [boardUrl, setBoardUrl] = useState("");
   const [pinsLoaded, setPinsLoaded] = useState(false);
 
   useEffect(() => {
@@ -698,7 +698,6 @@ function FramesGalleryRoom({
       .then((data) => {
         if (!alive || !data) return;
         if (Array.isArray(data.pins)) setPins(data.pins);
-        if (typeof data.sourceUrl === "string") setBoardUrl(data.sourceUrl);
       })
       .catch(() => {})
       .finally(() => {
@@ -713,28 +712,12 @@ function FramesGalleryRoom({
 
   return (
     <div className="frames-gallery-stage">
-      <header className="room-hero">
+      <header className="ink-gallery-header">
         <p className="room-eyebrow">
           <CategoryIcon category="salt & frames." size={15} />
-          <span>SALT &amp; FRAMES.</span>
+          <span>salt &amp; frames.</span>
         </p>
-        <h1 className="room-title">Photographs &amp; small moments</h1>
-        <p className="room-tagline">
-          Light, places, and quiet frames worth keeping.
-          {boardUrl && pins.length > 0 && (
-            <>
-              {" "}
-              <a
-                href={boardUrl}
-                target="_blank"
-                rel="noreferrer"
-                style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: "3px" }}
-              >
-                Synced with Pinterest ↗
-              </a>
-            </>
-          )}
-        </p>
+        <h1 className="ink-gallery-title">salt &amp; frames.</h1>
       </header>
 
       {!hasAnyFrames && pinsLoaded ? (
@@ -767,15 +750,12 @@ function FramesGalleryRoom({
                 }}
               >
                 {photo && (
-                  <div className="frames-photo-wrap">
-                    <img
-                      src={photo.src}
-                      alt={photo.alt || essay.title}
-                      className="frames-photo-img"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  </div>
+                  <ProtectedPhoto
+                    src={photo.src}
+                    alt={photo.alt || essay.title}
+                    className="frames-photo-wrap"
+                    imgClassName="frames-photo-img"
+                  />
                 )}
                 <div className="frames-photo-meta">
                   <span className="frames-photo-date">{essay.date}</span>
@@ -789,35 +769,27 @@ function FramesGalleryRoom({
           })}
 
           {pins.map((pin, idx) => (
-            <motion.a
+            <motion.figure
               key={`pin-${pin.id}`}
-              href={pin.pinUrl}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={pin.title || "Open photograph on Pinterest"}
               className="frames-photo-card frames-pin-card"
               data-hl="sage"
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, delay: Math.min(idx * 0.04, 0.2), ease: [0.22, 1, 0.36, 1] }}
+              onContextMenu={(e) => e.preventDefault()}
             >
-              <div className="frames-photo-wrap">
-                <img
-                  src={pin.imageUrl}
-                  alt={pin.title || "Photograph"}
-                  className="frames-photo-img"
-                  loading="lazy"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                />
-              </div>
+              <ProtectedPhoto
+                src={pin.imageUrl}
+                alt={pin.title || "Photograph"}
+                className="frames-photo-wrap"
+                imgClassName="frames-photo-img"
+              />
               {pin.date && (
-                <div className="frames-pin-foot">
+                <figcaption className="frames-pin-foot">
                   <span>{pin.date}</span>
-                  <span aria-hidden="true">↗</span>
-                </div>
+                </figcaption>
               )}
-            </motion.a>
+            </motion.figure>
           ))}
         </div>
       )}

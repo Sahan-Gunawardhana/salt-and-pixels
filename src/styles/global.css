@@ -12627,13 +12627,17 @@ html[data-sheet-open] .shelf-room {
 
 .frames-photo-card {
   display: block;
+  margin: 0 0 42px;
   break-inside: avoid;
-  margin-bottom: 42px;
   cursor: pointer;
   outline: none;
   text-decoration: none;
   color: inherit;
   transition: opacity 0.35s var(--ease-apple);
+}
+
+.frames-pin-card {
+  cursor: default;
 }
 
 .frames-pin-foot {
@@ -12650,6 +12654,197 @@ html[data-sheet-open] .shelf-room {
 
 .frames-pin-card:hover .frames-pin-foot {
   opacity: 1;
+}
+
+/* Protected non-downloadable photographs + screenshot/print blackout curtain */
+.protected-photo-box {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.protected-photo-img {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+
+.protected-photo-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: transparent;
+  -webkit-touch-callout: none;
+}
+
+.protected-photo-blackout {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #000000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.06s linear;
+}
+
+.protected-photo-box.is-blackout .protected-photo-blackout {
+  opacity: 1;
+}
+
+@media print {
+  .protected-photo-box {
+    background: #000000 !important;
+  }
+  .protected-photo-img {
+    opacity: 0 !important;
+    visibility: hidden !important;
+  }
+  .protected-photo-blackout {
+    opacity: 1 !important;
+  }
+}
+
+/* Home Page Hanging Polaroid Clothesline for salt & frames. */
+.section-frames-home {
+  padding-top: 24px;
+  padding-bottom: 52px;
+}
+
+.frames-home-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 26px;
+}
+
+.frames-home-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-pixel);
+  font-size: 0.84rem;
+  letter-spacing: 0.04em;
+  color: var(--hl-sage-ink, var(--ink));
+}
+
+.frames-home-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: none;
+  padding: 6px 0;
+  font-family: var(--font-pixel);
+  font-size: 0.78rem;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.25s ease, transform 0.25s var(--ease-apple);
+}
+
+.frames-home-more:hover {
+  color: var(--ink);
+  transform: translate3d(3px, 0, 0);
+}
+
+.frames-clothesline-stage {
+  position: relative;
+  padding-top: 18px;
+}
+
+.frames-clothesline-wire {
+  position: absolute;
+  top: 24px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  border-top: 1.5px dashed color-mix(in srgb, var(--ink) 22%, transparent);
+  pointer-events: none;
+}
+
+.frames-clothesline-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 26px;
+  flex-wrap: wrap;
+  padding: 6px 8px 14px;
+}
+
+.frames-polaroid {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 196px;
+  padding: 10px 10px 26px;
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+  border-radius: 6px;
+  background: var(--paper-elevated, #fffdf8);
+  box-shadow: 0 10px 24px -14px rgba(24, 20, 14, 0.28);
+  cursor: pointer;
+  transform: rotate(var(--tilt, 0deg));
+  transform-origin: 50% 0%;
+  transition: transform 0.45s var(--ease-apple), box-shadow 0.45s var(--ease-apple);
+}
+
+.frames-polaroid:hover {
+  transform: rotate(0deg) translate3d(0, -6px, 0);
+  box-shadow: 0 18px 34px -16px rgba(24, 20, 14, 0.34);
+  z-index: 4;
+}
+
+.frames-pixel-pin {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.16));
+}
+
+.frames-polaroid-photo {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 3px;
+  background: var(--paper-warm);
+}
+
+.frames-polaroid-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.frames-polaroid-date {
+  margin-top: 9px;
+  font-family: var(--font-pixel);
+  font-size: 0.66rem;
+  color: var(--subtle);
+  text-align: center;
+  letter-spacing: 0.03em;
+}
+
+@media (max-width: 720px) {
+  .frames-clothesline-row {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    gap: 18px;
+    padding: 12px 4px 18px;
+  }
+
+  .frames-polaroid {
+    flex: 0 0 176px;
+    scroll-snap-align: center;
+  }
 }
 
 .frames-gallery-grid:has(.frames-photo-card:hover) .frames-photo-card:not(:hover) {
