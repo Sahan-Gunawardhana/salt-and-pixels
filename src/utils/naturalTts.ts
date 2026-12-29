@@ -16,12 +16,12 @@ interface VoiceProfile {
 }
 
 const ROOM_VOICE_PROFILES: Record<Category, VoiceProfile> = {
-  "salt & ink.": { speaker: "stella", rate: 0.87, pauseMs: 560, isPoetry: true },
-  "salt & stories.": { speaker: "angus", rate: 0.90, pauseMs: 460 },
-  "salt & silence.": { speaker: "orion", rate: 0.88, pauseMs: 520 },
-  "salt & curiosity.": { speaker: "athena", rate: 0.91, pauseMs: 420 },
-  "salt & frames.": { speaker: "luna", rate: 0.89, pauseMs: 460 },
-  "salt & static.": { speaker: "arcas", rate: 0.93, pauseMs: 380 }
+  "salt & ink.": { speaker: "stella", rate: 0.82, pauseMs: 650, isPoetry: true },
+  "salt & stories.": { speaker: "angus", rate: 0.85, pauseMs: 520 },
+  "salt & silence.": { speaker: "orion", rate: 0.83, pauseMs: 600 },
+  "salt & curiosity.": { speaker: "athena", rate: 0.86, pauseMs: 460 },
+  "salt & frames.": { speaker: "luna", rate: 0.84, pauseMs: 520 },
+  "salt & static.": { speaker: "arcas", rate: 0.88, pauseMs: 420 }
 };
 
 function cleanSpokenBlock(raw: string, isPoetry = false): string {
@@ -32,7 +32,12 @@ function cleanSpokenBlock(raw: string, isPoetry = false): string {
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/^>\s*/gm, "")
     .replace(/^#{1,6}\s*/gm, "")
-    .replace(/[*_`~]/g, "");
+    .replace(/[*_`~]/g, "")
+    // Convert em-dashes, semicolons, and ellipses into clean punctuation pauses TTS respects
+    .replace(/\s*[—–]\s*/g, ", ")
+    .replace(/\s*--\s*/g, ", ")
+    .replace(/\.\.\.|…/g, ". ")
+    .replace(/;/g, ", ");
 
   if (isPoetry) {
     // Preserve gentle poetic line pauses instead of running lines together
@@ -40,7 +45,7 @@ function cleanSpokenBlock(raw: string, isPoetry = false): string {
       .split(/\n+/)
       .map((line) => line.trim())
       .filter(Boolean)
-      .map((line) => (/[.!?,;:—]$/.test(line) ? line : `${line},`))
+      .map((line) => (/[.!?,;:]$/.test(line) ? line : `${line}.`))
       .join(" ");
   }
 
@@ -52,7 +57,8 @@ export function buildSpeechChunks(
   body: string[],
   isPoetry = false
 ): string[] {
-  const MAX_CHUNK = 420;
+  // Shorter natural beats (1–2 sentences) so punctuation breathes instead of being rushed
+  const MAX_CHUNK = isPoetry ? 180 : 240;
   const paragraphs = [title.trim(), ...body.map((b) => cleanSpokenBlock(b, isPoetry))].filter(Boolean);
   const chunks: string[] = [];
 
@@ -61,14 +67,16 @@ export function buildSpeechChunks(
       chunks.push(para);
       continue;
     }
-    // Split long paragraphs along sentence boundaries
+    // Split along sentence boundaries so every period gets a real human pause
     const sentences = para.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [para];
     let buf = "";
     for (const s of sentences) {
-      const next = buf ? `${buf} ${s.trim()}` : s.trim();
+      const piece = s.trim();
+      if (!piece) continue;
+      const next = buf ? `${buf} ${piece}` : piece;
       if (next.length > MAX_CHUNK && buf) {
         chunks.push(buf);
-        buf = s.trim();
+        buf = piece;
       } else {
         buf = next;
       }
@@ -209,21 +217,27 @@ export class NaturalTtsPlayer {
       this.audio = new Audio();
     }
     const audio = this.audio;
-    // Preserve warm pitch while slowing Aura-1 from brisk assistant pace to calm storytelling
-    const audioWithPitch = audio as HTMLAudioElement & {
-      preservesPitch?: boolean;
-      mozPreservesPitch?: boolean;
-      webkitPreservesPitch?: boolean;
+    // Set defaultPlaybackRate BEFORE src so Safari/Chrome never reset playbackRate back to 1.0!
+    const applyPace = () => {
+      const audioWithPitch = audio as HTMLAudioElement & {
+        preservesPitch?: boolean;
+        mozPreservesPitch?: boolean;
+        webkitPreservesPitch?: boolean;
+      };
+      audioWithPitch.preservesPitch = true;
+      audioWithPitch.mozPreservesPitch = true;
+      audioWithPitch.webkitPreservesPitch = true;
+      audio.defaultPlaybackRate = this.profile.rate;
+      audio.playbackRate = this.profile.rate;
     };
-    audioWithPitch.preservesPitch = true;
-    audioWithPitch.mozPreservesPitch = true;
-    audioWithPitch.webkitPreservesPitch = true;
-    audio.playbackRate = this.profile.rate;
+    applyPace();
+    audio.onloadedmetadata = applyPace;
+    audio.onplay = applyPace;
 
     audio.onended = () => {
       if (runId !== this.runId) return;
-      // Natural breath pause: slightly longer after the title, warm rhythm between paragraphs
-      const gapMs = idx === 0 ? Math.max(620, this.profile.pauseMs + 140) : this.profile.pauseMs;
+      // Natural breath pause: longer after the title, calm rhythm between beats/stanzas
+      const gapMs = idx === 0 ? Math.max(760, this.profile.pauseMs + 200) : this.profile.pauseMs;
       this.pauseTimer = window.setTimeout(() => {
         this.pauseTimer = null;
         if (runId === this.runId) {
@@ -236,10 +250,10 @@ export class NaturalTtsPlayer {
       this.speakWithBrowserFallback(idx, runId);
     };
     audio.src = blobUrl;
-    audio.playbackRate = this.profile.rate;
+    applyPace();
     try {
       await audio.play();
-      audio.playbackRate = this.profile.rate;
+      applyPace();
       if (runId === this.runId) this.emit("playing");
     } catch {
       if (runId === this.runId) this.speakWithBrowserFallback(idx, runId);

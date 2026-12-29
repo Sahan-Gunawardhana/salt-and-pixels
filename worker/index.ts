@@ -3156,7 +3156,38 @@ async function handleTts(request: Request, url: URL, env: Env, clientIp: string)
   const rawSpeaker = String(parsed.data.speaker || "stella").toLowerCase().trim();
   const speaker = allowedSpeakers.has(rawSpeaker) ? rawSpeaker : "stella";
 
-  // 1. Primary: Deepgram Aura-1 neural TTS on Cloudflare Workers AI (warm, natural human cadence)
+  const aura2Speakers: Record<string, string> = {
+    stella: "helena",
+    angus: "apollo",
+    orion: "orpheus",
+    athena: "athena",
+    luna: "thalia",
+    arcas: "arcas"
+  };
+
+  // 1. Primary: Deepgram Aura-2 English (richer, more natural prosody & punctuation pacing)
+  try {
+    const aura2Speaker = aura2Speakers[speaker] || "helena";
+    const aura2 = await env.AI.run("@cf/deepgram/aura-2-en", {
+      text,
+      speaker: aura2Speaker
+    });
+    if (aura2 instanceof ReadableStream || aura2 instanceof Uint8Array || aura2 instanceof ArrayBuffer) {
+      return new Response(aura2 as BodyInit, {
+        status: 200,
+        headers: {
+          "Content-Type": "audio/mpeg",
+          "Cache-Control": "private, max-age=3600",
+          "X-Content-Type-Options": "nosniff",
+          "X-TTS-Engine": "aura-2-en"
+        }
+      });
+    }
+  } catch (err) {
+    console.log("[tts:aura-2-en] fallback to aura-1", String(err));
+  }
+
+  // 2. Fallback: Deepgram Aura-1 neural TTS on Cloudflare Workers AI
   try {
     const aura = await env.AI.run("@cf/deepgram/aura-1", {
       text,
