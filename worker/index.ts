@@ -2986,6 +2986,127 @@ async function handleAdminRoutes(
     return jsonResponse({ source: normalizedSource });
   }
 
+  if (url.pathname === "/api/admin/proofread" && request.method === "POST") {
+    const parsed = await readBoundedJson<{
+      title?: unknown;
+      excerpt?: unknown;
+      bodyText?: unknown;
+    }>(request, 24_576);
+    if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
+
+    const title = String(parsed.data.title || "").slice(0, 200);
+    const excerpt = String(parsed.data.excerpt || "").slice(0, 320);
+    const bodyText = String(parsed.data.bodyText || "").slice(0, 20_000);
+
+    if (!title.trim() && !excerpt.trim() && !bodyText.trim()) {
+      return jsonResponse({ error: "Write something first." }, 400);
+    }
+
+    // Protect code blocks and image markdown lines so AI never alters them
+    const placeholders: string[] = [];
+    const shield = (text: string) =>
+      text
+        .replace(/```[\s\S]*?```/g, (m) => {
+          const idx = placeholders.push(m) - 1;
+          return `[[PROTECTED_${idx}]]`;
+        })
+        .replace(/^!\[[^\]]*\]\([^)]*\)$/gm, (m) => {
+          const idx = placeholders.push(m) - 1;
+          return `[[PROTECTED_${idx}]]`;
+        });
+    const unshield = (text: string) =>
+      text.replace(/\[\[PROTECTED_(\d+)\]\]/g, (_m, n) => placeholders[Number(n)] ?? _m);
+
+    const localFix = (input: string) => {
+      const map: Record<string, string> = {
+        cant: "can't",
+        dont: "don't",
+        wont: "won't",
+        didnt: "didn't",
+        doesnt: "doesn't",
+        isnt: "isn't",
+        arent: "aren't",
+        wasnt: "wasn't",
+        werent: "weren't",
+        havent: "haven't",
+        hasnt: "hasn't",
+        hadnt: "hadn't",
+        wouldnt: "wouldn't",
+        couldnt: "couldn't",
+        shouldnt: "shouldn't",
+        im: "I'm",
+        ive: "I've",
+        youre: "you're",
+        theyre: "they're",
+        thats: "that's",
+        theres: "there's",
+        heres: "here's",
+        whats: "what's",
+        whos: "who's",
+        lets: "let's"
+      };
+      return input.replace(/\b([a-zA-Z]+)\b/g, (word) => {
+        const lower = word.toLowerCase();
+        const rep = map[lower];
+        if (!rep) return word;
+        if (rep.startsWith("I'")) return rep;
+        return word[0] === word[0].toUpperCase()
+          ? rep[0].toUpperCase() + rep.slice(1)
+          : rep;
+      });
+    };
+
+    const shieldedBody = shield(bodyText);
+
+    if (!env.AI) {
+      return jsonResponse({
+        title: localFix(title),
+        excerpt: localFix(excerpt),
+        bodyText: unshield(localFix(shieldedBody)),
+        engine: "local"
+      });
+    }
+
+    const proofreadOne = async (text: string, maxTokens: number): Promise<string> => {
+      if (!text.trim()) return text;
+      try {
+        const res = (await env.AI!.run("@cf/meta/llama-3.1-8b-instruct-fast", {
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are a gentle copy-editor for a personal blog. Fix ONLY spelling typos, missing apostrophes/contractions (e.g. cant -> can't, dont -> don't, im -> I'm, its vs it's, were vs we're), and obvious punctuation errors. NEVER rewrite sentences, NEVER change the author's voice, tone, slang, or lowercase aesthetic, NEVER add or remove line breaks or paragraphs, and NEVER touch markdown markers (>, ##, !, -, ---) or [[PROTECTED_N]] tokens. Return ONLY the corrected text with zero commentary."
+            },
+            { role: "user", content: text }
+          ],
+          max_tokens: maxTokens,
+          temperature: 0.05
+        })) as { response?: string } | null;
+        const out = String(res?.response || "").trim();
+        // Guard against hallucinated chatter or truncation
+        if (out && out.length >= text.trim().length * 0.65 && out.length <= text.trim().length * 1.35) {
+          return out;
+        }
+      } catch {
+        // fall through to localFix
+      }
+      return localFix(text);
+    };
+
+    const [fixedTitle, fixedExcerpt, fixedBody] = await Promise.all([
+      proofreadOne(title, 120),
+      proofreadOne(excerpt, 180),
+      proofreadOne(shieldedBody, Math.min(2048, Math.max(256, Math.ceil(shieldedBody.length / 2))))
+    ]);
+
+    return jsonResponse({
+      title: fixedTitle,
+      excerpt: fixedExcerpt,
+      bodyText: unshield(fixedBody),
+      engine: "ai"
+    });
+  }
+
   return jsonResponse({ error: "Not found." }, 404);
 }
 

@@ -357,6 +357,12 @@ export function AdminCmsPage({
   const [resettingVisitors, setResettingVisitors] = useState(false);
   const [pinterestSource, setPinterestSource] = useState("");
   const [savingPinterest, setSavingPinterest] = useState(false);
+  const [proofreading, setProofreading] = useState(false);
+  const [undoSnapshot, setUndoSnapshot] = useState<{
+    title: string;
+    excerpt: string;
+    bodyText: string;
+  } | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ key: number; kind: "ok" | "err"; text: string } | null>(
     null
   );
@@ -562,6 +568,83 @@ export function AdminCmsPage({
     } finally {
       setSavingPinterest(false);
     }
+  };
+
+  const handleProofread = async () => {
+    if (!token || proofreading) return;
+    if (!draft.title.trim() && !draft.excerpt.trim() && !draft.bodyText.trim()) {
+      showStatus("err", "Write something first to proofread.");
+      return;
+    }
+    setProofreading(true);
+    sound.playTabTick();
+    try {
+      const res = await fetch("/api/admin/proofread", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          title: draft.title,
+          excerpt: draft.excerpt,
+          bodyText: draft.bodyText
+        })
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        title?: string;
+        excerpt?: string;
+        bodyText?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        showStatus("err", data.error || "Couldn't proofread right now.");
+        return;
+      }
+      const nextTitle = typeof data.title === "string" ? data.title : draft.title;
+      const nextExcerpt = typeof data.excerpt === "string" ? data.excerpt : draft.excerpt;
+      const nextBody = typeof data.bodyText === "string" ? data.bodyText : draft.bodyText;
+
+      if (
+        nextTitle === draft.title &&
+        nextExcerpt === draft.excerpt &&
+        nextBody === draft.bodyText
+      ) {
+        showStatus("ok", "Looks clean already!");
+        return;
+      }
+
+      setUndoSnapshot({
+        title: draft.title,
+        excerpt: draft.excerpt,
+        bodyText: draft.bodyText
+      });
+      setDraft((d) => ({
+        ...d,
+        title: nextTitle,
+        excerpt: nextExcerpt,
+        bodyText: nextBody
+      }));
+      sound.playCopyChime();
+      showStatus("ok", "Proofread done — click Undo to revert anytime.");
+    } catch {
+      showStatus("err", "Couldn't reach the server.");
+    } finally {
+      setProofreading(false);
+    }
+  };
+
+  const handleUndoProofread = () => {
+    if (!undoSnapshot) return;
+    sound.playTabTick();
+    setDraft((d) => ({
+      ...d,
+      title: undoSnapshot.title,
+      excerpt: undoSnapshot.excerpt,
+      bodyText: undoSnapshot.bodyText
+    }));
+    setUndoSnapshot(null);
+    showStatus("ok", "Restored original draft.");
   };
 
   const handleResetVisitors = async () => {
@@ -1536,6 +1619,25 @@ export function AdminCmsPage({
                   <button type="button" className="cms-tool-btn" onClick={() => insertBlock("---")}>
                     · · ·
                   </button>
+                  <button
+                    type="button"
+                    className="cms-tool-btn is-photo-btn"
+                    disabled={proofreading}
+                    onClick={handleProofread}
+                    title="Fix typos & contractions without changing your voice"
+                  >
+                    {proofreading ? "Proofreading..." : "✦ Proofread"}
+                  </button>
+                  {undoSnapshot && (
+                    <button
+                      type="button"
+                      className="cms-tool-btn"
+                      onClick={handleUndoProofread}
+                      title="Restore draft before proofreading"
+                    >
+                      Undo
+                    </button>
+                  )}
                   <span className="cms-tool-hint">
                     {words > 0 ? `${words} words · ~${estMins} min` : "Date & issue auto-set"}
                   </span>
