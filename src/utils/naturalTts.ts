@@ -16,12 +16,12 @@ interface VoiceProfile {
 }
 
 const ROOM_VOICE_PROFILES: Record<Category, VoiceProfile> = {
-  "salt & ink.": { speaker: "stella", rate: 0.82, pauseMs: 650, isPoetry: true },
-  "salt & stories.": { speaker: "angus", rate: 0.85, pauseMs: 520 },
-  "salt & silence.": { speaker: "orion", rate: 0.83, pauseMs: 600 },
-  "salt & curiosity.": { speaker: "athena", rate: 0.86, pauseMs: 460 },
-  "salt & frames.": { speaker: "luna", rate: 0.84, pauseMs: 520 },
-  "salt & static.": { speaker: "arcas", rate: 0.88, pauseMs: 420 }
+  "salt & ink.": { speaker: "stella", rate: 0.94, pauseMs: 180, isPoetry: true },
+  "salt & stories.": { speaker: "angus", rate: 0.96, pauseMs: 140 },
+  "salt & silence.": { speaker: "orion", rate: 0.94, pauseMs: 180 },
+  "salt & curiosity.": { speaker: "athena", rate: 0.96, pauseMs: 140 },
+  "salt & frames.": { speaker: "luna", rate: 0.95, pauseMs: 160 },
+  "salt & static.": { speaker: "arcas", rate: 0.97, pauseMs: 120 }
 };
 
 function cleanSpokenBlock(raw: string, isPoetry = false): string {
@@ -33,20 +33,19 @@ function cleanSpokenBlock(raw: string, isPoetry = false): string {
     .replace(/^>\s*/gm, "")
     .replace(/^#{1,6}\s*/gm, "")
     .replace(/[*_`~]/g, "")
-    // Convert em-dashes, semicolons, and ellipses into clean punctuation pauses TTS respects
     .replace(/\s*[—–]\s*/g, ", ")
-    .replace(/\s*--\s*/g, ", ")
-    .replace(/\.\.\.|…/g, ". ")
-    .replace(/;/g, ", ");
+    .replace(/\s*--\s*/g, ", ");
 
   if (isPoetry) {
-    // Preserve gentle poetic line pauses instead of running lines together
+    // Keep natural enjambment without forcing hard stops on every line;
+    // end the stanza softly so Aura-2 delivers a natural falling cadence.
     cleaned = cleaned
       .split(/\n+/)
       .map((line) => line.trim())
       .filter(Boolean)
-      .map((line) => (/[.!?,;:]$/.test(line) ? line : `${line}.`))
-      .join(" ");
+      .join(", ");
+    if (!/[.!?]$/.test(cleaned)) cleaned += ".";
+    return cleaned.replace(/,\s*,/g, ",").replace(/\s+/g, " ").trim();
   }
 
   return cleaned.replace(/\s+/g, " ").trim();
@@ -57,32 +56,51 @@ export function buildSpeechChunks(
   body: string[],
   isPoetry = false
 ): string[] {
-  // Shorter natural beats (1–2 sentences) so punctuation breathes instead of being rushed
-  const MAX_CHUNK = isPoetry ? 180 : 240;
-  const paragraphs = [title.trim(), ...body.map((b) => cleanSpokenBlock(b, isPoetry))].filter(Boolean);
+  // Send cohesive multi-paragraph sections (up to ~900 chars) so Aura-2 controls
+  // natural pitch contour, continuous flow, and a warm wholesome ending natively.
+  const MAX_CHUNK = 900;
+  const paragraphs = body.map((b) => cleanSpokenBlock(b, isPoetry)).filter(Boolean);
   const chunks: string[] = [];
 
+  const cleanTitle = title.trim();
+  if (cleanTitle) {
+    chunks.push(/[.!?]$/.test(cleanTitle) ? cleanTitle : `${cleanTitle}.`);
+  }
+
+  let current = "";
   for (const para of paragraphs) {
-    if (para.length <= MAX_CHUNK) {
-      chunks.push(para);
+    if (para.length > MAX_CHUNK) {
+      if (current) {
+        chunks.push(current);
+        current = "";
+      }
+      const sentences = para.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [para];
+      let buf = "";
+      for (const s of sentences) {
+        const piece = s.trim();
+        if (!piece) continue;
+        const next = buf ? `${buf} ${piece}` : piece;
+        if (next.length > MAX_CHUNK && buf) {
+          chunks.push(buf);
+          buf = piece;
+        } else {
+          buf = next;
+        }
+      }
+      if (buf) chunks.push(buf);
       continue;
     }
-    // Split along sentence boundaries so every period gets a real human pause
-    const sentences = para.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [para];
-    let buf = "";
-    for (const s of sentences) {
-      const piece = s.trim();
-      if (!piece) continue;
-      const next = buf ? `${buf} ${piece}` : piece;
-      if (next.length > MAX_CHUNK && buf) {
-        chunks.push(buf);
-        buf = piece;
-      } else {
-        buf = next;
-      }
+
+    const combined = current ? `${current}\n\n${para}` : para;
+    if (combined.length <= MAX_CHUNK) {
+      current = combined;
+    } else {
+      if (current) chunks.push(current);
+      current = para;
     }
-    if (buf) chunks.push(buf);
   }
+  if (current) chunks.push(current);
+
   return chunks;
 }
 
@@ -200,9 +218,12 @@ export class NaturalTtsPlayer {
     this.index = idx;
     this.emit("loading");
 
-    // Pre-fetch the next chunk in parallel so transitions feel seamless
+    // Pre-fetch the next 2 chunks in parallel so transitions never wait on the network
     if (idx + 1 < this.chunks.length) {
       void this.fetchChunkAudio(idx + 1, runId);
+    }
+    if (idx + 2 < this.chunks.length) {
+      void this.fetchChunkAudio(idx + 2, runId);
     }
 
     const blobUrl = await this.fetchChunkAudio(idx, runId);
@@ -236,8 +257,8 @@ export class NaturalTtsPlayer {
 
     audio.onended = () => {
       if (runId !== this.runId) return;
-      // Natural breath pause: longer after the title, calm rhythm between beats/stanzas
-      const gapMs = idx === 0 ? Math.max(760, this.profile.pauseMs + 200) : this.profile.pauseMs;
+      // Subtle breath gap (each MP3 already has natural trailing silence)
+      const gapMs = idx === 0 ? 320 : this.profile.pauseMs;
       this.pauseTimer = window.setTimeout(() => {
         this.pauseTimer = null;
         if (runId === this.runId) {

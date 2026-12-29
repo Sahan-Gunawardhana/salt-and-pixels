@@ -3124,16 +3124,17 @@ async function handleTts(request: Request, url: URL, env: Env, clientIp: string)
     });
   }
 
-  const parsed = await readBoundedJson<{ text?: unknown; speaker?: unknown }>(request, 2048);
+  const parsed = await readBoundedJson<{ text?: unknown; speaker?: unknown }>(request, 4096);
   if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
 
   const text = String(parsed.data.text || "")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/[#*_>`~]/g, " ")
-    .replace(/\s+/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
     .trim()
-    .slice(0, 650);
+    .slice(0, 1400);
 
   if (text.length < 2) {
     return jsonResponse({ error: "Text is required." }, 400);
