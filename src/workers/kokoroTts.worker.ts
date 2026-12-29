@@ -79,7 +79,7 @@ async function loadKokoro(): Promise<KokoroInstance> {
     if (hasGpu) {
       try {
         return (await KokoroTTS.from_pretrained(modelId, {
-          dtype: "q8",
+          dtype: "q4",
           device: "webgpu",
           progress_callback: onProgress
         })) as unknown as KokoroInstance;
@@ -89,7 +89,7 @@ async function loadKokoro(): Promise<KokoroInstance> {
     }
 
     return (await KokoroTTS.from_pretrained(modelId, {
-      dtype: "q8",
+      dtype: "q4",
       device: "wasm",
       progress_callback: onProgress
     })) as unknown as KokoroInstance;

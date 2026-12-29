@@ -188,12 +188,24 @@ export function ReaderSheet({
     };
   }, []);
 
-  // Pre-warm lightweight Kokoro essentials when an article opens (0 MB model download until Listen)
+  // Quietly pre-warm lightweight Kokoro essentials in the background only after the
+  // sheet has finished opening and the browser is idle (never blocks page load)
   useEffect(() => {
     ttsRef.current?.stop();
-    if (essay && FEATURE_READER_TTS) {
-      ttsRef.current?.warmEssentials();
-    }
+    if (!essay || !FEATURE_READER_TTS) return;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return;
+
+    const t = window.setTimeout(() => {
+      if ("requestIdleCallback" in window) {
+        (window as Window & { requestIdleCallback: (cb: () => void) => number }).requestIdleCallback(
+          () => ttsRef.current?.warmEssentials()
+        );
+      } else {
+        ttsRef.current?.warmEssentials();
+      }
+    }, 2200);
+    return () => window.clearTimeout(t);
   }, [essay?.id]);
 
   const handleToggleTts = () => {
