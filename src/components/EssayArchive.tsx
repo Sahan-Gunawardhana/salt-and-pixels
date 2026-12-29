@@ -305,7 +305,9 @@ export function EssayArchive({
     query.trim().length === 0 &&
     activeCategory === "salt & frames.";
   const visibleFrames = showFramesGrid ? validPinterestPins.slice(0, framesLimit) : [];
-  const remainingFrames = Math.max(0, validPinterestPins.length - visibleFrames.length);
+  const remainingFrames = showFramesGrid
+    ? Math.max(0, validPinterestPins.length - visibleFrames.length)
+    : 0;
   const totalCount = essays.length + validPinterestPins.length;
   const shownCount =
     activeCategory === "salt & frames." && query.trim().length === 0
