@@ -101,7 +101,7 @@ interface SiteFooterProps {
   visitorCount: number | null;
   rssCopied: boolean;
   onScrollTo: (sectionId: string) => void;
-  onSelectCategory: (cat: "Everything" | Category) => void;
+  onSelectCategory: (cat: Category) => void;
   onOpenAbout: () => void;
   onOpenStory?: () => void;
   onCopyRss: () => void;
@@ -230,7 +230,6 @@ export function SiteFooter({
                   onClick={() => {
                     sound.playTabTick();
                     onSelectCategory(tile.name);
-                    onScrollTo("writing");
                   }}
                 />
               ))}
@@ -266,7 +265,6 @@ export function SiteFooter({
                 onClick={(e) => {
                   e.preventDefault();
                   sound.playTabTick();
-                  onSelectCategory("Everything");
                   onScrollTo("writing");
                 }}
               >

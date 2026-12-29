@@ -708,6 +708,7 @@ function FramesGalleryRoom({
   const [pinsLoaded, setPinsLoaded] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [lightboxDir, setLightboxDir] = useState<-1 | 1>(1);
+  const [visibleLimit, setVisibleLimit] = useState(12);
   const [dimsMap, setDimsMap] = useState<Record<string, { width: number; height: number }>>({});
   const [failedIds, setFailedIds] = useState<Record<string, true>>({});
   const touchStartXRef = useRef<number | null>(null);
@@ -783,6 +784,8 @@ function FramesGalleryRoom({
     lightboxIdx !== null ? lightboxItems[lightboxIdx] ?? null : null;
 
   const hasAnyFrames = lightboxItems.length > 0;
+  const visibleItems = lightboxItems.slice(0, visibleLimit);
+  const hiddenCount = Math.max(0, lightboxItems.length - visibleItems.length);
 
   return (
     <div className="frames-gallery-stage">
@@ -797,49 +800,67 @@ function FramesGalleryRoom({
       {!hasAnyFrames && pinsLoaded ? (
         <RoomEmptyState category="salt & frames." />
       ) : (
-        <div className="frames-gallery-grid frames-bento-grid">
-          {lightboxItems.map((item, idx) => {
-            const spanClass = computeBentoSpan(dimsMap[item.id], idx);
-            return (
-              <motion.button
-                key={item.id}
+        <>
+          <div className="frames-gallery-grid frames-bento-grid">
+            {visibleItems.map((item, idx) => {
+              const spanClass = computeBentoSpan(dimsMap[item.id], idx);
+              return (
+                <motion.button
+                  key={item.id}
+                  type="button"
+                  className={`frames-photo-card ${spanClass}`}
+                  data-hl="sage"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.4, delay: Math.min(idx * 0.03, 0.2), ease: [0.22, 1, 0.36, 1] }}
+                  onContextMenu={(e) => e.preventDefault()}
+                  onClick={() => {
+                    sound.playTabTick();
+                    if (item.essay) {
+                      onOpenEssay(item.essay);
+                    } else {
+                      setLightboxIdx(idx);
+                    }
+                  }}
+                  aria-label={`View frame ${idx + 1}`}
+                >
+                  <ProtectedPhoto
+                    src={item.src}
+                    alt={item.alt}
+                    className="frames-photo-wrap"
+                    imgClassName="frames-photo-img"
+                    onImageLoad={(dims) =>
+                      setDimsMap((prev) =>
+                        prev[item.id]?.width === dims.width && prev[item.id]?.height === dims.height
+                          ? prev
+                          : { ...prev, [item.id]: dims }
+                      )
+                    }
+                    onImageError={() =>
+                      setFailedIds((prev) => (prev[item.id] ? prev : { ...prev, [item.id]: true }))
+                    }
+                  />
+                </motion.button>
+              );
+            })}
+          </div>
+
+          {hiddenCount > 0 && (
+            <div style={{ display: "flex", justifyContent: "center", margin: "12px 0 64px" }}>
+              <button
                 type="button"
-                className={`frames-photo-card ${spanClass}`}
-                data-hl="sage"
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, delay: Math.min(idx * 0.03, 0.2), ease: [0.22, 1, 0.36, 1] }}
-                onContextMenu={(e) => e.preventDefault()}
+                className="text-cta icon-trigger"
                 onClick={() => {
                   sound.playTabTick();
-                  if (item.essay) {
-                    onOpenEssay(item.essay);
-                  } else {
-                    setLightboxIdx(idx);
-                  }
+                  setVisibleLimit((n) => n + 12);
                 }}
-                aria-label={`View frame ${idx + 1}`}
               >
-                <ProtectedPhoto
-                  src={item.src}
-                  alt={item.alt}
-                  className="frames-photo-wrap"
-                  imgClassName="frames-photo-img"
-                  onImageLoad={(dims) =>
-                    setDimsMap((prev) =>
-                      prev[item.id]?.width === dims.width && prev[item.id]?.height === dims.height
-                        ? prev
-                        : { ...prev, [item.id]: dims }
-                    )
-                  }
-                  onImageError={() =>
-                    setFailedIds((prev) => (prev[item.id] ? prev : { ...prev, [item.id]: true }))
-                  }
-                />
-              </motion.button>
-            );
-          })}
-        </div>
+                <ItalicGlide text={`View more frames (+${hiddenCount})`} />
+                <ArrowIcon size={15} />
+              </button>
+            </div>
+          )}
+        </>
       )}
 
       {/* Full-Viewport Portal Lightbox Viewer with Ambient Aura, Zoom, Swipe & Filmstrip */}

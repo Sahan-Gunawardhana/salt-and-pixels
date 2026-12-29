@@ -21,7 +21,7 @@ const CHAPTERS: Chapter[] = [
   { id: "categories", index: "03", label: "Rooms", hl: "sky" },
   { id: "jukebox", index: "04", label: "Songs", hl: "rose" },
   { id: "note", index: "05", label: "Note", hl: "sage" },
-  { id: "writing", index: "06", label: "Writing", hl: "lavender" },
+  { id: "writing", index: "06", label: "Recents", hl: "lavender" },
   { id: "footer", index: "07", label: "Index", hl: "butter" }
 ];
 

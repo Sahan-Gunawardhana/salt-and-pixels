@@ -91,11 +91,11 @@ const ROOM_GUIDE: Record<
       "Write what you found.\n\n## Add a section heading, or start a line with ! for a margin note."
   },
   "salt & frames.": {
-    layoutName: "Photography gallery",
-    hint: "Drop or upload photographs below — your first photo becomes the gallery cover & Pinterest preview.",
-    titlePlaceholder: "Photo title or place...",
-    excerptPlaceholder: "Camera, place, or a short caption (optional)",
-    bodyPlaceholder: "Use Upload photo or Paste URL above to add photographs.\n\nAdd a short note or story beneath your photos (optional)."
+    layoutName: "Frames",
+    hint: "Upload photos directly here, or sync a Pinterest board from the sidebar.",
+    titlePlaceholder: "Frame title...",
+    excerptPlaceholder: "Short note (optional)",
+    bodyPlaceholder: "Drop or upload a photo above, then add a short note if you want."
   },
   "salt & static.": {
     layoutName: "Lab console",
@@ -1591,8 +1591,8 @@ export function AdminCmsPage({
                   >
                     <span>
                       {uploadingPhoto
-                        ? "Compressing & uploading photograph..."
-                        : "Drop photographs here or click to upload (auto-compressed WebP, $0 in D1)"}
+                        ? "Uploading..."
+                        : "Drop photos here or click to upload"}
                     </span>
                   </div>
                 )}

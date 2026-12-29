@@ -116,7 +116,9 @@ export function App() {
   >([]);
   const [activeEssay, setActiveEssay] = useState<Essay | null>(null);
   const [sheetDir, setSheetDir] = useState<-1 | 1>(1);
-  const [activeCategory, setActiveCategory] = useState<"Everything" | Category>("Everything");
+  const [activeCategory, setActiveCategory] = useState<Category>(
+    () => ESSAYS[0]?.category ?? "salt & ink."
+  );
   const storedTheme = readStoredTheme();
   const [isNight, setIsNight] = useState<boolean>(storedTheme ?? false);
   const [daylight, setDaylight] = useState<"morning" | "afternoon" | "evening" | "night">(
@@ -228,6 +230,11 @@ export function App() {
       .then((data: { posts?: Essay[] } | null) => {
         if (Array.isArray(data?.posts)) {
           setEssays(data.posts);
+          if (data.posts.length > 0) {
+            setActiveCategory((cur) =>
+              data.posts!.some((p) => p.category === cur) ? cur : data.posts![0].category
+            );
+          }
         }
       })
       .catch(() => {});
@@ -823,6 +830,7 @@ export function App() {
           greeting={greeting}
           onCategoryChange={setActiveCategory}
           onOpenEssay={setActiveEssay}
+          onOpenRoom={(cat) => navigateTo(cat)}
           onOpenFrames={() => navigateTo("salt & frames.")}
         />
 
@@ -833,14 +841,7 @@ export function App() {
           visitorCount={visitorCount}
           rssCopied={rssCopied}
           onScrollTo={scrollToSection}
-          onSelectCategory={(cat) => {
-            if (cat === "Everything") {
-              setActiveCategory("Everything");
-              scrollToSection("writing");
-            } else {
-              navigateTo(cat);
-            }
-          }}
+          onSelectCategory={(cat) => navigateTo(cat)}
           onOpenAbout={() => setAboutOpen(true)}
           onOpenStory={FEATURE_STORY_READER ? () => navigateTo("story") : undefined}
           onCopyRss={handleRssClick}

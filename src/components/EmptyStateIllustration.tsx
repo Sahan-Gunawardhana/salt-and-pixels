@@ -34,7 +34,7 @@ export function EmptyStateIllustration({ query, onReset }: EmptyStateIllustratio
           : "Check back soon — we're still getting settled in."}
       </p>
       <button type="button" className="text-cta" onClick={onReset}>
-        {isSearchEmpty ? "Clear filters" : "View all writing"}
+        {isSearchEmpty ? "Clear search" : "Jump to latest"}
       </button>
     </motion.div>
   );

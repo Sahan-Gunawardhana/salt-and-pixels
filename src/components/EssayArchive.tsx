@@ -8,7 +8,7 @@ import { ScrollTextIcon, type ScrollTextIconHandle } from "@animateicons/react/l
 import { SearchIcon, type SearchIconHandle } from "@animateicons/react/lucide/search-icon";
 import { SunIcon, type SunIconHandle } from "@animateicons/react/lucide/sun-icon";
 import { TerminalIcon, type TerminalIconHandle } from "@animateicons/react/lucide/terminal-icon";
-import { CATEGORIES, type Category, type Essay } from "../data/essays";
+import { CATEGORY_TILES, type Category, type Essay } from "../data/essays";
 import { ArrowIcon, RandomSparkIcon } from "./SilkyIcons";
 import { EmptyStateIllustration } from "./EmptyStateIllustration";
 import { ProtectedPhoto } from "./ProtectedPhoto";
@@ -130,14 +130,15 @@ interface SyncedFramePin {
 interface EssayArchiveProps {
   essays: Essay[];
   pinterestPins?: SyncedFramePin[];
-  activeCategory: "Everything" | Category;
+  activeCategory: Category;
   season: Season;
   weather?: WeatherKind;
   daylight?: DaylightPhase;
   isNight?: boolean;
   greeting: string;
-  onCategoryChange: (cat: "Everything" | Category) => void;
+  onCategoryChange: (cat: Category) => void;
   onOpenEssay: (essay: Essay) => void;
+  onOpenRoom?: (cat: Category) => void;
   onOpenFrames?: () => void;
 }
 
@@ -152,6 +153,7 @@ export function EssayArchive({
   greeting: _greeting,
   onCategoryChange,
   onOpenEssay,
+  onOpenRoom,
   onOpenFrames
 }: EssayArchiveProps) {
   const [query, setQuery] = useState("");
@@ -160,6 +162,7 @@ export function EssayArchive({
   const [idleEntryIdx, setIdleEntryIdx] = useState(0);
   const [listHovered, setListHovered] = useState(false);
   const [failedPinIds, setFailedPinIds] = useState<Record<string, true>>({});
+  const [framesLimit, setFramesLimit] = useState(6);
   const barRef = useRef<HTMLDivElement>(null);
   const underlineRef = useRef<HTMLSpanElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -190,7 +193,8 @@ export function EssayArchive({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return essays.filter((essay) => {
-      const catMatch = activeCategory === "Everything" || essay.category === activeCategory;
+      // When searching, search across all rooms so the visitor always finds what they typed
+      const catMatch = q.length > 0 || essay.category === activeCategory;
       const qMatch =
         !q ||
         essay.title.toLowerCase().includes(q) ||
@@ -248,7 +252,19 @@ export function EssayArchive({
 
   const handleSurpriseRoll = () => {
     const pool = filtered.length > 0 ? filtered : essays;
-    if (isRolling || pool.length === 0) return;
+    if (isRolling) return;
+    if (pool.length === 0) {
+      if (validPinterestPins.length > 0) {
+        sound.playPageFlip();
+        onOpenFrames?.();
+      }
+      return;
+    }
+    if (pool.length === 1) {
+      sound.playPageFlip();
+      onOpenEssay(pool[0]);
+      return;
+    }
 
     setIsRolling(true);
     rollTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -283,17 +299,20 @@ export function EssayArchive({
     }
   };
 
-  const isFiltered = activeCategory !== "Everything" || query.trim().length > 0;
   const validPinterestPins = pinterestPins.filter((p) => !failedPinIds[p.id]);
   const showFramesGrid =
     validPinterestPins.length > 0 &&
     query.trim().length === 0 &&
-    (activeCategory === "Everything" || activeCategory === "salt & frames.");
-  const visibleFrames = showFramesGrid
-    ? validPinterestPins.slice(0, activeCategory === "salt & frames." ? 12 : 6)
-    : [];
+    activeCategory === "salt & frames.";
+  const visibleFrames = showFramesGrid ? validPinterestPins.slice(0, framesLimit) : [];
+  const remainingFrames = Math.max(0, validPinterestPins.length - visibleFrames.length);
   const totalCount = essays.length + validPinterestPins.length;
-  const shownCount = filtered.length + visibleFrames.length;
+  const shownCount =
+    activeCategory === "salt & frames." && query.trim().length === 0
+      ? filtered.length + validPinterestPins.length
+      : filtered.length;
+  const firstPopulatedCategory: Category =
+    essays[0]?.category ?? (validPinterestPins.length > 0 ? "salt & frames." : "salt & ink.");
 
   return (
     <section className="section section-writing" id="writing">
@@ -350,30 +369,35 @@ export function EssayArchive({
         <div className="filter-row reveal-fade">
           <div ref={barRef} className="filter-bar" role="tablist" aria-label="Filter by topic">
             <span ref={underlineRef} className="filter-underline" aria-hidden="true" />
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                role="tab"
-                data-hl={cat === "Everything" ? "butter" : ENTRY_HL[cat]}
-                aria-selected={activeCategory === cat}
-                className={`filter-tab ${activeCategory === cat ? "is-active" : ""}`}
-                onClick={() => {
-                  sound.playTabTick();
-                  onCategoryChange(cat);
-                }}
-              >
-                <span className="hl-swipe">
-                  {cat === "Everything" ? "Everything" : cat.replace("salt & ", "").replace(".", "")}
-                </span>
-              </button>
-            ))}
+            {CATEGORY_TILES.map((tile) => {
+              const cat = tile.name;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  role="tab"
+                  data-hl={ENTRY_HL[cat]}
+                  aria-selected={activeCategory === cat}
+                  className={`filter-tab ${activeCategory === cat ? "is-active" : ""}`}
+                  onClick={() => {
+                    sound.playTabTick();
+                    setQuery("");
+                    setFramesLimit(6);
+                    onCategoryChange(cat);
+                  }}
+                >
+                  <span className="hl-swipe">
+                    {cat.replace("salt & ", "").replace(".", "")}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           <span className="filter-count" aria-live="polite">
             <AnimatePresence mode="wait" initial={false}>
               <motion.span
-                key={shownCount}
+                key={`${activeCategory}-${shownCount}`}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
@@ -381,7 +405,7 @@ export function EssayArchive({
               >
                 {activeCategory === "salt & frames."
                   ? `${shownCount} ${shownCount === 1 ? "frame" : "frames"}`
-                  : `${shownCount} ${shownCount === 1 ? "item" : "items"}`}
+                  : `${shownCount} ${shownCount === 1 ? "article" : "articles"}`}
               </motion.span>
             </AnimatePresence>
           </span>
@@ -399,8 +423,11 @@ export function EssayArchive({
               query={query}
               onReset={() => {
                 sound.playTabTick();
-                setQuery("");
-                onCategoryChange("Everything");
+                if (query.trim()) {
+                  setQuery("");
+                } else {
+                  onCategoryChange(firstPopulatedCategory);
+                }
               }}
             />
           ) : (
@@ -419,27 +446,6 @@ export function EssayArchive({
 
         {visibleFrames.length > 0 && (
           <div className="recents-frames-block">
-            {activeCategory === "Everything" && (
-              <div className="recents-frames-head">
-                <span className="recents-frames-label">
-                  <CameraIcon size={14} />
-                  <span>salt &amp; frames.</span>
-                </span>
-                {onOpenFrames && (
-                  <button
-                    type="button"
-                    className="recents-frames-all icon-trigger"
-                    onClick={() => {
-                      sound.playTabTick();
-                      onOpenFrames();
-                    }}
-                  >
-                    <span>All {pinterestPins.length} {pinterestPins.length === 1 ? "frame" : "frames"}</span>
-                    <ArrowIcon size={13} />
-                  </button>
-                )}
-              </div>
-            )}
             <div className="recents-frames-grid">
               {visibleFrames.map((pin, idx) => (
                 <motion.button
@@ -470,31 +476,35 @@ export function EssayArchive({
           </div>
         )}
 
-        {(isFiltered || shownCount > 0) && (
-          <div className="archive-footer">
+        <div className="archive-footer" style={{ display: "flex", flexWrap: "wrap", gap: "18px", alignItems: "center" }}>
+          {remainingFrames > 0 && (
             <button
               type="button"
               className="text-cta icon-trigger"
               onClick={() => {
                 sound.playTabTick();
-                setQuery("");
-                onCategoryChange("Everything");
-                listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                setFramesLimit((n) => n + 6);
               }}
             >
-              <ItalicGlide
-                text={
-                  isFiltered
-                    ? "View everything"
-                    : shownCount === 1
-                      ? "1 item on the shelf"
-                      : `All ${shownCount} items shown`
-                }
-              />
+              <ItalicGlide text={`View more frames (+${remainingFrames})`} />
               <ArrowIcon size={15} />
             </button>
-          </div>
-        )}
+          )}
+
+          {onOpenRoom && (
+            <button
+              type="button"
+              className="text-cta icon-trigger"
+              onClick={() => {
+                sound.playTabTick();
+                onOpenRoom(activeCategory);
+              }}
+            >
+              <ItalicGlide text={`Open ${activeCategory}`} />
+              <ArrowIcon size={15} />
+            </button>
+          )}
+        </div>
       </div>
     </section>
   );

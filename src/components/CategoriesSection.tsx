@@ -117,7 +117,7 @@ function ShelfWord({
 interface CategoriesSectionProps {
   essays: Essay[];
   extraFramesCount?: number;
-  activeCategory: "Everything" | Category;
+  activeCategory: Category;
   season?: Season;
   daylight?: DaylightPhase;
   isNight?: boolean;
