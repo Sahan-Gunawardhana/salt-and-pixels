@@ -389,8 +389,16 @@ function localDayKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+function hasCmsSession(): boolean {
+  try {
+    return Boolean(sessionStorage.getItem("salt-pixels-desk-session"));
+  } catch {
+    return false;
+  }
+}
+
 function readAddedTodayLocal(): boolean {
-  if (isLocalhost()) return false;
+  if (isLocalhost() || hasCmsSession()) return false;
   try {
     return localStorage.getItem(DAILY_STORAGE_KEY) === localDayKey(new Date());
   } catch {
@@ -497,7 +505,7 @@ export function CommunityJukebox() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { tracks?: JukeboxTrack[]; addedToday?: boolean } | null) => {
         if (Array.isArray(data?.tracks)) setTracks(data.tracks);
-        if (data?.addedToday && !isLocalhost()) setAddedToday(true);
+        if (data?.addedToday && !isLocalhost() && !hasCmsSession()) setAddedToday(true);
       })
       .catch(() => {})
       .finally(() => setLoading(false));

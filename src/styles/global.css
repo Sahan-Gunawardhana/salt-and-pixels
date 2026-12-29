@@ -827,7 +827,7 @@ body::before {
 
 /* Sections */
 .section {
-  padding: 112px 0;
+  padding: 64px 0;
 }
 
 .section-paper {
@@ -1032,6 +1032,7 @@ body::before {
 
 /* 02. Latest — Borderless Sunlit Editorial Spread */
 .section-sunlit {
+  padding: 52px 0 64px;
   background: radial-gradient(ellipse 68% 44% at 78% 48%, var(--sun-wash) 0%, transparent 70%);
 }
 
@@ -1249,7 +1250,8 @@ body::before {
 
 /* 04. Recent writing — Borderless 2-Column Editorial Index */
 .section-writing {
-  padding-top: 24px;
+  padding-top: 20px;
+  padding-bottom: 72px;
   background: radial-gradient(ellipse 60% 42% at 86% 48%, var(--meadow-wash) 0%, transparent 70%);
 }
 
@@ -1471,8 +1473,8 @@ body::before {
 
 /* 03. Categories — Borderless Horizontal Kinetic "salt &" Shelf */
 .section-categories {
-  padding-top: 24px;
-  padding-bottom: 104px;
+  padding-top: 20px;
+  padding-bottom: 56px;
   background: radial-gradient(ellipse 64% 44% at 16% 52%, var(--sky-wash) 0%, transparent 70%);
 }
 
@@ -6085,8 +6087,8 @@ body.story-zen-mode::before {
    ========================================================================== */
 
 .section-letterbox {
-  padding-top: 24px;
-  padding-bottom: 56px;
+  padding-top: 20px;
+  padding-bottom: 44px;
 }
 
 .letterbox-card {
@@ -10186,6 +10188,8 @@ html[data-sheet-open] .shelf-room {
    ========================================================================== */
 
 .section-jukebox {
+  padding-top: 36px;
+  padding-bottom: 56px;
   background: radial-gradient(
     ellipse 66% 44% at 24% 50%,
     var(--sun-wash) 0%,
