@@ -1674,6 +1674,9 @@ ${items}
 
 export default defineConfig({
   plugins: [react(), serverClockPlugin()],
+  worker: {
+    format: "es"
+  },
   build: {
     target: "es2020",
     cssCodeSplit: true,

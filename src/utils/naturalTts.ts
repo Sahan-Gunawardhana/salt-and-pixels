@@ -1,27 +1,29 @@
-/**
- * Natural Neural TTS Reader powered by Cloudflare Workers AI (Deepgram Aura-1 / MeloTTS)
- * with lookahead chunk prefetching for seamless paragraph transitions and automatic
- * Web Speech API fallback if the network endpoint is unavailable.
- */
-
 import type { Category } from "../data/essays";
+
+/**
+ * 100% Free, On-Device Neural TTS powered by Kokoro-82M (kokoro-js) in a dedicated Web Worker.
+ * - Zero Cloudflare Workers AI Neurons
+ * - Zero D1 storage
+ * - Zero impact on homepage load (lazy-loaded only when a reader opens a post)
+ * - Warm, distinct Kokoro voice per salt & pixels space, streamed sentence-by-sentence
+ */
 
 export type TtsState = "idle" | "loading" | "playing" | "paused";
 
 interface VoiceProfile {
-  speaker: string;
-  rate: number;      // Natural human storytelling pace (preservesPitch = true)
-  pauseMs: number;   // Natural breath pause between paragraphs
+  voice: string;
+  speed: number;
+  pauseMs: number;
   isPoetry?: boolean;
 }
 
 const ROOM_VOICE_PROFILES: Record<Category, VoiceProfile> = {
-  "salt & ink.": { speaker: "stella", rate: 0.90, pauseMs: 360, isPoetry: true },
-  "salt & stories.": { speaker: "angus", rate: 0.92, pauseMs: 300 },
-  "salt & silence.": { speaker: "orion", rate: 0.90, pauseMs: 340 },
-  "salt & curiosity.": { speaker: "athena", rate: 0.92, pauseMs: 280 },
-  "salt & frames.": { speaker: "luna", rate: 0.91, pauseMs: 320 },
-  "salt & static.": { speaker: "arcas", rate: 0.93, pauseMs: 260 }
+  "salt & ink.": { voice: "af_heart", speed: 0.9, pauseMs: 360, isPoetry: true },
+  "salt & stories.": { voice: "bf_emma", speed: 0.94, pauseMs: 280 },
+  "salt & silence.": { voice: "bm_george", speed: 0.9, pauseMs: 340 },
+  "salt & curiosity.": { voice: "af_bella", speed: 0.95, pauseMs: 260 },
+  "salt & frames.": { voice: "af_nicole", speed: 0.92, pauseMs: 300 },
+  "salt & static.": { voice: "am_michael", speed: 0.96, pauseMs: 240 }
 };
 
 function cleanSpokenBlock(raw: string, isPoetry = false): string {
@@ -41,10 +43,10 @@ function cleanSpokenBlock(raw: string, isPoetry = false): string {
       .split(/\n+/)
       .map((line) => line.trim())
       .filter(Boolean)
-      .join(" ");
+      .join(", ");
   }
 
-  cleaned = cleaned.replace(/\s+/g, " ").trim();
+  cleaned = cleaned.replace(/,\s*,/g, ",").replace(/\s+/g, " ").trim();
   if (cleaned && !/[.!?]$/.test(cleaned)) {
     cleaned += ".";
   }
@@ -56,9 +58,7 @@ export function buildSpeechChunks(
   body: string[],
   isPoetry = false
 ): string[] {
-  // Fast, reliable paragraph-sized chunks (~440 chars) so TTS starts immediately,
-  // never chokes on long blocks, and lands cleanly at paragraph & piece endings.
-  const MAX_CHUNK = 440;
+  const MAX_CHUNK = 320;
   const paragraphs = body.map((b) => cleanSpokenBlock(b, isPoetry)).filter(Boolean);
   const chunks: string[] = [];
 
@@ -87,222 +87,199 @@ export function buildSpeechChunks(
     }
     if (buf) chunks.push(buf);
   }
-
   return chunks;
 }
 
-function pickBestBrowserVoice(): SpeechSynthesisVoice | null {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-  const voices = window.speechSynthesis.getVoices();
-  if (!voices.length) return null;
-  const en = voices.filter((v) => /^en[-_]/i.test(v.lang));
-  const pool = en.length ? en : voices;
-  const preferred = [
-    /ava\b.*premium|zoe\b.*premium|samantha.*enhanced|siri/i,
-    /natural|neural|online/i,
-    /samantha|karen|moira|daniel|google us english|google uk english/i
-  ];
-  for (const re of preferred) {
-    const found = pool.find((v) => re.test(v.name));
-    if (found) return found;
-  }
-  return pool[0] || null;
-}
-
 export class NaturalTtsPlayer {
+  private worker: Worker | null = null;
   private audio: HTMLAudioElement | null = null;
-  private chunks: string[] = [];
-  private index = 0;
   private state: TtsState = "idle";
   private runId = 0;
-  private prefetchCache = new Map<number, Promise<string | null>>();
+  private queue: Array<{ index: number; url: string }> = [];
   private objectUrls: string[] = [];
+  private workerDone = false;
+  private isPlayingAudio = false;
   private pauseTimer: number | null = null;
   private profile: VoiceProfile = ROOM_VOICE_PROFILES["salt & ink."];
-  private usingBrowserFallback = false;
-  private onChange: (state: TtsState, progress: { current: number; total: number }) => void;
+  private loadPercent = 0;
+  private onChange: (
+    state: TtsState,
+    meta: { loadPercent: number; error?: string }
+  ) => void;
 
   constructor(
-    onChange: (state: TtsState, progress: { current: number; total: number }) => void
+    onChange: (state: TtsState, meta: { loadPercent: number; error?: string }) => void
   ) {
     this.onChange = onChange;
   }
 
-  private emit(next: TtsState) {
-    this.state = next;
-    this.onChange(next, {
-      current: Math.min(this.index + 1, Math.max(1, this.chunks.length)),
-      total: this.chunks.length
+  private ensureWorker(): Worker | null {
+    if (typeof window === "undefined" || typeof Worker === "undefined") return null;
+    if (this.worker) return this.worker;
+
+    const w = new Worker(new URL("../workers/kokoroTts.worker.ts", import.meta.url), {
+      type: "module"
     });
-  }
 
-  private fetchChunkAudio(idx: number, runId: number): Promise<string | null> {
-    if (idx < 0 || idx >= this.chunks.length) return Promise.resolve(null);
-    const existing = this.prefetchCache.get(idx);
-    if (existing) return existing;
+    w.addEventListener("message", (e: MessageEvent) => {
+      const msg = e.data as
+        | { type: "progress"; percent: number }
+        | { type: "ready"; runId: number }
+        | { type: "chunk"; runId: number; index: number; wavBuffer: ArrayBuffer }
+        | { type: "done"; runId: number }
+        | { type: "error"; runId: number; message: string };
 
-    const p = fetch("/api/tts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: this.chunks[idx], speaker: this.profile.speaker })
-    })
-      .then(async (res) => {
-        if (!res.ok || runId !== this.runId) return null;
-        const ct = res.headers.get("Content-Type") || "";
-        if (!ct.includes("audio")) return null;
-        const blob = await res.blob();
-        if (runId !== this.runId || blob.size < 256) return null;
+      if (msg.type === "progress") {
+        this.loadPercent = msg.percent;
+        if (this.state === "loading") {
+          this.emit("loading");
+        }
+        return;
+      }
+
+      if ("runId" in msg && msg.runId !== this.runId) return;
+
+      if (msg.type === "ready") {
+        this.loadPercent = 100;
+        if (this.state === "loading") this.emit("loading");
+        return;
+      }
+
+      if (msg.type === "chunk") {
+        const blob = new Blob([msg.wavBuffer], { type: "audio/wav" });
         const url = URL.createObjectURL(blob);
         this.objectUrls.push(url);
-        return url;
-      })
-      .catch(() => null);
+        this.queue.push({ index: msg.index, url });
+        if (!this.isPlayingAudio && this.state !== "paused") {
+          this.drainQueue(msg.runId);
+        }
+        return;
+      }
 
-    this.prefetchCache.set(idx, p);
-    return p;
+      if (msg.type === "done") {
+        this.workerDone = true;
+        if (!this.isPlayingAudio && this.queue.length === 0) {
+          this.stop();
+        }
+        return;
+      }
+
+      if (msg.type === "error") {
+        this.stop(msg.message);
+      }
+    });
+
+    this.worker = w;
+    return w;
   }
 
-  private speakWithBrowserFallback(idx: number, runId: number) {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      this.stop();
-      return;
-    }
-    this.usingBrowserFallback = true;
-    window.speechSynthesis.cancel();
-    if (idx >= this.chunks.length || runId !== this.runId) {
-      this.stop();
-      return;
-    }
-    const utt = new SpeechSynthesisUtterance(this.chunks[idx]);
-    const voice = pickBestBrowserVoice();
-    if (voice) utt.voice = voice;
-    utt.rate = Math.max(0.84, this.profile.rate);
-    utt.pitch = 0.98;
-    utt.onstart = () => {
-      if (runId === this.runId) this.emit("playing");
-    };
-    utt.onend = () => {
-      if (runId !== this.runId) return;
-      this.index += 1;
-      if (this.index < this.chunks.length) {
-        this.speakWithBrowserFallback(this.index, runId);
-      } else {
+  /**
+   * Warm up just the lightweight JS/phonemizer runtime in the background when a reader
+   * opens an article — zero model weights downloaded until they actually tap Listen.
+   */
+  warmEssentials() {
+    const w = this.ensureWorker();
+    w?.postMessage({ type: "warm" });
+  }
+
+  private emit(next: TtsState, error?: string) {
+    this.state = next;
+    this.onChange(next, { loadPercent: this.loadPercent, error });
+  }
+
+  private drainQueue(runId: number) {
+    if (runId !== this.runId || this.state === "paused") return;
+    const next = this.queue.shift();
+    if (!next) {
+      this.isPlayingAudio = false;
+      if (this.workerDone) {
         this.stop();
       }
-    };
-    utt.onerror = () => {
-      if (runId === this.runId) this.stop();
-    };
-    window.speechSynthesis.speak(utt);
-  }
-
-  private async playChunk(idx: number, runId: number) {
-    if (runId !== this.runId) return;
-    if (idx >= this.chunks.length) {
-      this.stop();
-      return;
-    }
-    this.index = idx;
-    this.emit("loading");
-
-    // Pre-fetch the next 2 chunks in parallel so transitions never wait on the network
-    if (idx + 1 < this.chunks.length) {
-      void this.fetchChunkAudio(idx + 1, runId);
-    }
-    if (idx + 2 < this.chunks.length) {
-      void this.fetchChunkAudio(idx + 2, runId);
-    }
-
-    const blobUrl = await this.fetchChunkAudio(idx, runId);
-    if (runId !== this.runId) return;
-
-    if (!blobUrl) {
-      this.speakWithBrowserFallback(idx, runId);
       return;
     }
 
-    if (!this.audio) {
-      this.audio = new Audio();
-    }
+    if (!this.audio) this.audio = new Audio();
     const audio = this.audio;
-    // Set defaultPlaybackRate BEFORE src so Safari/Chrome never reset playbackRate back to 1.0!
-    const applyPace = () => {
-      const audioWithPitch = audio as HTMLAudioElement & {
-        preservesPitch?: boolean;
-        mozPreservesPitch?: boolean;
-        webkitPreservesPitch?: boolean;
-      };
-      audioWithPitch.preservesPitch = true;
-      audioWithPitch.mozPreservesPitch = true;
-      audioWithPitch.webkitPreservesPitch = true;
-      audio.defaultPlaybackRate = this.profile.rate;
-      audio.playbackRate = this.profile.rate;
-    };
-    applyPace();
-    audio.onloadedmetadata = applyPace;
-    audio.onplay = applyPace;
+    this.isPlayingAudio = true;
 
     audio.onended = () => {
       if (runId !== this.runId) return;
-      // Subtle breath gap (each MP3 already has natural trailing silence)
-      const gapMs = idx === 0 ? 320 : this.profile.pauseMs;
+      const gapMs = next.index === 0 ? 420 : this.profile.pauseMs;
       this.pauseTimer = window.setTimeout(() => {
         this.pauseTimer = null;
-        if (runId === this.runId) {
-          void this.playChunk(idx + 1, runId);
+        if (runId === this.runId && this.state !== "paused") {
+          this.drainQueue(runId);
         }
       }, gapMs);
     };
+
     audio.onerror = () => {
       if (runId !== this.runId) return;
-      this.speakWithBrowserFallback(idx, runId);
+      this.drainQueue(runId);
     };
-    audio.src = blobUrl;
-    applyPace();
-    try {
-      await audio.play();
-      applyPace();
-      if (runId === this.runId) this.emit("playing");
-    } catch {
-      if (runId === this.runId) this.speakWithBrowserFallback(idx, runId);
-    }
+
+    audio.src = next.url;
+    audio
+      .play()
+      .then(() => {
+        if (runId === this.runId) this.emit("playing");
+      })
+      .catch(() => {
+        if (runId === this.runId) this.stop("Tap Listen again to allow audio playback.");
+      });
   }
 
   start(title: string, body: string[], category?: Category) {
     this.stop();
-    this.profile = (category && ROOM_VOICE_PROFILES[category]) || ROOM_VOICE_PROFILES["salt & ink."];
-    const chunks = buildSpeechChunks(title, body, Boolean(this.profile.isPoetry));
+    const profile =
+      (category && ROOM_VOICE_PROFILES[category]) || ROOM_VOICE_PROFILES["salt & ink."];
+    const chunks = buildSpeechChunks(title, body, Boolean(profile.isPoetry));
     if (chunks.length === 0) return;
-    this.chunks = chunks;
-    this.index = 0;
-    this.usingBrowserFallback = false;
+
+    const w = this.ensureWorker();
+    if (!w) return;
+
+    this.profile = profile;
     this.runId += 1;
     const myRun = this.runId;
-    // Create Audio element synchronously inside the tap gesture for iOS Safari unlock
+    this.workerDone = false;
+    this.isPlayingAudio = false;
+    this.queue = [];
+
+    // Unlock audio element synchronously inside the user's tap gesture (iOS Safari)
     if (!this.audio) this.audio = new Audio();
-    void this.playChunk(0, myRun);
+    this.emit("loading");
+
+    w.postMessage({
+      type: "speak",
+      runId: myRun,
+      chunks,
+      voice: profile.voice,
+      speed: profile.speed
+    });
   }
 
   togglePause() {
     if (this.state === "playing") {
-      if (this.usingBrowserFallback && "speechSynthesis" in window) {
-        window.speechSynthesis.pause();
-      } else {
-        this.audio?.pause();
+      if (this.pauseTimer !== null) {
+        window.clearTimeout(this.pauseTimer);
+        this.pauseTimer = null;
       }
+      this.audio?.pause();
       this.emit("paused");
     } else if (this.state === "paused") {
-      if (this.usingBrowserFallback && "speechSynthesis" in window) {
-        window.speechSynthesis.resume();
-      } else {
-        void this.audio?.play().catch(() => {});
-      }
       this.emit("playing");
+      if (this.audio && this.audio.src && !this.audio.ended) {
+        void this.audio.play().catch(() => {});
+      } else {
+        this.drainQueue(this.runId);
+      }
     }
   }
 
-  stop() {
+  stop(error?: string) {
     this.runId += 1;
+    this.worker?.postMessage({ type: "cancel" });
     if (this.pauseTimer !== null) {
       window.clearTimeout(this.pauseTimer);
       this.pauseTimer = null;
@@ -313,15 +290,17 @@ export class NaturalTtsPlayer {
       this.audio.onerror = null;
       this.audio.removeAttribute("src");
     }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-    this.prefetchCache.clear();
+    this.queue = [];
+    this.workerDone = false;
+    this.isPlayingAudio = false;
     this.objectUrls.forEach((u) => URL.revokeObjectURL(u));
     this.objectUrls = [];
-    this.usingBrowserFallback = false;
-    this.chunks = [];
-    this.index = 0;
-    this.emit("idle");
+    this.emit("idle", error);
+  }
+
+  dispose() {
+    this.stop();
+    this.worker?.terminate();
+    this.worker = null;
   }
 }

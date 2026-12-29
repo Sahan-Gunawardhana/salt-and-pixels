@@ -8,7 +8,7 @@ import { ArrowIcon, CategoryIcon, CloseIcon, FocusModeIcon } from "./SilkyIcons"
 import { NaturalTtsPlayer, type TtsState } from "../utils/naturalTts";
 import { sound } from "../utils/sound";
 
-const FEATURE_READER_TTS = false;
+const FEATURE_READER_TTS = true;
 
 const CATEGORY_ACCENT: Record<Category, string> = {
   "salt & ink.": "butter",
@@ -175,20 +175,25 @@ export function ReaderSheet({
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [ttsState, setTtsState] = useState<TtsState>("idle");
+  const [ttsPercent, setTtsPercent] = useState(0);
   const ttsRef = useRef<NaturalTtsPlayer | null>(null);
 
   useEffect(() => {
-    ttsRef.current = new NaturalTtsPlayer((nextState) => {
+    ttsRef.current = new NaturalTtsPlayer((nextState, meta) => {
       setTtsState(nextState);
+      setTtsPercent(meta.loadPercent);
     });
     return () => {
-      ttsRef.current?.stop();
+      ttsRef.current?.dispose();
     };
   }, []);
 
-  // Stop narration when closing the sheet or flipping to another article
+  // Pre-warm lightweight Kokoro essentials when an article opens (0 MB model download until Listen)
   useEffect(() => {
     ttsRef.current?.stop();
+    if (essay && FEATURE_READER_TTS) {
+      ttsRef.current?.warmEssentials();
+    }
   }, [essay?.id]);
 
   const handleToggleTts = () => {
@@ -461,7 +466,9 @@ export function ReaderSheet({
                         <Volume2Icon size={14} />
                         <span>
                           {ttsState === "loading"
-                            ? "Warming..."
+                            ? ttsPercent > 0 && ttsPercent < 100
+                              ? `Loading ${ttsPercent}%`
+                              : "Warming..."
                             : ttsState === "playing"
                               ? "Pause"
                               : ttsState === "paused"
