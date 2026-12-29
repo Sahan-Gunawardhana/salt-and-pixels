@@ -16,12 +16,12 @@ interface VoiceProfile {
 }
 
 const ROOM_VOICE_PROFILES: Record<Category, VoiceProfile> = {
-  "salt & ink.": { speaker: "stella", rate: 0.94, pauseMs: 180, isPoetry: true },
-  "salt & stories.": { speaker: "angus", rate: 0.96, pauseMs: 140 },
-  "salt & silence.": { speaker: "orion", rate: 0.94, pauseMs: 180 },
-  "salt & curiosity.": { speaker: "athena", rate: 0.96, pauseMs: 140 },
-  "salt & frames.": { speaker: "luna", rate: 0.95, pauseMs: 160 },
-  "salt & static.": { speaker: "arcas", rate: 0.97, pauseMs: 120 }
+  "salt & ink.": { speaker: "stella", rate: 0.90, pauseMs: 360, isPoetry: true },
+  "salt & stories.": { speaker: "angus", rate: 0.92, pauseMs: 300 },
+  "salt & silence.": { speaker: "orion", rate: 0.90, pauseMs: 340 },
+  "salt & curiosity.": { speaker: "athena", rate: 0.92, pauseMs: 280 },
+  "salt & frames.": { speaker: "luna", rate: 0.91, pauseMs: 320 },
+  "salt & static.": { speaker: "arcas", rate: 0.93, pauseMs: 260 }
 };
 
 function cleanSpokenBlock(raw: string, isPoetry = false): string {
@@ -37,18 +37,18 @@ function cleanSpokenBlock(raw: string, isPoetry = false): string {
     .replace(/\s*--\s*/g, ", ");
 
   if (isPoetry) {
-    // Keep natural enjambment without forcing hard stops on every line;
-    // end the stanza softly so Aura-2 delivers a natural falling cadence.
     cleaned = cleaned
       .split(/\n+/)
       .map((line) => line.trim())
       .filter(Boolean)
-      .join(", ");
-    if (!/[.!?]$/.test(cleaned)) cleaned += ".";
-    return cleaned.replace(/,\s*,/g, ",").replace(/\s+/g, " ").trim();
+      .join(" ");
   }
 
-  return cleaned.replace(/\s+/g, " ").trim();
+  cleaned = cleaned.replace(/\s+/g, " ").trim();
+  if (cleaned && !/[.!?]$/.test(cleaned)) {
+    cleaned += ".";
+  }
+  return cleaned;
 }
 
 export function buildSpeechChunks(
@@ -56,9 +56,9 @@ export function buildSpeechChunks(
   body: string[],
   isPoetry = false
 ): string[] {
-  // Send cohesive multi-paragraph sections (up to ~900 chars) so Aura-2 controls
-  // natural pitch contour, continuous flow, and a warm wholesome ending natively.
-  const MAX_CHUNK = 900;
+  // Fast, reliable paragraph-sized chunks (~440 chars) so TTS starts immediately,
+  // never chokes on long blocks, and lands cleanly at paragraph & piece endings.
+  const MAX_CHUNK = 440;
   const paragraphs = body.map((b) => cleanSpokenBlock(b, isPoetry)).filter(Boolean);
   const chunks: string[] = [];
 
@@ -67,39 +67,26 @@ export function buildSpeechChunks(
     chunks.push(/[.!?]$/.test(cleanTitle) ? cleanTitle : `${cleanTitle}.`);
   }
 
-  let current = "";
   for (const para of paragraphs) {
-    if (para.length > MAX_CHUNK) {
-      if (current) {
-        chunks.push(current);
-        current = "";
-      }
-      const sentences = para.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [para];
-      let buf = "";
-      for (const s of sentences) {
-        const piece = s.trim();
-        if (!piece) continue;
-        const next = buf ? `${buf} ${piece}` : piece;
-        if (next.length > MAX_CHUNK && buf) {
-          chunks.push(buf);
-          buf = piece;
-        } else {
-          buf = next;
-        }
-      }
-      if (buf) chunks.push(buf);
+    if (para.length <= MAX_CHUNK) {
+      chunks.push(para);
       continue;
     }
-
-    const combined = current ? `${current}\n\n${para}` : para;
-    if (combined.length <= MAX_CHUNK) {
-      current = combined;
-    } else {
-      if (current) chunks.push(current);
-      current = para;
+    const sentences = para.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [para];
+    let buf = "";
+    for (const s of sentences) {
+      const piece = s.trim();
+      if (!piece) continue;
+      const next = buf ? `${buf} ${piece}` : piece;
+      if (next.length > MAX_CHUNK && buf) {
+        chunks.push(buf);
+        buf = piece;
+      } else {
+        buf = next;
+      }
     }
+    if (buf) chunks.push(buf);
   }
-  if (current) chunks.push(current);
 
   return chunks;
 }

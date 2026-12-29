@@ -3131,10 +3131,9 @@ async function handleTts(request: Request, url: URL, env: Env, clientIp: string)
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/[#*_>`~]/g, " ")
-    .replace(/[ \t]+/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
+    .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 1400);
+    .slice(0, 620);
 
   if (text.length < 2) {
     return jsonResponse({ error: "Text is required." }, 400);
@@ -3157,6 +3156,37 @@ async function handleTts(request: Request, url: URL, env: Env, clientIp: string)
   const rawSpeaker = String(parsed.data.speaker || "stella").toLowerCase().trim();
   const speaker = allowedSpeakers.has(rawSpeaker) ? rawSpeaker : "stella";
 
+  // Edge-cache generated MP3s by hash(speaker + text) so repeat listens are instant & cost 0 Neurons
+  const cacheDigest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`tts:v3:${speaker}:${text}`)
+  );
+  const cacheKeyHex = Array.from(new Uint8Array(cacheDigest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  const cacheReq = new Request(`https://tts-cache.saltandpixels.internal/${cacheKeyHex}.mp3`);
+  const edgeCache = (caches as unknown as { default?: Cache }).default;
+  if (edgeCache) {
+    const cached = await edgeCache.match(cacheReq).catch(() => undefined);
+    if (cached) return cached;
+  }
+
+  const storeAndReturnAudio = async (body: BodyInit, engine: string): Promise<Response> => {
+    const res = new Response(body, {
+      status: 200,
+      headers: {
+        "Content-Type": "audio/mpeg",
+        "Cache-Control": "public, max-age=604800",
+        "X-Content-Type-Options": "nosniff",
+        "X-TTS-Engine": engine
+      }
+    });
+    if (edgeCache) {
+      await edgeCache.put(cacheReq, res.clone()).catch(() => {});
+    }
+    return res;
+  };
+
   const aura2Speakers: Record<string, string> = {
     stella: "helena",
     angus: "apollo",
@@ -3174,15 +3204,7 @@ async function handleTts(request: Request, url: URL, env: Env, clientIp: string)
       speaker: aura2Speaker
     });
     if (aura2 instanceof ReadableStream || aura2 instanceof Uint8Array || aura2 instanceof ArrayBuffer) {
-      return new Response(aura2 as BodyInit, {
-        status: 200,
-        headers: {
-          "Content-Type": "audio/mpeg",
-          "Cache-Control": "private, max-age=3600",
-          "X-Content-Type-Options": "nosniff",
-          "X-TTS-Engine": "aura-2-en"
-        }
-      });
+      return storeAndReturnAudio(aura2 as BodyInit, "aura-2-en");
     }
   } catch (err) {
     console.log("[tts:aura-2-en] fallback to aura-1", String(err));
@@ -3195,35 +3217,19 @@ async function handleTts(request: Request, url: URL, env: Env, clientIp: string)
       speaker
     });
     if (aura instanceof ReadableStream || aura instanceof Uint8Array || aura instanceof ArrayBuffer) {
-      return new Response(aura as BodyInit, {
-        status: 200,
-        headers: {
-          "Content-Type": "audio/mpeg",
-          "Cache-Control": "private, max-age=3600",
-          "X-Content-Type-Options": "nosniff",
-          "X-TTS-Engine": "aura-1"
-        }
-      });
+      return storeAndReturnAudio(aura as BodyInit, "aura-1");
     }
     if (aura && typeof aura === "object" && "audio" in aura && typeof (aura as { audio?: unknown }).audio === "string") {
       const bin = atob((aura as { audio: string }).audio);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return new Response(bytes, {
-        status: 200,
-        headers: {
-          "Content-Type": "audio/mpeg",
-          "Cache-Control": "private, max-age=3600",
-          "X-Content-Type-Options": "nosniff",
-          "X-TTS-Engine": "aura-1"
-        }
-      });
+      return storeAndReturnAudio(bytes, "aura-1");
     }
   } catch (err) {
     console.log("[tts:aura-1] error", String(err));
   }
 
-  // 2. Fallback: MyShell MeloTTS on Cloudflare Workers AI
+  // 3. Fallback: MyShell MeloTTS on Cloudflare Workers AI
   try {
     const melo = (await env.AI.run("@cf/myshell-ai/melotts", {
       prompt: text,
@@ -3233,15 +3239,7 @@ async function handleTts(request: Request, url: URL, env: Env, clientIp: string)
       const bin = atob(melo.audio);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return new Response(bytes, {
-        status: 200,
-        headers: {
-          "Content-Type": "audio/mpeg",
-          "Cache-Control": "private, max-age=3600",
-          "X-Content-Type-Options": "nosniff",
-          "X-TTS-Engine": "melotts"
-        }
-      });
+      return storeAndReturnAudio(bytes, "melotts");
     }
   } catch (err) {
     console.log("[tts:melotts] error", String(err));
