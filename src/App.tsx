@@ -16,13 +16,16 @@ import { LatestTicket } from "./components/LatestTicket";
 import { CategoriesSection } from "./components/CategoriesSection";
 import { EssayArchive } from "./components/EssayArchive";
 import { CATEGORY_SLUGS, categoryFromPathname } from "./utils/routes";
-import { SiteFooter } from "./components/SiteFooter";
 import {
   CloseIcon,
   DayNightIcon,
   SunIcon
 } from "./components/SilkyIcons";
 import { sound } from "./utils/sound";
+
+const SiteFooter = lazy(() =>
+  import("./components/SiteFooter").then((m) => ({ default: m.SiteFooter }))
+);
 
 const CommunityJukebox = lazy(() =>
   import("./components/CommunityJukebox").then((m) => ({ default: m.CommunityJukebox }))
@@ -657,17 +660,19 @@ export function App() {
             onOpenEssay={setActiveEssay}
           />
         </Suspense>
-        <Suspense fallback={null}>
-          <ReaderSheet
-            essay={activeEssay}
-            prevEssay={prevEssay}
-            nextEssay={nextEssay}
-            direction={sheetDir}
-            onClose={() => setActiveEssay(null)}
-            onPrev={() => handleStepEssay(-1)}
-            onNext={() => handleStepEssay(1)}
-          />
-        </Suspense>
+        {activeEssay && (
+          <Suspense fallback={null}>
+            <ReaderSheet
+              essay={activeEssay}
+              prevEssay={prevEssay}
+              nextEssay={nextEssay}
+              direction={sheetDir}
+              onClose={() => setActiveEssay(null)}
+              onPrev={() => handleStepEssay(-1)}
+              onNext={() => handleStepEssay(1)}
+            />
+          </Suspense>
+        )}
       </>
     );
   }
@@ -834,32 +839,36 @@ export function App() {
           onOpenFrames={() => navigateTo("salt & frames.")}
         />
 
-        {/* 07. Footer — Animated Icons, Shelves, Explore & Pixel Grass */}
-        <SiteFooter
-          season={season}
-          greeting={greeting}
-          visitorCount={visitorCount}
-          rssCopied={rssCopied}
-          onScrollTo={scrollToSection}
-          onSelectCategory={(cat) => navigateTo(cat)}
-          onOpenAbout={() => setAboutOpen(true)}
-          onOpenStory={FEATURE_STORY_READER ? () => navigateTo("story") : undefined}
-          onCopyRss={handleRssClick}
-          onRandomArticle={handleRandomArticle}
-        />
+        {/* 07. Footer — Lazy-loaded below the fold */}
+        <Suspense fallback={null}>
+          <SiteFooter
+            season={season}
+            greeting={greeting}
+            visitorCount={visitorCount}
+            rssCopied={rssCopied}
+            onScrollTo={scrollToSection}
+            onSelectCategory={(cat) => navigateTo(cat)}
+            onOpenAbout={() => setAboutOpen(true)}
+            onOpenStory={FEATURE_STORY_READER ? () => navigateTo("story") : undefined}
+            onCopyRss={handleRssClick}
+            onRandomArticle={handleRandomArticle}
+          />
+        </Suspense>
       </main>
 
-      <Suspense fallback={null}>
-        <ReaderSheet
-          essay={activeEssay}
-          prevEssay={prevEssay}
-          nextEssay={nextEssay}
-          direction={sheetDir}
-          onClose={() => setActiveEssay(null)}
-          onPrev={() => handleStepEssay(-1)}
-          onNext={() => handleStepEssay(1)}
-        />
-      </Suspense>
+      {activeEssay && (
+        <Suspense fallback={null}>
+          <ReaderSheet
+            essay={activeEssay}
+            prevEssay={prevEssay}
+            nextEssay={nextEssay}
+            direction={sheetDir}
+            onClose={() => setActiveEssay(null)}
+            onPrev={() => handleStepEssay(-1)}
+            onNext={() => handleStepEssay(1)}
+          />
+        </Suspense>
+      )}
 
       {/* About Folio Drawer */}
       <AnimatePresence>

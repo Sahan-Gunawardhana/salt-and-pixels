@@ -1,14 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Volume2Icon } from "@animateicons/react/lucide/volume-2-icon";
 import type { Category, Essay } from "../data/essays";
 import { SharePopover } from "./SharePopover";
 import { RichBody } from "./RichBody";
 import { ArrowIcon, CategoryIcon, CloseIcon, FocusModeIcon } from "./SilkyIcons";
-import { NaturalTtsPlayer, type TtsState } from "../utils/naturalTts";
 import { sound } from "../utils/sound";
-
-const FEATURE_READER_TTS = true;
 
 const CATEGORY_ACCENT: Record<Category, string> = {
   "salt & ink.": "butter",
@@ -174,51 +170,6 @@ export function ReaderSheet({
   const progressRef = useRef<HTMLSpanElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const [focusMode, setFocusMode] = useState(false);
-  const [ttsState, setTtsState] = useState<TtsState>("idle");
-  const [ttsPercent, setTtsPercent] = useState(0);
-  const ttsRef = useRef<NaturalTtsPlayer | null>(null);
-
-  useEffect(() => {
-    ttsRef.current = new NaturalTtsPlayer((nextState, meta) => {
-      setTtsState(nextState);
-      setTtsPercent(meta.loadPercent);
-    });
-    return () => {
-      ttsRef.current?.dispose();
-    };
-  }, []);
-
-  // Quietly pre-warm lightweight Kokoro essentials in the background only after the
-  // sheet has finished opening and the browser is idle (never blocks page load)
-  useEffect(() => {
-    ttsRef.current?.stop();
-    if (!essay || !FEATURE_READER_TTS) return;
-    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    if (conn?.saveData) return;
-
-    const t = window.setTimeout(() => {
-      if ("requestIdleCallback" in window) {
-        (window as Window & { requestIdleCallback: (cb: () => void) => number }).requestIdleCallback(
-          () => ttsRef.current?.warmEssentials()
-        );
-      } else {
-        ttsRef.current?.warmEssentials();
-      }
-    }, 2200);
-    return () => window.clearTimeout(t);
-  }, [essay?.id]);
-
-  const handleToggleTts = () => {
-    if (!essay) return;
-    sound.playTabTick();
-    if (ttsState === "idle") {
-      ttsRef.current?.start(essay.title, essay.body, essay.category);
-    } else if (ttsState === "playing" || ttsState === "paused") {
-      ttsRef.current?.togglePause();
-    } else {
-      ttsRef.current?.stop();
-    }
-  };
   const [counts, setCounts] = useState<Partial<Record<ReactionKey, number>>>({});
   const [userPicked, setUserPicked] = useState(readUserReactions);
   const [burstKey, setBurstKey] = useState<{ key: ReactionKey; id: number } | null>(null);
@@ -451,61 +402,6 @@ export function ReaderSheet({
                 </div>
 
                 <div className="stack-header-right">
-                  {FEATURE_READER_TTS && (
-                    <>
-                      <button
-                        type="button"
-                        className={`folio-focus-btn ${ttsState !== "idle" ? "is-active" : ""}`}
-                        aria-pressed={ttsState !== "idle"}
-                        aria-label={
-                          ttsState === "playing"
-                            ? "Pause narration"
-                            : ttsState === "paused"
-                              ? "Resume narration"
-                              : ttsState === "loading"
-                                ? "Preparing voice"
-                                : "Listen to this piece"
-                        }
-                        title={
-                          ttsState === "playing"
-                            ? "Pause voice"
-                            : ttsState === "paused"
-                              ? "Resume voice"
-                              : "Listen aloud"
-                        }
-                        onClick={handleToggleTts}
-                      >
-                        <Volume2Icon size={14} />
-                        <span>
-                          {ttsState === "loading"
-                            ? ttsPercent > 0 && ttsPercent < 100
-                              ? `Loading ${ttsPercent}%`
-                              : "Warming..."
-                            : ttsState === "playing"
-                              ? "Pause"
-                              : ttsState === "paused"
-                                ? "Resume"
-                                : "Listen"}
-                        </span>
-                      </button>
-
-                      {ttsState !== "idle" && (
-                        <button
-                          type="button"
-                          className="folio-focus-btn"
-                          onClick={() => {
-                            sound.playTabTick();
-                            ttsRef.current?.stop();
-                          }}
-                          aria-label="Stop narration"
-                          title="Stop voice"
-                        >
-                          <span>Stop</span>
-                        </button>
-                      )}
-                    </>
-                  )}
-
                   <button
                     type="button"
                     className={`folio-focus-btn ${focusMode ? "is-active" : ""}`}

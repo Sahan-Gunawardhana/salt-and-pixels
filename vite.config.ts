@@ -1674,18 +1674,24 @@ ${items}
 
 export default defineConfig({
   plugins: [react(), serverClockPlugin()],
-  worker: {
-    format: "es"
-  },
   build: {
     target: "es2020",
     cssCodeSplit: true,
     rollupOptions: {
       output: {
-        manualChunks: {
-          "vendor-react": ["react", "react-dom"],
-          "vendor-motion": ["motion"],
-          "vendor-gsap": ["gsap"]
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (id.includes("/react/") || id.includes("/react-dom/") || id.includes("/scheduler/")) {
+            return "vendor-react";
+          }
+          if (id.includes("/gsap/")) return "vendor-gsap";
+          if (id.includes("/framer-motion/") || id.includes("/@animateicons/")) {
+            return "vendor-icons";
+          }
+          if (id.includes("/motion/") || id.includes("/motion-dom/") || id.includes("/motion-utils/")) {
+            return "vendor-motion";
+          }
+          return undefined;
         }
       }
     }
