@@ -8,6 +8,8 @@ import { ArrowIcon, CategoryIcon, CloseIcon, FocusModeIcon } from "./SilkyIcons"
 import { NaturalTtsPlayer, type TtsState } from "../utils/naturalTts";
 import { sound } from "../utils/sound";
 
+const FEATURE_READER_TTS = false;
+
 const CATEGORY_ACCENT: Record<Category, string> = {
   "salt & ink.": "butter",
   "salt & stories.": "rose",
@@ -432,53 +434,57 @@ export function ReaderSheet({
                 </div>
 
                 <div className="stack-header-right">
-                  <button
-                    type="button"
-                    className={`folio-focus-btn ${ttsState !== "idle" ? "is-active" : ""}`}
-                    aria-pressed={ttsState !== "idle"}
-                    aria-label={
-                      ttsState === "playing"
-                        ? "Pause narration"
-                        : ttsState === "paused"
-                          ? "Resume narration"
-                          : ttsState === "loading"
-                            ? "Preparing voice"
-                            : "Listen to this piece"
-                    }
-                    title={
-                      ttsState === "playing"
-                        ? "Pause voice"
-                        : ttsState === "paused"
-                          ? "Resume voice"
-                          : "Listen aloud"
-                    }
-                    onClick={handleToggleTts}
-                  >
-                    <Volume2Icon size={14} />
-                    <span>
-                      {ttsState === "loading"
-                        ? "Warming..."
-                        : ttsState === "playing"
-                          ? "Pause"
-                          : ttsState === "paused"
-                            ? "Resume"
-                            : "Listen"}
-                    </span>
-                  </button>
+                  {FEATURE_READER_TTS && (
+                    <>
+                      <button
+                        type="button"
+                        className={`folio-focus-btn ${ttsState !== "idle" ? "is-active" : ""}`}
+                        aria-pressed={ttsState !== "idle"}
+                        aria-label={
+                          ttsState === "playing"
+                            ? "Pause narration"
+                            : ttsState === "paused"
+                              ? "Resume narration"
+                              : ttsState === "loading"
+                                ? "Preparing voice"
+                                : "Listen to this piece"
+                        }
+                        title={
+                          ttsState === "playing"
+                            ? "Pause voice"
+                            : ttsState === "paused"
+                              ? "Resume voice"
+                              : "Listen aloud"
+                        }
+                        onClick={handleToggleTts}
+                      >
+                        <Volume2Icon size={14} />
+                        <span>
+                          {ttsState === "loading"
+                            ? "Warming..."
+                            : ttsState === "playing"
+                              ? "Pause"
+                              : ttsState === "paused"
+                                ? "Resume"
+                                : "Listen"}
+                        </span>
+                      </button>
 
-                  {ttsState !== "idle" && (
-                    <button
-                      type="button"
-                      className="folio-focus-btn"
-                      onClick={() => {
-                        sound.playTabTick();
-                        ttsRef.current?.stop();
-                      }}
-                      aria-label="Stop narration"
-                      title="Stop voice"
-                    >
-                      <span>Stop</span>
-                    </button>
+                      {ttsState !== "idle" && (
+                        <button
+                          type="button"
+                          className="folio-focus-btn"
+                          onClick={() => {
+                            sound.playTabTick();
+                            ttsRef.current?.stop();
+                          }}
+                          aria-label="Stop narration"
+                          title="Stop voice"
+                        >
+                          <span>Stop</span>
+                        </button>
+                      )}
+                    </>
                   )}
 
                   <button
