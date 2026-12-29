@@ -193,7 +193,7 @@ export function ReaderSheet({
     if (!essay) return;
     sound.playTabTick();
     if (ttsState === "idle") {
-      ttsRef.current?.start(essay.title, essay.body);
+      ttsRef.current?.start(essay.title, essay.body, essay.category);
     } else if (ttsState === "playing" || ttsState === "paused") {
       ttsRef.current?.togglePause();
     } else {

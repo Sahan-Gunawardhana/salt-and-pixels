@@ -3139,9 +3139,22 @@ async function handleTts(request: Request, url: URL, env: Env, clientIp: string)
     return jsonResponse({ error: "Text is required." }, 400);
   }
 
-  const allowedSpeakers = new Set(["asteria", "luna", "stella", "orion", "arcas", "angus"]);
-  const rawSpeaker = String(parsed.data.speaker || "luna").toLowerCase().trim();
-  const speaker = allowedSpeakers.has(rawSpeaker) ? rawSpeaker : "luna";
+  const allowedSpeakers = new Set([
+    "asteria",
+    "luna",
+    "stella",
+    "athena",
+    "hera",
+    "orion",
+    "arcas",
+    "perseus",
+    "angus",
+    "orpheus",
+    "helios",
+    "zeus"
+  ]);
+  const rawSpeaker = String(parsed.data.speaker || "stella").toLowerCase().trim();
+  const speaker = allowedSpeakers.has(rawSpeaker) ? rawSpeaker : "stella";
 
   // 1. Primary: Deepgram Aura-1 neural TTS on Cloudflare Workers AI (warm, natural human cadence)
   try {

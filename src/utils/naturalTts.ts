@@ -4,24 +4,56 @@
  * Web Speech API fallback if the network endpoint is unavailable.
  */
 
+import type { Category } from "../data/essays";
+
 export type TtsState = "idle" | "loading" | "playing" | "paused";
 
-function cleanSpokenBlock(raw: string): string {
+interface VoiceProfile {
+  speaker: string;
+  rate: number;      // Natural human storytelling pace (preservesPitch = true)
+  pauseMs: number;   // Natural breath pause between paragraphs
+  isPoetry?: boolean;
+}
+
+const ROOM_VOICE_PROFILES: Record<Category, VoiceProfile> = {
+  "salt & ink.": { speaker: "stella", rate: 0.87, pauseMs: 560, isPoetry: true },
+  "salt & stories.": { speaker: "angus", rate: 0.90, pauseMs: 460 },
+  "salt & silence.": { speaker: "orion", rate: 0.88, pauseMs: 520 },
+  "salt & curiosity.": { speaker: "athena", rate: 0.91, pauseMs: 420 },
+  "salt & frames.": { speaker: "luna", rate: 0.89, pauseMs: 460 },
+  "salt & static.": { speaker: "arcas", rate: 0.93, pauseMs: 380 }
+};
+
+function cleanSpokenBlock(raw: string, isPoetry = false): string {
   const t = raw.trim();
   if (!t || t.startsWith("```") || t.startsWith("![") || /^[-*_]{3,}$/.test(t)) return "";
-  return t
+  let cleaned = t
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/^>\s*/gm, "")
     .replace(/^#{1,6}\s*/gm, "")
-    .replace(/[*_`~]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/[*_`~]/g, "");
+
+  if (isPoetry) {
+    // Preserve gentle poetic line pauses instead of running lines together
+    cleaned = cleaned
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => (/[.!?,;:—]$/.test(line) ? line : `${line},`))
+      .join(" ");
+  }
+
+  return cleaned.replace(/\s+/g, " ").trim();
 }
 
-export function buildSpeechChunks(title: string, body: string[]): string[] {
-  const MAX_CHUNK = 480;
-  const paragraphs = [title.trim(), ...body.map(cleanSpokenBlock)].filter(Boolean);
+export function buildSpeechChunks(
+  title: string,
+  body: string[],
+  isPoetry = false
+): string[] {
+  const MAX_CHUNK = 420;
+  const paragraphs = [title.trim(), ...body.map((b) => cleanSpokenBlock(b, isPoetry))].filter(Boolean);
   const chunks: string[] = [];
 
   for (const para of paragraphs) {
@@ -72,6 +104,8 @@ export class NaturalTtsPlayer {
   private runId = 0;
   private prefetchCache = new Map<number, Promise<string | null>>();
   private objectUrls: string[] = [];
+  private pauseTimer: number | null = null;
+  private profile: VoiceProfile = ROOM_VOICE_PROFILES["salt & ink."];
   private usingBrowserFallback = false;
   private onChange: (state: TtsState, progress: { current: number; total: number }) => void;
 
@@ -97,7 +131,7 @@ export class NaturalTtsPlayer {
     const p = fetch("/api/tts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: this.chunks[idx], speaker: "luna" })
+      body: JSON.stringify({ text: this.chunks[idx], speaker: this.profile.speaker })
     })
       .then(async (res) => {
         if (!res.ok || runId !== this.runId) return null;
@@ -129,8 +163,8 @@ export class NaturalTtsPlayer {
     const utt = new SpeechSynthesisUtterance(this.chunks[idx]);
     const voice = pickBestBrowserVoice();
     if (voice) utt.voice = voice;
-    utt.rate = 0.96;
-    utt.pitch = 1.0;
+    utt.rate = Math.max(0.84, this.profile.rate);
+    utt.pitch = 0.98;
     utt.onstart = () => {
       if (runId === this.runId) this.emit("playing");
     };
@@ -175,26 +209,47 @@ export class NaturalTtsPlayer {
       this.audio = new Audio();
     }
     const audio = this.audio;
+    // Preserve warm pitch while slowing Aura-1 from brisk assistant pace to calm storytelling
+    const audioWithPitch = audio as HTMLAudioElement & {
+      preservesPitch?: boolean;
+      mozPreservesPitch?: boolean;
+      webkitPreservesPitch?: boolean;
+    };
+    audioWithPitch.preservesPitch = true;
+    audioWithPitch.mozPreservesPitch = true;
+    audioWithPitch.webkitPreservesPitch = true;
+    audio.playbackRate = this.profile.rate;
+
     audio.onended = () => {
       if (runId !== this.runId) return;
-      void this.playChunk(idx + 1, runId);
+      // Natural breath pause: slightly longer after the title, warm rhythm between paragraphs
+      const gapMs = idx === 0 ? Math.max(620, this.profile.pauseMs + 140) : this.profile.pauseMs;
+      this.pauseTimer = window.setTimeout(() => {
+        this.pauseTimer = null;
+        if (runId === this.runId) {
+          void this.playChunk(idx + 1, runId);
+        }
+      }, gapMs);
     };
     audio.onerror = () => {
       if (runId !== this.runId) return;
       this.speakWithBrowserFallback(idx, runId);
     };
     audio.src = blobUrl;
+    audio.playbackRate = this.profile.rate;
     try {
       await audio.play();
+      audio.playbackRate = this.profile.rate;
       if (runId === this.runId) this.emit("playing");
     } catch {
       if (runId === this.runId) this.speakWithBrowserFallback(idx, runId);
     }
   }
 
-  start(title: string, body: string[]) {
+  start(title: string, body: string[], category?: Category) {
     this.stop();
-    const chunks = buildSpeechChunks(title, body);
+    this.profile = (category && ROOM_VOICE_PROFILES[category]) || ROOM_VOICE_PROFILES["salt & ink."];
+    const chunks = buildSpeechChunks(title, body, Boolean(this.profile.isPoetry));
     if (chunks.length === 0) return;
     this.chunks = chunks;
     this.index = 0;
@@ -226,6 +281,10 @@ export class NaturalTtsPlayer {
 
   stop() {
     this.runId += 1;
+    if (this.pauseTimer !== null) {
+      window.clearTimeout(this.pauseTimer);
+      this.pauseTimer = null;
+    }
     if (this.audio) {
       this.audio.pause();
       this.audio.onended = null;
