@@ -1032,7 +1032,7 @@ body::before {
 
 /* 02. Latest — Borderless Sunlit Editorial Spread */
 .section-sunlit {
-  background: radial-gradient(ellipse 70% 55% at 80% 0%, var(--sun-wash) 0%, transparent 72%);
+  background: radial-gradient(ellipse 68% 44% at 78% 48%, var(--sun-wash) 0%, transparent 70%);
 }
 
 .sunlit-latest {
@@ -1250,7 +1250,7 @@ body::before {
 /* 04. Recent writing — Borderless 2-Column Editorial Index */
 .section-writing {
   padding-top: 24px;
-  background: radial-gradient(ellipse 60% 45% at 88% 18%, var(--meadow-wash) 0%, transparent 70%);
+  background: radial-gradient(ellipse 60% 42% at 86% 48%, var(--meadow-wash) 0%, transparent 70%);
 }
 
 .archive-controls {
@@ -1473,7 +1473,7 @@ body::before {
 .section-categories {
   padding-top: 24px;
   padding-bottom: 104px;
-  background: radial-gradient(ellipse 65% 55% at 14% 50%, var(--sky-wash) 0%, transparent 72%);
+  background: radial-gradient(ellipse 64% 44% at 16% 52%, var(--sky-wash) 0%, transparent 70%);
 }
 
 .sunlit-shelf {
@@ -10187,9 +10187,9 @@ html[data-sheet-open] .shelf-room {
 
 .section-jukebox {
   background: radial-gradient(
-    ellipse 70% 55% at 22% 10%,
+    ellipse 66% 44% at 24% 50%,
     var(--sun-wash) 0%,
-    transparent 74%
+    transparent 70%
   );
 }
 
