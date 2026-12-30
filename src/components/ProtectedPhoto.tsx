@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * Shared listener that temporarily blacks out protected photographs when a user
@@ -94,6 +94,15 @@ export function ProtectedPhoto({
   onImageError
 }: ProtectedPhotoProps) {
   const blackout = usePhotoBlackout();
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0 && el.naturalHeight > 0) {
+      onImageLoad?.({ width: el.naturalWidth, height: el.naturalHeight });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src]);
 
   return (
     <div
@@ -102,6 +111,7 @@ export function ProtectedPhoto({
       onDragStart={(e) => e.preventDefault()}
     >
       <img
+        ref={imgRef}
         src={src}
         alt={alt}
         className={`protected-photo-img ${imgClassName}`}

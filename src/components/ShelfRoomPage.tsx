@@ -10,6 +10,7 @@ import { ScrollTextIcon, type ScrollTextIconHandle } from "@animateicons/react/l
 import { SunIcon as AnimatedSunIcon, type SunIconHandle } from "@animateicons/react/lucide/sun-icon";
 import { TerminalIcon, type TerminalIconHandle } from "@animateicons/react/lucide/terminal-icon";
 import { CATEGORY_TILES, type Category, type Essay } from "../data/essays";
+import { STATIC_FRAMES } from "../data/frames";
 import { ArrowIcon, CategoryIcon, DayNightIcon, SunIcon } from "./SilkyIcons";
 import { ItalicGlide } from "./ItalicGlide";
 import { ProtectedPhoto } from "./ProtectedPhoto";
@@ -685,15 +686,21 @@ interface SyncedPinterestPin {
 function computeBentoSpan(
   dims: { width: number; height: number } | undefined,
   idx: number
-): "is-hero" | "is-wide" | "is-tall" | "is-square" {
-  // Apple Photos Days-style curated mosaic: every 6-photo block leads with a big featured hero
-  // paired with compact stacked tiles, while respecting wide landscapes and tall portraits.
-  const slot = idx % 6;
-  const ratio = dims && dims.height > 0 ? dims.width / dims.height : 0.85;
-  if (slot === 0) return "is-hero";
-  if (slot === 1 || slot === 2) return ratio >= 1.25 ? "is-wide" : "is-wide";
-  if (ratio >= 1.28) return "is-wide";
-  if (ratio <= 0.72 && slot === 4) return "is-tall";
+): "is-hero-portrait" | "is-hero-wide" | "is-wide" | "is-tall" | "is-square" {
+  // Respect each photograph's actual natural aspect ratio so portraits stay tall,
+  // landscapes stay wide, squares stay square, and only matching ratios get promoted to hero.
+  if (!dims || dims.height <= 0 || dims.width <= 0) {
+    return "is-square";
+  }
+  const ratio = dims.width / dims.height;
+  const isFeaturedSlot = idx % 7 === 0;
+
+  if (ratio >= 1.22) {
+    return isFeaturedSlot ? "is-hero-wide" : "is-wide";
+  }
+  if (ratio <= 0.85) {
+    return isFeaturedSlot ? "is-hero-portrait" : "is-tall";
+  }
   return "is-square";
 }
 
@@ -709,7 +716,9 @@ function FramesGalleryRoom({
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [lightboxDir, setLightboxDir] = useState<-1 | 1>(1);
   const [visibleLimit, setVisibleLimit] = useState(12);
-  const [dimsMap, setDimsMap] = useState<Record<string, { width: number; height: number }>>({});
+  const [dimsMap, setDimsMap] = useState<Record<string, { width: number; height: number }>>(() =>
+    Object.fromEntries(STATIC_FRAMES.map((f) => [f.id, { width: f.width, height: f.height }]))
+  );
   const [failedIds, setFailedIds] = useState<Record<string, true>>({});
   const touchStartXRef = useRef<number | null>(null);
 
@@ -732,6 +741,13 @@ function FramesGalleryRoom({
 
   // Build unified list of viewable frames (automatically excluding any broken image URL)
   const lightboxItems = [
+    ...STATIC_FRAMES.map((f) => ({
+      id: f.id,
+      src: f.imageUrl,
+      alt: f.title,
+      date: f.date,
+      essay: null as Essay | null
+    })),
     ...essays
       .map((e) => {
         const photo = extractFirstPhoto(e.body);

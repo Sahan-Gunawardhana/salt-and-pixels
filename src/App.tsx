@@ -6,6 +6,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Volume2Icon } from "@animateicons/react/lucide/volume-2-icon";
 import { VolumeXIcon } from "@animateicons/react/lucide/volume-x-icon";
 import { ESSAYS, type Category, type Essay } from "./data/essays";
+import { STATIC_FRAMES } from "./data/frames";
 import { ChapterDock } from "./components/ChapterDock";
 import { CursorBee } from "./components/CursorBee";
 import { HeroMeadow } from "./components/HeroMeadow";
@@ -116,7 +117,14 @@ export function App() {
   const [essays, setEssays] = useState<Essay[]>(ESSAYS);
   const [pinterestPins, setPinterestPins] = useState<
     Array<{ id: string; title: string; imageUrl: string; date: string }>
-  >([]);
+  >(() =>
+    STATIC_FRAMES.map((f) => ({
+      id: f.id,
+      title: f.title,
+      imageUrl: f.imageUrl,
+      date: f.date
+    }))
+  );
   const [activeEssay, setActiveEssay] = useState<Essay | null>(null);
   const [sheetDir, setSheetDir] = useState<-1 | 1>(1);
   const [activeCategory, setActiveCategory] = useState<Category>(
@@ -249,11 +257,18 @@ export function App() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data && Array.isArray(data.pins)) {
-          setPinterestPins(
-            data.pins.filter(
-              (p: { imageUrl?: string }) => typeof p?.imageUrl === "string" && p.imageUrl
-            )
+          const remotePins = data.pins.filter(
+            (p: { imageUrl?: string }) => typeof p?.imageUrl === "string" && p.imageUrl
           );
+          setPinterestPins([
+            ...STATIC_FRAMES.map((f) => ({
+              id: f.id,
+              title: f.title,
+              imageUrl: f.imageUrl,
+              date: f.date
+            })),
+            ...remotePins
+          ]);
         }
       })
       .catch(() => {});
