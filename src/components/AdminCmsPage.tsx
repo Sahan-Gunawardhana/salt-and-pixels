@@ -1584,16 +1584,12 @@ export function AdminCmsPage({
                     />
                   )}
                   <div className="cms-cover-meta">
-                    <span className="cms-cover-label">
-                      {draft.coverImage
-                        ? "Cover URL attached (shown at bottom & in link previews)"
-                        : "Paste a copyright-free image URL (or leave empty for auto lava-lamp design)"}
-                    </span>
+                    <span className="cms-cover-label">Cover image</span>
                     <div className="cms-stock-search-row">
                       <input
                         type="url"
                         className="cms-input"
-                        placeholder="https://... (copyright-free image URL, optional)"
+                        placeholder="Paste an image URL (optional)"
                         value={draft.coverImage}
                         onChange={(e) => setDraft((d) => ({ ...d, coverImage: e.target.value }))}
                       />
