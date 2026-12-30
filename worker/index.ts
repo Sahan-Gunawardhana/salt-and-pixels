@@ -35,7 +35,7 @@ function ensureSchema(db: D1Database): Promise<void> {
           "CREATE TABLE IF NOT EXISTS reactions (post_id TEXT NOT NULL, key TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (post_id, key))"
         ),
         db.prepare(
-          "CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, issue TEXT NOT NULL DEFAULT 'No. 01', category TEXT NOT NULL, date TEXT NOT NULL, read_time TEXT NOT NULL DEFAULT '3 min', title TEXT NOT NULL, excerpt TEXT NOT NULL DEFAULT '', body_json TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 1, nsfw INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)"
+          "CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, issue TEXT NOT NULL DEFAULT 'No. 01', category TEXT NOT NULL, date TEXT NOT NULL, read_time TEXT NOT NULL DEFAULT '3 min', title TEXT NOT NULL, excerpt TEXT NOT NULL DEFAULT '', body_json TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 1, nsfw INTEGER NOT NULL DEFAULT 0, cover_image TEXT NOT NULL DEFAULT '', layout TEXT NOT NULL DEFAULT 'classic', created_at INTEGER NOT NULL)"
         ),
         db.prepare(
           "CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, sender TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)"
@@ -65,19 +65,7 @@ function ensureSchema(db: D1Database): Promise<void> {
           "CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at DESC)"
         )
       ])
-      .then(async () => {
-        for (const alter of [
-          "ALTER TABLE posts ADD COLUMN nsfw INTEGER NOT NULL DEFAULT 0",
-          "ALTER TABLE posts ADD COLUMN cover_image TEXT NOT NULL DEFAULT ''",
-          "ALTER TABLE posts ADD COLUMN layout TEXT NOT NULL DEFAULT 'classic'"
-        ]) {
-          try {
-            await db.prepare(alter).run();
-          } catch {
-            // Column already exists
-          }
-        }
-      })
+      .then(() => undefined)
       .catch((err) => {
         schemaInitPromise = null;
         throw err;
@@ -756,13 +744,20 @@ function escapeXml(str: string): string {
     .replace(/'/g, "&apos;");
 }
 
+let publishedPostsCache: { posts: ReturnType<typeof rowToPost>[]; expiresAt: number } | null = null;
+
 async function loadPublishedPosts(env: Env) {
+  if (publishedPostsCache && Date.now() < publishedPostsCache.expiresAt) {
+    return publishedPostsCache.posts;
+  }
   if (env.DB) {
     await ensureSchema(env.DB);
     const { results } = await env.DB.prepare(
       "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
     ).all<DbPostRow>();
-    return results.map(rowToPost);
+    const posts = results.map(rowToPost);
+    publishedPostsCache = { posts, expiresAt: Date.now() + 30_000 };
+    return posts;
   }
   return Array.from(memoryPosts.values())
     .filter((p) => p.published === 1)
@@ -3058,6 +3053,7 @@ async function handleAdminRoutes(
       )
         .bind(id)
         .first<DbPostRow>();
+      publishedPostsCache = null;
       return jsonResponse({ post: row ? rowToPost(row) : null }, 201);
     }
 
@@ -3147,6 +3143,7 @@ async function handleAdminRoutes(
           .bind(id)
           .first<DbPostRow>();
         if (!row) return jsonResponse({ error: "Post not found." }, 404);
+        publishedPostsCache = null;
         return jsonResponse({ post: rowToPost(row) });
       }
 
@@ -3176,6 +3173,7 @@ async function handleAdminRoutes(
           env.DB.prepare("DELETE FROM posts WHERE id = ?").bind(id),
           env.DB.prepare("DELETE FROM reactions WHERE post_id = ?").bind(id)
         ]);
+        publishedPostsCache = null;
         return jsonResponse({ deleted: id });
       }
       memoryPosts.delete(id);
@@ -3438,6 +3436,12 @@ export default {
         (url.pathname.startsWith("/og/") || url.pathname.startsWith("/api/og-image/")) &&
         (request.method === "GET" || request.method === "HEAD")
       ) {
+        const edgeCache = (caches as unknown as { default?: Cache }).default;
+        const cacheKey = new Request(url.toString(), { method: "GET" });
+        if (edgeCache && request.method === "GET") {
+          const cached = await edgeCache.match(cacheKey).catch(() => undefined);
+          if (cached) return cached;
+        }
         const rawSeg = url.pathname.startsWith("/og/")
           ? url.pathname.slice("/og/".length).replace(/\.(?:jpg|jpeg|png|webp)$/i, "")
           : url.pathname.slice("/api/og-image/".length);
@@ -3476,10 +3480,14 @@ export default {
               });
               const cl = upstream.headers.get("Content-Length");
               if (cl) outHeaders.set("Content-Length", cl);
-              return new Response(request.method === "HEAD" ? null : upstream.body, {
+              const res = new Response(request.method === "HEAD" ? null : upstream.body, {
                 status: 200,
                 headers: outHeaders
               });
+              if (edgeCache && request.method === "GET") {
+                await edgeCache.put(cacheKey, res.clone()).catch(() => {});
+              }
+              return res;
             }
           } catch {
             // Fall through to default og-card.jpg
