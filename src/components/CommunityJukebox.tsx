@@ -317,22 +317,22 @@ function pickDuckMoodGif(
     return { mood: "rain", src: "/assets/duck-jukebox-rain.gif", alt: "Duckie listening in the rain" };
   }
   if (tag === "latenight" || tag === "late night") {
-    return { mood: "latenight", src: "/assets/duck-jukebox-rain.gif", alt: "Duckie vibing late at night" };
+    return { mood: "latenight", src: "/assets/duck-jukebox-latenight.gif", alt: "Duckie vibing late at night" };
   }
   if (tag === "happy" || tag === "upbeat" || tag === "drive") {
     return { mood: "happy", src: "/assets/duck-jukebox-happy.gif", alt: "Duckie happily jamming" };
   }
   if (tag === "hype") {
-    return { mood: "hype", src: "/assets/duck-jukebox.gif", alt: "Duckie hyped up to the beat" };
+    return { mood: "hype", src: "/assets/duck-jukebox-hype.gif", alt: "Duckie hyped up to the beat" };
   }
   if (tag === "romantic") {
-    return { mood: "romantic", src: "/assets/duck-jukebox-mellow.gif", alt: "Duckie swaying to a love song" };
+    return { mood: "romantic", src: "/assets/duck-jukebox-romantic.gif", alt: "Duckie swaying to a love song" };
   }
   if (tag === "dreamy") {
-    return { mood: "dreamy", src: "/assets/duck-jukebox-mellow.gif", alt: "Duckie floating dreamily" };
+    return { mood: "dreamy", src: "/assets/duck-jukebox-dreamy.gif", alt: "Duckie floating dreamily" };
   }
   if (tag === "nostalgic") {
-    return { mood: "nostalgic", src: "/assets/duck-jukebox-yearning.gif", alt: "Duckie feeling nostalgic" };
+    return { mood: "nostalgic", src: "/assets/duck-jukebox-nostalgic.gif", alt: "Duckie feeling nostalgic" };
   }
   if (tag === "sad") {
     return { mood: "sad", src: "/assets/duck-jukebox-sad.gif", alt: "Duckie listening to a sad song" };

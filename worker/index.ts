@@ -111,9 +111,7 @@ const VALID_CATEGORIES = new Set([
   "salt & static."
 ]);
 
-const memoryMedia = new Map<string, { mime: string; data_b64: string; size: number; created_at: number }>();
-const ALLOWED_MEDIA_MIMES = new Set(["image/webp", "image/jpeg", "image/png"]);
-const MAX_MEDIA_B64_CHARS = 650_000; // ~480 KB raw image after client-side WebP compression
+const jukeboxSearchRateMap = new Map<string, { count: number; resetAt: number }>();
 
 interface DbPostRow {
   id: string;
@@ -1973,9 +1971,15 @@ async function hashDailyIp(ip: string, dayKey: string): Promise<string> {
     .join("");
 }
 
-async function handleJukeboxSearch(request: Request, url: URL): Promise<Response> {
+async function handleJukeboxSearch(request: Request, url: URL, clientIp: string): Promise<Response> {
   if (request.method !== "GET") {
     return jsonResponse({ error: "Method not allowed." }, 405);
+  }
+  const searchLimit = checkRateLimit(jukeboxSearchRateMap, clientIp, 20, RATE_WINDOW_MS);
+  if (!searchLimit.allowed) {
+    return jsonResponse({ error: "Too many searches — slow down a second." }, 429, {
+      "Retry-After": String(searchLimit.retryAfterSec)
+    });
   }
   const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
   if (q.length < 2) {
@@ -3122,144 +3126,6 @@ async function handleAdminRoutes(
   return jsonResponse({ error: "Not found." }, 404);
 }
 
-const ttsRateMap = new Map<string, { count: number; resetAt: number }>();
-
-async function handleTts(request: Request, url: URL, env: Env, clientIp: string): Promise<Response> {
-  if (request.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
-  if (!isSameOriginPost(request, url)) return jsonResponse({ error: "Forbidden." }, 403);
-  if (!env.AI) return jsonResponse({ error: "TTS unavailable." }, 503);
-
-  const rl = checkRateLimit(ttsRateMap, clientIp, 30, 60_000);
-  if (!rl.allowed) {
-    return jsonResponse({ error: "Rate limit exceeded." }, 429, {
-      "Retry-After": String(rl.retryAfterSec)
-    });
-  }
-
-  const parsed = await readBoundedJson<{ text?: unknown; speaker?: unknown }>(request, 4096);
-  if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
-
-  const text = String(parsed.data.text || "")
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/[#*_>`~]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 620);
-
-  if (text.length < 2) {
-    return jsonResponse({ error: "Text is required." }, 400);
-  }
-
-  const allowedSpeakers = new Set([
-    "asteria",
-    "luna",
-    "stella",
-    "athena",
-    "hera",
-    "orion",
-    "arcas",
-    "perseus",
-    "angus",
-    "orpheus",
-    "helios",
-    "zeus"
-  ]);
-  const rawSpeaker = String(parsed.data.speaker || "stella").toLowerCase().trim();
-  const speaker = allowedSpeakers.has(rawSpeaker) ? rawSpeaker : "stella";
-
-  // Edge-cache generated MP3s by hash(speaker + text) so repeat listens are instant & cost 0 Neurons
-  const cacheDigest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(`tts:v3:${speaker}:${text}`)
-  );
-  const cacheKeyHex = Array.from(new Uint8Array(cacheDigest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  const cacheReq = new Request(`https://tts-cache.saltandpixels.internal/${cacheKeyHex}.mp3`);
-  const edgeCache = (caches as unknown as { default?: Cache }).default;
-  if (edgeCache) {
-    const cached = await edgeCache.match(cacheReq).catch(() => undefined);
-    if (cached) return cached;
-  }
-
-  const storeAndReturnAudio = async (body: BodyInit, engine: string): Promise<Response> => {
-    const res = new Response(body, {
-      status: 200,
-      headers: {
-        "Content-Type": "audio/mpeg",
-        "Cache-Control": "public, max-age=604800",
-        "X-Content-Type-Options": "nosniff",
-        "X-TTS-Engine": engine
-      }
-    });
-    if (edgeCache) {
-      await edgeCache.put(cacheReq, res.clone()).catch(() => {});
-    }
-    return res;
-  };
-
-  const aura2Speakers: Record<string, string> = {
-    stella: "helena",
-    angus: "apollo",
-    orion: "orpheus",
-    athena: "athena",
-    luna: "thalia",
-    arcas: "arcas"
-  };
-
-  // 1. Primary: Deepgram Aura-2 English (richer, more natural prosody & punctuation pacing)
-  try {
-    const aura2Speaker = aura2Speakers[speaker] || "helena";
-    const aura2 = await env.AI.run("@cf/deepgram/aura-2-en", {
-      text,
-      speaker: aura2Speaker
-    });
-    if (aura2 instanceof ReadableStream || aura2 instanceof Uint8Array || aura2 instanceof ArrayBuffer) {
-      return storeAndReturnAudio(aura2 as BodyInit, "aura-2-en");
-    }
-  } catch (err) {
-    console.log("[tts:aura-2-en] fallback to aura-1", String(err));
-  }
-
-  // 2. Fallback: Deepgram Aura-1 neural TTS on Cloudflare Workers AI
-  try {
-    const aura = await env.AI.run("@cf/deepgram/aura-1", {
-      text,
-      speaker
-    });
-    if (aura instanceof ReadableStream || aura instanceof Uint8Array || aura instanceof ArrayBuffer) {
-      return storeAndReturnAudio(aura as BodyInit, "aura-1");
-    }
-    if (aura && typeof aura === "object" && "audio" in aura && typeof (aura as { audio?: unknown }).audio === "string") {
-      const bin = atob((aura as { audio: string }).audio);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return storeAndReturnAudio(bytes, "aura-1");
-    }
-  } catch (err) {
-    console.log("[tts:aura-1] error", String(err));
-  }
-
-  // 3. Fallback: MyShell MeloTTS on Cloudflare Workers AI
-  try {
-    const melo = (await env.AI.run("@cf/myshell-ai/melotts", {
-      prompt: text,
-      lang: "en"
-    })) as { audio?: string } | null;
-    if (melo && typeof melo.audio === "string" && melo.audio.length > 0) {
-      const bin = atob(melo.audio);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return storeAndReturnAudio(bytes, "melotts");
-    }
-  } catch (err) {
-    console.log("[tts:melotts] error", String(err));
-  }
-
-  return jsonResponse({ error: "TTS generation failed." }, 502);
-}
-
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
@@ -3298,32 +3164,6 @@ export default {
         Boolean(ROOM_SEO[cleanPath.slice(1)])
       ) {
         return handleSeoHtml(request, url, env);
-      }
-
-      if (url.pathname.startsWith("/api/media/") && request.method === "GET") {
-        const mediaId = url.pathname.slice("/api/media/".length).replace(/[^a-zA-Z0-9_-]/g, "");
-        if (!mediaId) return new Response("Not found.", { status: 404 });
-        let row: { mime: string; data_b64: string } | null = null;
-        if (env.DB) {
-          await ensureSchema(env.DB);
-          row = await env.DB.prepare("SELECT mime, data_b64 FROM media WHERE id = ?")
-            .bind(mediaId)
-            .first<{ mime: string; data_b64: string }>();
-        } else {
-          row = memoryMedia.get(mediaId) ?? null;
-        }
-        if (!row) return new Response("Not found.", { status: 404 });
-        const binStr = atob(row.data_b64);
-        const bytes = new Uint8Array(binStr.length);
-        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-        return new Response(bytes, {
-          status: 200,
-          headers: {
-            "Content-Type": row.mime,
-            "Cache-Control": "public, max-age=31536000, immutable",
-            "X-Content-Type-Options": "nosniff"
-          }
-        });
       }
 
       if (url.pathname.startsWith("/api/")) {
@@ -3366,16 +3206,13 @@ export default {
           return handleCreatorMessages(request, url, env, clientIp);
         }
         if (url.pathname === "/api/jukebox/search") {
-          return handleJukeboxSearch(request, url);
+          return handleJukeboxSearch(request, url, clientIp);
         }
         if (url.pathname === "/api/jukebox") {
           return handleJukebox(request, url, env, clientIp);
         }
         if (url.pathname === "/api/pinterest") {
           return handlePublicPinterest(request, env);
-        }
-        if (url.pathname === "/api/tts") {
-          return handleTts(request, url, env, clientIp);
         }
         if (url.pathname.startsWith("/api/admin/")) {
           return handleAdminRoutes(request, url, env, clientIp);
