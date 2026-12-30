@@ -1050,48 +1050,7 @@ ${items}
 
     if (reqPath === "/media" && req.method === "POST") {
       res.statusCode = 403;
-      res.end(JSON.stringify({ error: "Direct image uploads are disabled — use salt & frames. or free stock URLs." }));
-      return;
-    }
-
-    if (reqPath === "/stock-search" && req.method === "GET") {
-      const fullUrl = new URL(req.url || "/", "http://localhost");
-      const source = (fullUrl.searchParams.get("source") || "art").toLowerCase();
-      const q = (fullUrl.searchParams.get("q") || "meadow").trim().slice(0, 80) || "meadow";
-      const category =
-        source === "openverse" ? "photograph" : "digitized_artwork,illustration";
-      const queryTerm = source === "art" && !/\b(painting|art|sketch|illustration)\b/i.test(q) ? `${q} painting` : q;
-      try {
-        const r = await fetch(
-          `https://api.openverse.org/v1/images/?q=${encodeURIComponent(queryTerm)}&license=cc0,pdm&category=${category}&extension=jpg,png,webp&page_size=14`,
-          { headers: { Accept: "application/json", "User-Agent": "salt-and-pixels/1.0" } }
-        );
-        if (!r.ok) {
-          res.end(JSON.stringify({ results: [] }));
-          return;
-        }
-        const data = (await r.json()) as {
-          results?: Array<{ id?: string; title?: string; url?: string; thumbnail?: string; creator?: string }>;
-        };
-        const results = (data.results || [])
-          .filter(
-            (item) =>
-              typeof item.url === "string" &&
-              item.url.startsWith("https://") &&
-              !/\.svg(\?|$)/i.test(item.url)
-          )
-          .slice(0, 12)
-          .map((item) => ({
-            id: String(item.id || item.url),
-            title: String(item.title || "Public domain image").slice(0, 80),
-            credit: String(item.creator || "Public Domain (CC0)").slice(0, 60),
-            url: item.url!,
-            thumb: item.thumbnail || item.url!
-          }));
-        res.end(JSON.stringify({ results }));
-      } catch {
-        res.end(JSON.stringify({ results: [] }));
-      }
+      res.end(JSON.stringify({ error: "Direct image uploads are disabled — paste a copyright-free image URL instead." }));
       return;
     }
 

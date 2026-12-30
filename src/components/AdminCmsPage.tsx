@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CATEGORY_TILES, type ArticleLayout, type Category, type Essay } from "../data/essays";
-import { STATIC_FRAMES } from "../data/frames";
 import { ArrowIcon, CategoryIcon, DayNightIcon, SunIcon } from "./SilkyIcons";
 import { RichBody, splitRichBlocks } from "./RichBody";
 import { WarmLavaCover } from "./WarmLavaCover";
@@ -143,14 +142,6 @@ function essayToDraft(post: Essay): DraftForm {
     coverImage: post.coverImage || "",
     layout: post.layout || "classic"
   };
-}
-
-interface StockPhotoResult {
-  id: string;
-  title: string;
-  credit: string;
-  url: string;
-  thumb: string;
 }
 
 function detectBlockKind(block: string): string {
@@ -345,22 +336,8 @@ export function AdminCmsPage({
   const [previewScope, setPreviewScope] = useState<"room" | "sheet">("room");
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [coverPickerOpen, setCoverPickerOpen] = useState(false);
-  const [pickerTarget, setPickerTarget] = useState<"cover" | "inline">("cover");
-  const [pickerTab, setPickerTab] = useState<"frames" | "art" | "openverse">("frames");
-  const [stockQuery, setStockQuery] = useState("meadow");
-  const [stockLoading, setStockLoading] = useState(false);
-  const [stockSearched, setStockSearched] = useState(false);
-  const [stockResults, setStockResults] = useState<StockPhotoResult[]>([]);
-  const [frameChoices, setFrameChoices] = useState<StockPhotoResult[]>(() =>
-    STATIC_FRAMES.map((f) => ({
-      id: f.id,
-      title: f.title,
-      credit: "salt & frames.",
-      url: f.imageUrl,
-      thumb: f.imageUrl
-    }))
-  );
+  const [inlineUrlOpen, setInlineUrlOpen] = useState(false);
+  const [inlineUrlInput, setInlineUrlInput] = useState("");
   const [visitorCount, setVisitorCount] = useState<number | null>(null);
   const [confirmResetVisitors, setConfirmResetVisitors] = useState(false);
   const [resettingVisitors, setResettingVisitors] = useState(false);
@@ -791,76 +768,21 @@ export function AdminCmsPage({
     }
   };
 
-  const handleSearchStock = async (source: "art" | "openverse", q: string) => {
-    if (!token) return;
-    setStockLoading(true);
-    setStockSearched(true);
-    setStockResults([]);
-    try {
-      const res = await fetch(
-        `/api/admin/stock-search?source=${encodeURIComponent(source)}&q=${encodeURIComponent(q.trim() || "meadow")}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      const data = (await res.json().catch(() => ({}))) as { results?: StockPhotoResult[] };
-      setStockResults(Array.isArray(data.results) ? data.results : []);
-    } catch {
-      setStockResults([]);
-    } finally {
-      setStockLoading(false);
-    }
-  };
-
-  const openImagePicker = (target: "cover" | "inline") => {
-    sound.playTabTick();
-    setPickerTarget(target);
-    setCoverPickerOpen(true);
-    fetch("/api/pinterest", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { pins?: Array<{ id: string; title: string; imageUrl: string }> } | null) => {
-        const remote = (data?.pins || [])
-          .filter((p) => p?.imageUrl)
-          .map((p) => ({
-            id: `pin-${p.id}`,
-            title: p.title || "Frame",
-            credit: "salt & frames.",
-            url: p.imageUrl,
-            thumb: p.imageUrl
-          }));
-        setFrameChoices([
-          ...STATIC_FRAMES.map((f) => ({
-            id: f.id,
-            title: f.title,
-            credit: "salt & frames.",
-            url: f.imageUrl,
-            thumb: f.imageUrl
-          })),
-          ...remote
-        ]);
-      })
-      .catch(() => {});
-  };
-
-  const applyPickedImage = (url: string, caption = "") => {
-    const cleanUrl = url.trim();
+  const handleAddInlineImageUrl = () => {
+    const cleanUrl = inlineUrlInput.trim();
     if (!cleanUrl.startsWith("https://") && !cleanUrl.startsWith("/frames/")) {
-      showStatus("err", "Only https:// or salt & frames. URLs are allowed.");
+      showStatus("err", "Paste a valid https:// image URL.");
       return;
     }
     sound.playCopyChime();
-    if (pickerTarget === "cover") {
-      setDraft((d) => ({ ...d, coverImage: cleanUrl }));
-      setCoverPickerOpen(false);
-      showStatus("ok", "Cover image attached (used in article & link preview).");
-    } else {
-      const cap = caption.replace(/[\[\]]/g, "").trim().slice(0, 80);
-      const md = `![${cap}](${cleanUrl})`;
-      setDraft((d) => ({
-        ...d,
-        bodyText: d.bodyText.trim() ? `${d.bodyText.trimEnd()}\n\n${md}` : md
-      }));
-      setCoverPickerOpen(false);
-      showStatus("ok", "Image block added.");
-    }
+    const md = `![](${cleanUrl})`;
+    setDraft((d) => ({
+      ...d,
+      bodyText: d.bodyText.trim() ? `${d.bodyText.trimEnd()}\n\n${md}` : md
+    }));
+    setInlineUrlInput("");
+    setInlineUrlOpen(false);
+    showStatus("ok", "Image URL added.");
   };
 
   const handleMoveBlock = (index: number, delta: -1 | 1) => {
@@ -1645,7 +1567,7 @@ export function AdminCmsPage({
                   onChange={(e) => setDraft((d) => ({ ...d, excerpt: e.target.value }))}
                 />
 
-                {/* Cover & Layout Bar (zero D1 storage — uses warm auto-cover or external URL) */}
+                {/* Cover URL Bar (zero D1 storage — paste a copyright-free URL or leave empty for auto lava-lamp design) */}
                 <div className="cms-cover-bar">
                   {draft.coverImage ? (
                     <img
@@ -1664,17 +1586,17 @@ export function AdminCmsPage({
                   <div className="cms-cover-meta">
                     <span className="cms-cover-label">
                       {draft.coverImage
-                        ? "Attached cover (shown in article & link preview)"
-                        : "Auto warm design (unique cover when no image is attached)"}
+                        ? "Cover URL attached (shown at bottom & in link previews)"
+                        : "Paste a copyright-free image URL (or leave empty for auto lava-lamp design)"}
                     </span>
-                    <div className="cms-cover-btns">
-                      <button
-                        type="button"
-                        className="cms-tool-btn"
-                        onClick={() => openImagePicker("cover")}
-                      >
-                        {draft.coverImage ? "Change cover" : "+ Pick cover"}
-                      </button>
+                    <div className="cms-stock-search-row">
+                      <input
+                        type="url"
+                        className="cms-input"
+                        placeholder="https://... (copyright-free image URL, optional)"
+                        value={draft.coverImage}
+                        onChange={(e) => setDraft((d) => ({ ...d, coverImage: e.target.value }))}
+                      />
                       {draft.coverImage && (
                         <button
                           type="button"
@@ -1684,143 +1606,42 @@ export function AdminCmsPage({
                             setDraft((d) => ({ ...d, coverImage: "" }));
                           }}
                         >
-                          Use auto design
+                          Clear
                         </button>
                       )}
                     </div>
                   </div>
                 </div>
 
-                {coverPickerOpen && (
-                  <div className="cms-stock-picker">
-                    <div className="cms-stock-head">
-                      <div className="cms-stock-tabs">
-                        {(
-                          [
-                            ["frames", "salt & frames."],
-                            ["art", "Art & Paintings (CC0)"],
-                            ["openverse", "Photos (CC0)"]
-                          ] as const
-                        ).map(([id, label]) => (
-                          <button
-                            key={id}
-                            type="button"
-                            className={`cms-tool-btn ${pickerTab === id ? "is-photo-btn" : ""}`}
-                            onClick={() => {
-                              sound.playTabTick();
-                              setPickerTab(id);
-                              if (id !== "frames") {
-                                setStockSearched(false);
-                                setStockResults([]);
-                              }
-                            }}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        className="cms-tool-btn"
-                        onClick={() => setCoverPickerOpen(false)}
-                      >
-                        Close
-                      </button>
-                    </div>
-
-                    {(pickerTab === "art" || pickerTab === "openverse") && (
-                      <div className="cms-stock-search-row">
-                        <input
-                          type="text"
-                          className="cms-input"
-                          value={stockQuery}
-                          onChange={(e) => setStockQuery(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              handleSearchStock(pickerTab, stockQuery);
-                            }
-                          }}
-                          placeholder="Search flowers, doorway, ocean, books, sunset..."
-                        />
-                        <button
-                          type="button"
-                          className="cms-btn cms-btn-primary"
-                          onClick={() => handleSearchStock(pickerTab, stockQuery)}
-                          disabled={stockLoading}
-                        >
-                          {stockLoading ? "Searching..." : "Search"}
-                        </button>
-                      </div>
-                    )}
-
-                    {pickerTab === "frames" ? (
-                      <div className="cms-stock-grid">
-                        {frameChoices.map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className="cms-stock-tile"
-                            onClick={() => applyPickedImage(item.url, item.title)}
-                            title={`${item.title} — ${item.credit}`}
-                          >
-                            <img
-                              src={item.thumb}
-                              alt={item.title}
-                              loading="lazy"
-                              referrerPolicy="no-referrer"
-                            />
-                            <span>{item.title}</span>
-                          </button>
-                        ))}
-                      </div>
-                    ) : !stockSearched ? (
-                      <p className="cms-empty-note" style={{ margin: "4px 0" }}>
-                        Type a keyword above and tap <strong>Search</strong> to browse free CC0 images.
-                      </p>
-                    ) : stockLoading ? (
-                      <div className="cms-stock-grid" role="status" aria-label="Searching images">
-                        {[0, 1, 2, 3, 4, 5].map((i) => (
-                          <div key={i} className="cms-stock-tile" aria-hidden="true">
-                            <span className="px-skel" style={{ width: "100%", height: 78, borderRadius: 0 }} />
-                            <span className="px-skel" style={{ width: "70%", height: 10, margin: "6px" }} />
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="cms-stock-grid">
-                        {stockResults.map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className="cms-stock-tile"
-                            onClick={() => applyPickedImage(item.url, item.title)}
-                            title={`${item.title} — ${item.credit}`}
-                          >
-                            <img
-                              src={item.url}
-                              alt={item.title}
-                              loading="lazy"
-                              referrerPolicy="no-referrer"
-                              onError={(e) => {
-                                const img = e.currentTarget;
-                                if (!img.dataset.triedFallback && item.thumb && item.thumb !== item.url) {
-                                  img.dataset.triedFallback = "1";
-                                  img.src = item.thumb;
-                                } else {
-                                  const btn = img.closest("button");
-                                  if (btn) btn.style.display = "none";
-                                }
-                              }}
-                            />
-                            <span>{item.title}</span>
-                          </button>
-                        ))}
-                        {stockResults.length === 0 && (
-                          <p className="cms-empty-note">No results found — try another keyword.</p>
-                        )}
-                      </div>
-                    )}
+                {inlineUrlOpen && (
+                  <div className="cms-stock-search-row" style={{ marginBottom: "12px" }}>
+                    <input
+                      type="url"
+                      className="cms-input"
+                      placeholder="https://... (paste copyright-free image URL to insert in body)"
+                      value={inlineUrlInput}
+                      onChange={(e) => setInlineUrlInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddInlineImageUrl();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="cms-btn cms-btn-primary"
+                      onClick={handleAddInlineImageUrl}
+                    >
+                      Insert
+                    </button>
+                    <button
+                      type="button"
+                      className="cms-tool-btn"
+                      onClick={() => setInlineUrlOpen(false)}
+                    >
+                      Cancel
+                    </button>
                   </div>
                 )}
 
@@ -1828,10 +1649,13 @@ export function AdminCmsPage({
                   <button
                     type="button"
                     className="cms-tool-btn"
-                    onClick={() => openImagePicker("inline")}
-                    title="Insert a zero-storage image from salt & frames. or public domain"
+                    onClick={() => {
+                      sound.playTabTick();
+                      setInlineUrlOpen((v) => !v);
+                    }}
+                    title="Insert a copyright-free image URL into the article"
                   >
-                    + Image
+                    + Image URL
                   </button>
                   <button type="button" className="cms-tool-btn" onClick={() => insertBlock("> ")}>
                     “ Quote
@@ -1917,10 +1741,10 @@ export function AdminCmsPage({
                     className="cms-tool-btn"
                     onClick={() => {
                       setMode("write");
-                      openImagePicker("inline");
+                      setInlineUrlOpen(true);
                     }}
                   >
-                    + Add image block
+                    + Add image URL
                   </button>
                 </div>
 

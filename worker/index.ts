@@ -3213,43 +3213,6 @@ async function handleAdminRoutes(
     return jsonResponse({ source: normalizedSource });
   }
 
-  // GET /api/admin/stock-search — zero-storage CC0/Public Domain image search via Openverse
-  if (url.pathname === "/api/admin/stock-search" && request.method === "GET") {
-    const source = (url.searchParams.get("source") || "art").toLowerCase();
-    const q = (url.searchParams.get("q") || "meadow").trim().slice(0, 80) || "meadow";
-    const category =
-      source === "openverse" ? "photograph" : "digitized_artwork,illustration";
-    const queryTerm = source === "art" && !/\b(painting|art|sketch|illustration)\b/i.test(q) ? `${q} painting` : q;
-    try {
-      const res = await fetch(
-        `https://api.openverse.org/v1/images/?q=${encodeURIComponent(queryTerm)}&license=cc0,pdm&category=${category}&extension=jpg,png,webp&page_size=14`,
-        { headers: { Accept: "application/json", "User-Agent": "salt-and-pixels/1.0" } }
-      );
-      if (!res.ok) return jsonResponse({ results: [] });
-      const data = (await res.json()) as {
-        results?: Array<{ id?: string; title?: string; url?: string; thumbnail?: string; creator?: string }>;
-      };
-      const results = (data.results || [])
-        .filter(
-          (r) =>
-            typeof r.url === "string" &&
-            r.url.startsWith("https://") &&
-            !/\.svg(\?|$)/i.test(r.url)
-        )
-        .slice(0, 12)
-        .map((r) => ({
-          id: String(r.id || r.url),
-          title: String(r.title || "Public domain image").slice(0, 80),
-          credit: String(r.creator || "Public Domain (CC0)").slice(0, 60),
-          url: r.url!,
-          thumb: r.thumbnail || r.url!
-        }));
-      return jsonResponse({ results });
-    } catch {
-      return jsonResponse({ results: [] });
-    }
-  }
-
   if (url.pathname === "/api/admin/proofread" && request.method === "POST") {
     const parsed = await readBoundedJson<{
       title?: unknown;
