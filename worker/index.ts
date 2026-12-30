@@ -3470,25 +3470,28 @@ export default {
               headers: {
                 "User-Agent": "Mozilla/5.0 (compatible; salt-and-pixels/1.0)",
                 Accept: "image/*"
-              }
+              },
+              signal: AbortSignal.timeout(3500)
             });
             const ct = upstream.headers.get("Content-Type") || "";
             if (upstream.ok && ct.startsWith("image/")) {
-              const outHeaders = new Headers({
-                "Content-Type": ct,
-                "Cache-Control": "public, max-age=3600, s-maxage=86400",
-                "X-Content-Type-Options": "nosniff"
-              });
-              const cl = upstream.headers.get("Content-Length");
-              if (cl) outHeaders.set("Content-Length", cl);
-              const res = new Response(request.method === "HEAD" ? null : upstream.body, {
-                status: 200,
-                headers: outHeaders
-              });
-              if (edgeCache && request.method === "GET") {
-                await edgeCache.put(cacheKey, res.clone()).catch(() => {});
+              const bytes = await upstream.arrayBuffer();
+              if (bytes.byteLength > 0 && bytes.byteLength <= 1_500_000) {
+                const outHeaders = new Headers({
+                  "Content-Type": ct,
+                  "Content-Length": String(bytes.byteLength),
+                  "Cache-Control": "public, max-age=3600, s-maxage=86400",
+                  "X-Content-Type-Options": "nosniff"
+                });
+                const res = new Response(request.method === "HEAD" ? null : bytes, {
+                  status: 200,
+                  headers: outHeaders
+                });
+                if (edgeCache && request.method === "GET") {
+                  await edgeCache.put(cacheKey, new Response(bytes, { status: 200, headers: outHeaders })).catch(() => {});
+                }
+                return res;
               }
-              return res;
             }
           } catch {
             // Fall through to default og-card.jpg
