@@ -2122,6 +2122,93 @@ body::before {
   border-bottom: 1px solid var(--rule);
 }
 
+.ink-gallery-header--compact {
+  padding-bottom: 0;
+  margin-bottom: 44px;
+  border-bottom: none;
+}
+
+.ink-toc-wrap {
+  position: relative;
+  margin-top: 22px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.ink-toc-rail {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding: 6px 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ink-toc-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.ink-toc-item {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  padding: 10px 14px 12px;
+  color: var(--subtle);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.22s ease;
+}
+
+.ink-toc-item:hover,
+.ink-toc-item.is-active {
+  color: var(--ink);
+}
+
+.ink-toc-num {
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  opacity: 0.65;
+}
+
+.ink-toc-item.is-active .ink-toc-num {
+  color: var(--shelf-accent);
+  opacity: 1;
+}
+
+.ink-toc-title {
+  font-family: var(--font-serif);
+  font-size: 1.02rem;
+  letter-spacing: -0.01em;
+}
+
+.ink-toc-item.is-active .ink-toc-title {
+  font-style: italic;
+}
+
+.ink-toc-active-bar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--shelf-accent);
+}
+
+.ink-chapbook-poem {
+  position: relative;
+  z-index: 1;
+  margin-left: auto;
+  margin-right: auto;
+  max-width: 680px;
+}
+
 .ink-gallery-title {
   margin: 0 0 28px;
   font-family: var(--font-serif);
@@ -12624,10 +12711,10 @@ html[data-sheet-open] .shelf-room {
 .frames-gallery-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  grid-auto-rows: 140px;
+  grid-auto-rows: 120px;
   grid-auto-flow: dense;
   gap: 10px;
-  max-width: 960px;
+  max-width: 820px;
   margin: 8px auto 72px;
 }
 
@@ -12649,8 +12736,8 @@ html[data-sheet-open] .shelf-room {
 }
 
 .frames-photo-card.is-wide {
-  grid-column: span 3;
-  grid-row: span 2;
+  grid-column: span 4;
+  grid-row: span 3;
 }
 
 .frames-photo-card.is-tall {
@@ -12659,8 +12746,8 @@ html[data-sheet-open] .shelf-room {
 }
 
 .frames-photo-card.is-hero-portrait {
-  grid-column: span 3;
-  grid-row: span 4;
+  grid-column: span 4;
+  grid-row: span 6;
 }
 
 .frames-photo-card.is-hero-wide {

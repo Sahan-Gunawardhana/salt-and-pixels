@@ -59,8 +59,6 @@ const ROOM_ACCENT: Record<Category, string> = {
   "salt & static.": "lavender"
 };
 
-const PAGE_SIZE = 3;
-
 function toRoman(num: number): string {
   const pairs: [number, string][] = [
     [100, "C"],
@@ -228,7 +226,7 @@ function RoomEmptyState({ category }: { category: Category }) {
 }
 
 /* =====================================================================
-   01. SALT & INK. — Seasonal Paginated Poetry Gallery (Newest First)
+   01. SALT & INK. — Horizontal Chapbook TOC + Single-Poem View (Newest First)
    ===================================================================== */
 function InkPoetryRoom({
   essays,
@@ -238,10 +236,11 @@ function InkPoetryRoom({
   onOpenEssay: (essay: Essay) => void;
 }) {
   const [selectedSeason, setSelectedSeason] = useState<string>("All seasons");
-  const [page, setPage] = useState(0);
-  const [pageDir, setPageDir] = useState<-1 | 1>(1);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [navDir, setNavDir] = useState<-1 | 1>(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const galleryTopRef = useRef<HTMLDivElement>(null);
+  const tocItemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   // Always sort newest first so newly added poems rise straight to the top
   const sortedPoems = [...essays].sort((a, b) => {
@@ -259,25 +258,43 @@ function InkPoetryRoom({
       ? sortedPoems
       : sortedPoems.filter((p) => seasonLabelFromDate(p.date) === selectedSeason);
 
-  const totalPages = Math.max(1, Math.ceil(filteredPoems.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const startIdx = safePage * PAGE_SIZE;
-  const visiblePoems = filteredPoems.slice(startIdx, startIdx + PAGE_SIZE);
+  const safeIdx = Math.min(activeIndex, Math.max(0, filteredPoems.length - 1));
+  const activePoem = filteredPoems[safeIdx] ?? null;
 
   const handleSelectSeason = (season: string) => {
     sound.playTabTick();
     setSelectedSeason(season);
-    setPage(0);
+    setActiveIndex(0);
   };
 
-  const handleTurnPage = (dir: -1 | 1) => {
-    const next = safePage + dir;
-    if (next < 0 || next >= totalPages) return;
+  const handleSelectPoem = (idx: number) => {
+    if (idx < 0 || idx >= filteredPoems.length || idx === safeIdx) return;
     sound.playPageFlip();
-    setPageDir(dir);
-    setPage(next);
-    galleryTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setNavDir(idx > safeIdx ? 1 : -1);
+    setActiveIndex(idx);
+    const target = filteredPoems[idx];
+    if (target) {
+      tocItemRefs.current[target.id]?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "center"
+      });
+    }
   };
+
+  // Keyboard left/right navigation through the chapbook
+  useEffect(() => {
+    if (filteredPoems.length <= 1) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.key === "ArrowRight") handleSelectPoem(safeIdx + 1);
+      else if (e.key === "ArrowLeft") handleSelectPoem(safeIdx - 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [safeIdx, filteredPoems.length]);
 
   const handleCopyPoem = (poem: Essay) => {
     const plain = `${poem.title}\n\n${poem.body.join("\n\n")}`;
@@ -300,146 +317,169 @@ function InkPoetryRoom({
         ))}
       </div>
 
-      {/* Monumental Opening + Seasonal Shelf Switcher */}
-      <header ref={galleryTopRef} className="ink-gallery-header">
+      {/* Header + Horizontal Chapbook Table of Contents */}
+      <header ref={galleryTopRef} className="ink-gallery-header ink-gallery-header--compact">
         <p className="room-eyebrow">
           <CategoryIcon category="salt & ink." size={15} />
-          <span>POETRY · NEWEST AT THE TOP</span>
+          <span>POETRY · CHAPBOOK</span>
         </p>
         <h1 className="ink-gallery-title">salt &amp; ink.</h1>
 
-        <div className="ink-season-bar">
-          <nav className="ink-season-tabs" aria-label="Filter poems by season">
-            {seasonTabs.map((tab) => {
-              const active = selectedSeason === tab;
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  className={`ink-season-tab ${active ? "is-active" : ""}`}
-                  aria-pressed={active}
-                  onClick={() => handleSelectSeason(tab)}
-                >
-                  <span>{tab}</span>
-                  {active && (
-                    <motion.span
-                      layoutId="ink-season-underline"
-                      className="ink-season-underline"
-                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+        {seasonTabs.length > 2 && (
+          <div className="ink-season-bar">
+            <nav className="ink-season-tabs" aria-label="Filter poems by season">
+              {seasonTabs.map((tab) => {
+                const active = selectedSeason === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    className={`ink-season-tab ${active ? "is-active" : ""}`}
+                    aria-pressed={active}
+                    onClick={() => handleSelectSeason(tab)}
+                  >
+                    <span>{tab}</span>
+                    {active && (
+                      <motion.span
+                        layoutId="ink-season-underline"
+                        className="ink-season-underline"
+                        transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
 
-          <span className="ink-season-count">
-            {filteredPoems.length} {filteredPoems.length === 1 ? "poem" : "poems"}
-          </span>
-        </div>
+            <span className="ink-season-count">
+              {filteredPoems.length} {filteredPoems.length === 1 ? "poem" : "poems"}
+            </span>
+          </div>
+        )}
+
+        {filteredPoems.length > 0 && (
+          <div className="ink-toc-wrap">
+            <nav className="ink-toc-rail" aria-label="Table of contents">
+              {filteredPoems.map((poem, idx) => {
+                const active = idx === safeIdx;
+                return (
+                  <button
+                    key={poem.id}
+                    ref={(el) => {
+                      tocItemRefs.current[poem.id] = el;
+                    }}
+                    type="button"
+                    className={`ink-toc-item ${active ? "is-active" : ""}`}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => handleSelectPoem(idx)}
+                  >
+                    <span className="ink-toc-num">{String(idx + 1).padStart(2, "0")}</span>
+                    <span className="ink-toc-title">{poem.title}</span>
+                    {active && (
+                      <motion.span
+                        layoutId="ink-toc-active-bar"
+                        className="ink-toc-active-bar"
+                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        )}
       </header>
 
-      {/* Paginated Alternating Full-Wall Poem Walk (every stanza visible immediately) */}
-      {visiblePoems.length === 0 ? (
+      {/* Single Active Poem Stage */}
+      {!activePoem ? (
         <RoomEmptyState category="salt & ink." />
       ) : (
-      <AnimatePresence mode="wait" custom={pageDir}>
-        <motion.div
-          key={`${selectedSeason}-${safePage}`}
-          className="ink-exhibits"
-          initial={{ opacity: 0, y: pageDir * 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -pageDir * 18 }}
-          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {visiblePoems.map((poem, idx) => {
-            const globalNumber = startIdx + idx + 1;
-            const alignClass =
-              idx % 3 === 0 ? "ink-align-left" : idx % 3 === 1 ? "ink-align-right" : "ink-align-center";
+        <AnimatePresence mode="wait" custom={navDir}>
+          <motion.article
+            key={activePoem.id}
+            id={`poem-${activePoem.id}`}
+            className="ink-exhibit ink-chapbook-poem"
+            initial={{ opacity: 0, x: navDir * 16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -navDir * 16 }}
+            transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <span className="ink-exhibit-roman" aria-hidden="true">
+              {toRoman(safeIdx + 1)}
+            </span>
 
-            return (
-              <motion.article
-                key={poem.id}
-                id={`poem-${poem.id}`}
-                className={`ink-exhibit ${alignClass}`}
-                initial={{ opacity: 0, y: 18 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.15 }}
-                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <span className="ink-exhibit-roman" aria-hidden="true">
-                  {toRoman(globalNumber)}
-                </span>
+            <div className="ink-exhibit-content">
+              <p className="ink-exhibit-meta">
+                <span className="ink-exhibit-season">{seasonLabelFromDate(activePoem.date)}</span>
+                <span>·</span>
+                <span>{activePoem.date}</span>
+                <span>·</span>
+                <span>{activePoem.readTime}</span>
+              </p>
 
-                <div className="ink-exhibit-content">
-                  <p className="ink-exhibit-meta">
-                    <span className="ink-exhibit-season">{seasonLabelFromDate(poem.date)}</span>
-                    <span>·</span>
-                    <span>{poem.date}</span>
-                    <span>·</span>
-                    <span>{poem.readTime}</span>
-                  </p>
+              <h2 className="ink-exhibit-title">{activePoem.title}</h2>
+              {activePoem.excerpt && <p className="ink-exhibit-note">{activePoem.excerpt}</p>}
 
-                  <h2 className="ink-exhibit-title">{poem.title}</h2>
-                  <p className="ink-exhibit-note">{poem.excerpt}</p>
+              <RichBody
+                blocks={activePoem.body}
+                className="ink-exhibit-stanzas"
+                preserveLineBreaks
+              />
 
-                  <RichBody
-                    blocks={poem.body}
-                    className="ink-exhibit-stanzas"
-                    preserveLineBreaks
-                  />
-
-                  <div className="ink-exhibit-actions">
-                    <button
-                      type="button"
-                      className="ink-plain-btn"
-                      onClick={() => handleCopyPoem(poem)}
-                    >
-                      {copiedId === poem.id ? "Copied" : "Copy poem"}
-                    </button>
-                    <button
-                      type="button"
-                      className="ink-plain-btn"
-                      onClick={() => {
-                        sound.playPageFlip();
-                        onOpenEssay(poem);
-                      }}
-                    >
-                      Open sheet →
-                    </button>
-                  </div>
-                </div>
-              </motion.article>
-            );
-          })}
-        </motion.div>
-      </AnimatePresence>
+              <div className="ink-exhibit-actions">
+                <button
+                  type="button"
+                  className="ink-plain-btn"
+                  onClick={() => handleCopyPoem(activePoem)}
+                >
+                  {copiedId === activePoem.id ? "Copied" : "Copy poem"}
+                </button>
+                <button
+                  type="button"
+                  className="ink-plain-btn"
+                  onClick={() => {
+                    sound.playPageFlip();
+                    onOpenEssay(activePoem);
+                  }}
+                >
+                  Open sheet →
+                </button>
+              </div>
+            </div>
+          </motion.article>
+        </AnimatePresence>
       )}
 
-      {/* Paginated Walk Controls */}
-      {totalPages > 1 && (
-        <nav className="ink-pagination" aria-label="Poetry gallery pages">
+      {/* Chapbook Prev / Next Footer */}
+      {filteredPoems.length > 1 && (
+        <nav className="ink-pagination" aria-label="Switch poem">
           <button
             type="button"
             className="ink-page-btn icon-trigger"
-            disabled={safePage === 0}
-            onClick={() => handleTurnPage(-1)}
+            disabled={safeIdx === 0}
+            onClick={() => {
+              handleSelectPoem(safeIdx - 1);
+              galleryTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
           >
             <ArrowIcon direction="left" size={14} />
-            <span>Newer poems</span>
+            <span>Previous</span>
           </button>
 
           <span className="ink-page-status">
-            Page {safePage + 1} of {totalPages}
+            {String(safeIdx + 1).padStart(2, "0")} / {String(filteredPoems.length).padStart(2, "0")}
           </span>
 
           <button
             type="button"
             className="ink-page-btn icon-trigger"
-            disabled={safePage >= totalPages - 1}
-            onClick={() => handleTurnPage(1)}
+            disabled={safeIdx >= filteredPoems.length - 1}
+            onClick={() => {
+              handleSelectPoem(safeIdx + 1);
+              galleryTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
           >
-            <span>Older poems</span>
+            <span>Next</span>
             <ArrowIcon direction="right" size={14} />
           </button>
         </nav>
