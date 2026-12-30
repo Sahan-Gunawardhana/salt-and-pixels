@@ -3436,6 +3436,73 @@ function makePngChunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
+// Minimal 5x7 crisp pixel bitmap font for "salt & pixels" + room labels on dynamic OG PNGs
+const PIXEL_FONT_5X7: Record<string, string[]> = {
+  a: [".....", ".....", ".###.", "...#.", ".###.", "#..#.", ".###."],
+  c: [".....", ".....", ".###.", "#....", "#....", "#....", ".###."],
+  d: ["...#.", "...#.", ".###.", "#..#.", "#..#.", "#..#.", ".###."],
+  e: [".....", ".....", ".###.", "#..#.", "####.", "#....", ".###."],
+  f: ["..##.", ".#...", "###..", ".#...", ".#...", ".#...", ".#..."],
+  i: ["..#..", ".....", ".##..", "..#..", "..#..", "..#..", ".###."],
+  k: ["#....", "#....", "#..#.", "#.#..", "##...", "#.#..", "#..#."],
+  l: [".##..", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."],
+  m: [".....", ".....", "#.#.#", "#####", "#.#.#", "#...#", "#...#"],
+  n: [".....", ".....", "#.##.", "##..#", "#...#", "#...#", "#...#"],
+  o: [".....", ".....", ".###.", "#...#", "#...#", "#...#", ".###."],
+  p: [".....", ".....", "#.##.", "##..#", "#.##.", "#....", "#...."],
+  r: [".....", ".....", "#.##.", "##...", "#....", "#....", "#...."],
+  s: [".....", ".....", ".###.", "#....", ".##..", "...#.", "###.."],
+  t: [".#...", ".#...", "###..", ".#...", ".#...", ".#..#", "..##."],
+  u: [".....", ".....", "#..#.", "#..#.", "#..#.", "#..#.", ".###."],
+  x: [".....", ".....", "#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
+  y: [".....", ".....", "#...#", "#...#", ".####", "....#", ".###."],
+  "&": [".##..", "#..#.", ".##..", ".#.#.", "#..#.", "#.#..", ".##.#"],
+  ".": [".....", ".....", ".....", ".....", ".....", ".##..", ".##.."],
+  " ": [".....", ".....", ".....", ".....", ".....", ".....", "....."]
+};
+
+function drawPixelTextOnRgb(
+  raw: Uint8Array,
+  stride: number,
+  W: number,
+  H: number,
+  text: string,
+  centerX: number,
+  topY: number,
+  scale: number,
+  color: [number, number, number]
+) {
+  const chars = text.toLowerCase().split("");
+  const charW = 5 * scale;
+  const gap = scale;
+  const totalW = chars.length * charW + Math.max(0, chars.length - 1) * gap;
+  let startX = Math.round(centerX - totalW / 2);
+
+  for (const ch of chars) {
+    const glyph = PIXEL_FONT_5X7[ch] || PIXEL_FONT_5X7[" "];
+    for (let gy = 0; gy < 7; gy++) {
+      const rowStr = glyph[gy];
+      for (let gx = 0; gx < 5; gx++) {
+        if (rowStr[gx] !== "#") continue;
+        for (let sy = 0; sy < scale; sy++) {
+          const py = topY + gy * scale + sy;
+          if (py < 0 || py >= H) continue;
+          const rowOff = py * stride;
+          for (let sx = 0; sx < scale; sx++) {
+            const px = startX + gx * scale + sx;
+            if (px < 0 || px >= W) continue;
+            const idx = rowOff + 1 + px * 3;
+            raw[idx] = color[0];
+            raw[idx + 1] = color[1];
+            raw[idx + 2] = color[2];
+          }
+        }
+      }
+    }
+    startX += charW + gap;
+  }
+}
+
 async function generateWarmLavaPng(seedText: string, category: string): Promise<Uint8Array> {
   const W = 600;
   const H = 315;
@@ -3472,6 +3539,13 @@ async function generateWarmLavaPng(seedText: string, category: string): Promise<
     };
   });
 
+  // Centered warm paper title card bounds
+  const cardW = 368;
+  const cardH = 114;
+  const cardX = Math.round((W - cardW) / 2);
+  const cardY = Math.round((H - cardH) / 2);
+  const cardR = 16;
+
   // Raw PNG scanlines: 1 filter byte (0) + W*3 RGB bytes per row
   const stride = 1 + W * 3;
   const raw = new Uint8Array(stride * H);
@@ -3491,11 +3565,38 @@ async function generateWarmLavaPng(seedText: string, category: string): Promise<
         const dy = y - bl.cy;
         const d2 = (dx * dx + dy * dy) * bl.invR2;
         if (d2 < 1) {
-          // Smooth cubic falloff for creamy lava-lamp edges
           const fall = (1 - d2) * (1 - d2) * bl.op;
           r += (bl.col[0] - r) * fall;
           g += (bl.col[1] - g) * fall;
           b += (bl.col[2] - b) * fall;
+        }
+      }
+
+      // Soft rounded warm paper title card in the center
+      const lx = x - cardX;
+      const ly = y - cardY;
+      if (lx >= 0 && lx < cardW && ly >= 0 && ly < cardH) {
+        let inside = true;
+        let onBorder = false;
+        const cx = lx < cardR ? cardR - lx : lx >= cardW - cardR ? lx - (cardW - cardR - 1) : 0;
+        const cy = ly < cardR ? cardR - ly : ly >= cardH - cardR ? ly - (cardH - cardR - 1) : 0;
+        if (cx > 0 && cy > 0) {
+          const dist = Math.hypot(cx, cy);
+          inside = dist <= cardR;
+          onBorder = dist <= cardR && dist >= cardR - 1.4;
+        } else if (lx === 0 || lx === cardW - 1 || ly === 0 || ly === cardH - 1) {
+          onBorder = true;
+        }
+        if (inside) {
+          if (onBorder) {
+            r += (43 - r) * 0.22;
+            g += (34 - g) * 0.22;
+            b += (24 - b) * 0.22;
+          } else {
+            r += (250 - r) * 0.88;
+            g += (246 - g) * 0.88;
+            b += (238 - b) * 0.88;
+          }
         }
       }
 
@@ -3505,6 +3606,10 @@ async function generateWarmLavaPng(seedText: string, category: string): Promise<
       raw[idx + 2] = b < 0 ? 0 : b > 255 ? 255 : b | 0;
     }
   }
+
+  // Stamp crisp pixel-art "salt & pixels" + room name inside the centered title card
+  drawPixelTextOnRgb(raw, stride, W, H, "salt & pixels", W / 2, cardY + 26, 4, [37, 32, 26]);
+  drawPixelTextOnRgb(raw, stride, W, H, category || "salt & pixels", W / 2, cardY + 76, 2, pal.c1);
 
   // Compress raw scanlines using native Web Streams zlib deflate
   const cs = new CompressionStream("deflate");
@@ -3601,7 +3706,7 @@ export default {
         (request.method === "GET" || request.method === "HEAD")
       ) {
         const edgeCache = (caches as unknown as { default?: Cache }).default;
-        const cacheKey = new Request(url.toString(), { method: "GET" });
+        const cacheKey = new Request(`${url.origin}${url.pathname}?ogv=2`, { method: "GET" });
         if (edgeCache && request.method === "GET") {
           const cached = await edgeCache.match(cacheKey).catch(() => undefined);
           if (cached) return cached;
