@@ -35,7 +35,7 @@ function ensureSchema(db: D1Database): Promise<void> {
           "CREATE TABLE IF NOT EXISTS reactions (post_id TEXT NOT NULL, key TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (post_id, key))"
         ),
         db.prepare(
-          "CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, issue TEXT NOT NULL DEFAULT 'No. 01', category TEXT NOT NULL, date TEXT NOT NULL, read_time TEXT NOT NULL DEFAULT '3 min', title TEXT NOT NULL, excerpt TEXT NOT NULL DEFAULT '', body_json TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)"
+          "CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, issue TEXT NOT NULL DEFAULT 'No. 01', category TEXT NOT NULL, date TEXT NOT NULL, read_time TEXT NOT NULL DEFAULT '3 min', title TEXT NOT NULL, excerpt TEXT NOT NULL DEFAULT '', body_json TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 1, nsfw INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)"
         ),
         db.prepare(
           "CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, sender TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)"
@@ -65,7 +65,13 @@ function ensureSchema(db: D1Database): Promise<void> {
           "CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at DESC)"
         )
       ])
-      .then(() => undefined)
+      .then(async () => {
+        try {
+          await db.prepare("ALTER TABLE posts ADD COLUMN nsfw INTEGER NOT NULL DEFAULT 0").run();
+        } catch {
+          // Column already exists
+        }
+      })
       .catch((err) => {
         schemaInitPromise = null;
         throw err;
@@ -119,6 +125,7 @@ interface DbPostRow {
   excerpt: string;
   body_json: string;
   published: number;
+  nsfw?: number;
   created_at: number;
 }
 
@@ -557,6 +564,7 @@ function rowToPost(row: DbPostRow) {
     excerpt: row.excerpt,
     body,
     published: row.published === 1,
+    nsfw: row.nsfw === 1,
     createdAt: row.created_at
   };
 }
@@ -711,7 +719,7 @@ async function loadPublishedPosts(env: Env) {
   if (env.DB) {
     await ensureSchema(env.DB);
     const { results } = await env.DB.prepare(
-      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
+      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
     ).all<DbPostRow>();
     return results.map(rowToPost);
   }
@@ -2574,7 +2582,7 @@ async function handlePublicPosts(request: Request, env: Env): Promise<Response> 
   if (env.DB) {
     await ensureSchema(env.DB);
     const { results } = await env.DB.prepare(
-      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
+      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
     ).all<DbPostRow>();
     return jsonResponse(
       { posts: results.map(rowToPost) },
@@ -2722,7 +2730,7 @@ async function handleAdminRoutes(
   if (url.pathname === "/api/admin/posts" && request.method === "GET") {
     if (env.DB) {
       const { results } = await env.DB.prepare(
-        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, created_at FROM posts ORDER BY created_at DESC LIMIT 300"
+        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, created_at FROM posts ORDER BY created_at DESC LIMIT 300"
       ).all<DbPostRow>();
       return jsonResponse({ posts: results.map(rowToPost) });
     }
@@ -2744,6 +2752,7 @@ async function handleAdminRoutes(
       excerpt?: string;
       body?: string[] | string;
       published?: boolean;
+      nsfw?: boolean;
     }>(request, MAX_CMS_POST_BYTES);
     if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
 
@@ -2776,6 +2785,7 @@ async function handleAdminRoutes(
       String(parsed.data.excerpt || "").trim().slice(0, 320) ||
       body[0].replace(/^>\s*/, "").slice(0, 160);
     const published = parsed.data.published === false ? 0 : 1;
+    const nsfw = parsed.data.nsfw === true ? 1 : 0;
 
     let issue = String(parsed.data.issue || "").trim().slice(0, 24);
     if (env.DB) {
@@ -2793,12 +2803,12 @@ async function handleAdminRoutes(
         id = `${id.slice(0, 40)}-${(createdAt % 10000).toString(36)}`;
       }
       await env.DB.prepare(
-        "INSERT INTO posts (id, issue, category, date, read_time, title, excerpt, body_json, published, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO posts (id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       )
-        .bind(id, issue, category, date, readTime, title, excerpt, JSON.stringify(body), published, createdAt)
+        .bind(id, issue, category, date, readTime, title, excerpt, JSON.stringify(body), published, nsfw, createdAt)
         .run();
       const row = await env.DB.prepare(
-        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, created_at FROM posts WHERE id = ?"
+        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, created_at FROM posts WHERE id = ?"
       )
         .bind(id)
         .first<DbPostRow>();
@@ -2817,6 +2827,7 @@ async function handleAdminRoutes(
       excerpt,
       body_json: JSON.stringify(body),
       published,
+      nsfw,
       created_at: createdAt
     };
     memoryPosts.set(id, row);
@@ -2838,6 +2849,7 @@ async function handleAdminRoutes(
         excerpt?: string;
         body?: string[] | string;
         published?: boolean;
+        nsfw?: boolean;
       }>(request, MAX_CMS_POST_BYTES);
       if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
 
@@ -2869,15 +2881,16 @@ async function handleAdminRoutes(
         body[0].replace(/^>\s*/, "").slice(0, 160);
       const issue = String(parsed.data.issue || "").trim().slice(0, 24) || "No. 01";
       const published = parsed.data.published === false ? 0 : 1;
+      const nsfw = parsed.data.nsfw === true ? 1 : 0;
 
       if (env.DB) {
         await env.DB.prepare(
-          "UPDATE posts SET issue = ?, category = ?, date = ?, read_time = ?, title = ?, excerpt = ?, body_json = ?, published = ? WHERE id = ?"
+          "UPDATE posts SET issue = ?, category = ?, date = ?, read_time = ?, title = ?, excerpt = ?, body_json = ?, published = ?, nsfw = ? WHERE id = ?"
         )
-          .bind(issue, category, date, readTime, title, excerpt, JSON.stringify(body), published, id)
+          .bind(issue, category, date, readTime, title, excerpt, JSON.stringify(body), published, nsfw, id)
           .run();
         const row = await env.DB.prepare(
-          "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, created_at FROM posts WHERE id = ?"
+          "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, created_at FROM posts WHERE id = ?"
         )
           .bind(id)
           .first<DbPostRow>();
@@ -2896,7 +2909,8 @@ async function handleAdminRoutes(
         title,
         excerpt,
         body_json: JSON.stringify(body),
-        published
+        published,
+        nsfw
       };
       memoryPosts.set(id, updated);
       return jsonResponse({ post: rowToPost(updated) });

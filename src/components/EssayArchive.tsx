@@ -104,6 +104,11 @@ function WritingEntry({
           {renderCategoryIcon()}
           <span>{essay.category}</span>
         </span>
+        {essay.nsfw && (
+          <span className="nsfw-tag" title="Mature themes or adult language">
+            18+
+          </span>
+        )}
         {index === 0 && <span className="margin-scribble">new!</span>}
         {index !== 0 && quickRead && <span className="margin-scribble">quick read</span>}
         <span className="writing-entry-meta">

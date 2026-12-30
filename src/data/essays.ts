@@ -22,6 +22,7 @@ export interface Essay {
   excerpt: string;
   body: string[];
   published?: boolean;
+  nsfw?: boolean;
   createdAt?: number;
 }
 

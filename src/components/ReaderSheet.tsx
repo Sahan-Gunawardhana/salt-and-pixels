@@ -170,6 +170,7 @@ export function ReaderSheet({
   const progressRef = useRef<HTMLSpanElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const [focusMode, setFocusMode] = useState(false);
+  const [revealedNsfwIds, setRevealedNsfwIds] = useState<Record<string, true>>({});
   const [counts, setCounts] = useState<Partial<Record<ReactionKey, number>>>({});
   const [userPicked, setUserPicked] = useState(readUserReactions);
   const [burstKey, setBurstKey] = useState<{ key: ReactionKey; id: number } | null>(null);
@@ -464,6 +465,12 @@ export function ReaderSheet({
                         <span>{essay.readTime} read</span>
                         <span>·</span>
                         <span>{essay.date}</span>
+                        {essay.nsfw && (
+                          <>
+                            <span>·</span>
+                            <span className="nsfw-tag">18+ · Mature themes</span>
+                          </>
+                        )}
                       </p>
                       <h1 className="stack-title" id="stack-sheet-title">
                         {essay.title}
@@ -477,11 +484,30 @@ export function ReaderSheet({
                       <span>·</span>
                     </div>
 
-                    <RichBody
-                      blocks={essay.body}
-                      className="reader-content reading-prose"
-                      preserveLineBreaks={essay.category === "salt & ink."}
-                    />
+                    {essay.nsfw && !revealedNsfwIds[essay.id] ? (
+                      <div className="nsfw-gate-card">
+                        <span className="nsfw-tag">18+ · Content note</span>
+                        <p className="nsfw-gate-copy">
+                          This piece includes mature themes or adult language.
+                        </p>
+                        <button
+                          type="button"
+                          className="nsfw-gate-btn"
+                          onClick={() => {
+                            sound.playTabTick();
+                            setRevealedNsfwIds((prev) => ({ ...prev, [essay.id]: true }));
+                          }}
+                        >
+                          Continue reading
+                        </button>
+                      </div>
+                    ) : (
+                      <RichBody
+                        blocks={essay.body}
+                        className="reader-content reading-prose"
+                        preserveLineBreaks={essay.category === "salt & ink."}
+                      />
+                    )}
 
                     {/* Reactions & Share Colophon */}
                     <div className="reading-colophon">

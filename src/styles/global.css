@@ -2209,6 +2209,83 @@ body::before {
   max-width: 680px;
 }
 
+/* Mature / 18+ content badge & quiet reveal gate */
+.nsfw-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(196, 86, 86, 0.35);
+  background: rgba(196, 86, 86, 0.09);
+  color: #b44646;
+  font-family: var(--font-pixel);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  vertical-align: middle;
+}
+
+.nsfw-tag--tiny {
+  padding: 1px 5px;
+  font-size: 0.6rem;
+}
+
+[data-theme="night"] .nsfw-tag {
+  border-color: rgba(240, 128, 128, 0.38);
+  background: rgba(240, 128, 128, 0.14);
+  color: #f39a9a;
+}
+
+.cms-tool-btn.is-nsfw-active {
+  border-color: rgba(196, 86, 86, 0.55);
+  background: rgba(196, 86, 86, 0.12);
+  color: #b44646;
+}
+
+[data-theme="night"] .cms-tool-btn.is-nsfw-active {
+  border-color: rgba(240, 128, 128, 0.55);
+  background: rgba(240, 128, 128, 0.16);
+  color: #f39a9a;
+}
+
+.nsfw-gate-card {
+  margin: 28px 0 36px;
+  padding: 28px 24px;
+  border: 1px dashed var(--rule);
+  border-radius: 12px;
+  background: var(--paper-warm);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.nsfw-gate-copy {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  color: var(--subtle);
+  line-height: 1.5;
+}
+
+.nsfw-gate-btn {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-pixel);
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.nsfw-gate-btn:hover {
+  opacity: 0.88;
+  transform: translateY(-1px);
+}
+
 .ink-gallery-title {
   margin: 0 0 28px;
   font-family: var(--font-serif);

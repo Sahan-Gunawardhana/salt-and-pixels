@@ -239,6 +239,7 @@ function InkPoetryRoom({
   const [activeIndex, setActiveIndex] = useState(0);
   const [navDir, setNavDir] = useState<-1 | 1>(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [revealedNsfwIds, setRevealedNsfwIds] = useState<Record<string, true>>({});
   const galleryTopRef = useRef<HTMLDivElement>(null);
   const tocItemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -375,6 +376,7 @@ function InkPoetryRoom({
                   >
                     <span className="ink-toc-num">{String(idx + 1).padStart(2, "0")}</span>
                     <span className="ink-toc-title">{poem.title}</span>
+                    {poem.nsfw && <span className="nsfw-tag nsfw-tag--tiny">18+</span>}
                     {active && (
                       <motion.span
                         layoutId="ink-toc-active-bar"
@@ -415,16 +417,41 @@ function InkPoetryRoom({
                 <span>{activePoem.date}</span>
                 <span>·</span>
                 <span>{activePoem.readTime}</span>
+                {activePoem.nsfw && (
+                  <>
+                    <span>·</span>
+                    <span className="nsfw-tag">18+ · Mature themes</span>
+                  </>
+                )}
               </p>
 
               <h2 className="ink-exhibit-title">{activePoem.title}</h2>
               {activePoem.excerpt && <p className="ink-exhibit-note">{activePoem.excerpt}</p>}
 
-              <RichBody
-                blocks={activePoem.body}
-                className="ink-exhibit-stanzas"
-                preserveLineBreaks
-              />
+              {activePoem.nsfw && !revealedNsfwIds[activePoem.id] ? (
+                <div className="nsfw-gate-card">
+                  <span className="nsfw-tag">18+ · Content note</span>
+                  <p className="nsfw-gate-copy">
+                    This poem includes mature themes or adult language.
+                  </p>
+                  <button
+                    type="button"
+                    className="nsfw-gate-btn"
+                    onClick={() => {
+                      sound.playTabTick();
+                      setRevealedNsfwIds((prev) => ({ ...prev, [activePoem.id]: true }));
+                    }}
+                  >
+                    Reveal poem
+                  </button>
+                </div>
+              ) : (
+                <RichBody
+                  blocks={activePoem.body}
+                  className="ink-exhibit-stanzas"
+                  preserveLineBreaks
+                />
+              )}
 
               <div className="ink-exhibit-actions">
                 <button

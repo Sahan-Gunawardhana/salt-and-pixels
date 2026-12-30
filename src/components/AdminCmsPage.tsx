@@ -110,6 +110,7 @@ interface DraftForm {
   excerpt: string;
   bodyText: string;
   published: boolean;
+  nsfw: boolean;
 }
 
 function emptyDraft(category: Category = "salt & silence."): DraftForm {
@@ -119,7 +120,8 @@ function emptyDraft(category: Category = "salt & silence."): DraftForm {
     title: "",
     excerpt: "",
     bodyText: "",
-    published: true
+    published: true,
+    nsfw: false
   };
 }
 
@@ -130,7 +132,8 @@ function essayToDraft(post: Essay): DraftForm {
     title: post.title,
     excerpt: post.excerpt,
     bodyText: post.body.join("\n\n"),
-    published: post.published !== false
+    published: post.published !== false,
+    nsfw: Boolean(post.nsfw)
   };
 }
 
@@ -677,7 +680,8 @@ export function AdminCmsPage({
           title: draft.title.trim(),
           excerpt: draft.excerpt.trim(),
           body: blocks,
-          published: publishNow
+          published: publishNow,
+          nsfw: draft.nsfw
         })
       });
 
@@ -1527,6 +1531,18 @@ export function AdminCmsPage({
                   </button>
                   <button type="button" className="cms-tool-btn" onClick={() => insertBlock("---")}>
                     · · ·
+                  </button>
+                  <button
+                    type="button"
+                    className={`cms-tool-btn ${draft.nsfw ? "is-nsfw-active" : ""}`}
+                    aria-pressed={draft.nsfw}
+                    onClick={() => {
+                      sound.playTabTick();
+                      setDraft((d) => ({ ...d, nsfw: !d.nsfw }));
+                    }}
+                    title="Tag this piece as containing mature themes or adult language"
+                  >
+                    {draft.nsfw ? "18+ Mature ✓" : "18+ Mature"}
                   </button>
                   <button
                     type="button"
