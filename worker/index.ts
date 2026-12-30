@@ -944,7 +944,9 @@ ${recentLines || "- New writing coming soon."}
 }
 
 async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Response> {
-  const assetRes = await env.ASSETS.fetch(new Request(new URL("/", url), request));
+  // Always fetch index.html as a clean GET so HEAD, Range, or conditional headers
+  // from WhatsApp / iPhone LinkPresentation never return an empty body or stale ETag/Content-Length.
+  const assetRes = await env.ASSETS.fetch(new Request(new URL("/", url), { method: "GET" }));
   if (!assetRes.ok) return assetRes;
 
   const pathname = url.pathname.replace(/\/+$/, "") || "/";
@@ -1273,13 +1275,16 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
   }
 
   const headers = new Headers(assetRes.headers);
+  headers.delete("Content-Length");
+  headers.delete("Content-Encoding");
+  headers.delete("ETag");
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
   headers.set("Vary", "User-Agent");
   headers.set("Link", `<${canonicalUrl}>; rel="canonical", <${origin}/rss.xml>; rel="alternate"; type="application/rss+xml"`);
   headers.set("TDM-Reservation", "1");
   headers.set("X-Robots-Tag", "index, follow, max-snippet:160, max-image-preview:large, noai, noimageai");
-  return new Response(html, { status: 200, headers });
+  return new Response(request.method === "HEAD" ? null : html, { status: 200, headers });
 }
 
 async function handleRssFeed(url: URL, env: Env): Promise<Response> {
