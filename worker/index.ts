@@ -767,7 +767,7 @@ async function loadPublishedPosts(env: Env) {
 
 // Allow legitimate search engines, Google Search Console tools & social previews
 const ALLOWED_SEARCH_BOT_RE =
-  /(googlebot|googleother|google-inspectiontool|google-site-verification|apis-google|mediapartners-google|bingbot|duckduckbot|applebot(?!-extended)|slurp|yandexbot|twitterbot|facebookexternalhit|facebot|meta-externalfetcher|linkedinbot|discordbot|slackbot|whatsapp|telegrambot|pinterestbot|pinterest)/i;
+  /(googlebot|googleother|google-inspectiontool|google-site-verification|apis-google|mediapartners-google|bingbot|duckduckbot|applebot(?!-extended)|slurp|yandexbot|twitterbot|facebookexternalhit|facebot|facebookbot|meta-externalfetcher|linkedinbot|discordbot|slackbot|whatsapp|telegrambot|pinterestbot|pinterest)/i;
 
 // Allow AI search/discovery bots to see public metadata & /llms.txt (so AI knows the site exists
 // and links readers here), while blocking them from /api/posts (full bodies) and opting out of training.
@@ -776,7 +776,7 @@ const AI_DISCOVERY_BOT_RE =
 
 // Block AI model-training crawlers & bulk content scrapers completely (403 at edge)
 const BLOCKED_SCRAPER_BOT_RE =
-  /(gptbot|ccbot|claudebot|claude-web|anthropic-ai|google-extended|bytespider|amazonbot|meta-externalagent|facebookbot|applebot-extended|elevenlabscrawler|diffbot|omgilibot|cohere-ai|cohere-training-data-crawler|ai2bot|imagesiftbot|timpibot|webzio-extended|pangubot|velenpublicwebcrawler|scrapy|httrack|ahrefsbot|semrushbot|mj12bot|dotbot|blexbot|dataforseobot|petalbot|python-requests|go-http-client|wget\/|libwww-perl|headlesschrome)/i;
+  /(gptbot|ccbot|claudebot|claude-web|anthropic-ai|google-extended|bytespider|amazonbot|meta-externalagent|meta-webindexer|applebot-extended|elevenlabscrawler|diffbot|omgilibot|cohere-ai|cohere-training-data-crawler|ai2bot|imagesiftbot|timpibot|webzio-extended|pangubot|velenpublicwebcrawler|scrapy|httrack|ahrefsbot|semrushbot|mj12bot|dotbot|blexbot|dataforseobot|petalbot|python-requests|go-http-client|wget\/|libwww-perl|headlesschrome)/i;
 
 function isBlockedScraper(request: Request): boolean {
   const ua = request.headers.get("User-Agent") || "";
@@ -1478,6 +1478,7 @@ Disallow: /api/
 User-agent: WhatsApp
 User-agent: facebookexternalhit
 User-agent: Facebot
+User-agent: FacebookBot
 User-agent: Meta-ExternalFetcher
 User-agent: Twitterbot
 User-agent: TelegramBot
@@ -1496,7 +1497,7 @@ User-agent: Google-Extended
 User-agent: Bytespider
 User-agent: Amazonbot
 User-agent: Meta-ExternalAgent
-User-agent: FacebookBot
+User-agent: meta-webindexer
 User-agent: Applebot-Extended
 User-agent: ElevenlabsCrawler
 User-agent: Diffbot
