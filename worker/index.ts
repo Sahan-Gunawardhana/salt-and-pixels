@@ -987,6 +987,8 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
         ? `${origin}${rawCover}`
         : `${origin}/og/${encodeURIComponent(post.id)}.jpg`;
       isCustomOgImage = true;
+    } else {
+      ogImageUrl = `${origin}/og/${encodeURIComponent(post.id)}.png`;
     }
     const rawDesc =
       post.excerpt ||
@@ -1253,6 +1255,11 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
     html = html
       .replace(/<meta[^>]*\bproperty="og:image:width"[^>]*>\s*/i, "")
       .replace(/<meta[^>]*\bproperty="og:image:height"[^>]*>\s*/i, "");
+  } else if (ogImageUrl.endsWith(".png")) {
+    html = html
+      .replace(/<meta[^>]*\bproperty="og:image:type"[^>]*>/i, `<meta property="og:image:type" content="image/png" />`)
+      .replace(/<meta[^>]*\bproperty="og:image:width"[^>]*>/i, `<meta property="og:image:width" content="600" />`)
+      .replace(/<meta[^>]*\bproperty="og:image:height"[^>]*>/i, `<meta property="og:image:height" content="315" />`);
   }
 
   if (jsonLd) {
@@ -3375,6 +3382,162 @@ async function handleAdminRoutes(
   return jsonResponse({ error: "Not found." }, 404);
 }
 
+const OG_WARM_PALETTES: Record<
+  string,
+  Array<{ bg: [number, number, number]; bgAlt: [number, number, number]; c1: [number, number, number]; c2: [number, number, number]; c3: [number, number, number] }>
+> = {
+  "salt & ink.": [
+    { bg: [246, 233, 200], bgAlt: [238, 215, 159], c1: [217, 142, 43], c2: [239, 192, 90], c3: [249, 214, 137] },
+    { bg: [245, 234, 214], bgAlt: [232, 209, 176], c1: [190, 107, 59], c2: [229, 165, 107], c3: [246, 204, 152] }
+  ],
+  "salt & stories.": [
+    { bg: [246, 223, 219], bgAlt: [235, 197, 191], c1: [201, 91, 107], c2: [234, 150, 158], c3: [247, 197, 168] },
+    { bg: [247, 228, 212], bgAlt: [235, 202, 179], c1: [200, 109, 75], c2: [232, 162, 122], c3: [245, 206, 158] }
+  ],
+  "salt & silence.": [
+    { bg: [242, 223, 150], bgAlt: [230, 199, 106], c1: [216, 123, 74], c2: [123, 174, 127], c3: [152, 196, 223] },
+    { bg: [227, 238, 242], bgAlt: [202, 223, 232], c1: [78, 131, 163], c2: [226, 167, 111], c3: [155, 198, 218] }
+  ],
+  "salt & curiosity.": [
+    { bg: [245, 225, 206], bgAlt: [234, 199, 170], c1: [206, 102, 66], c2: [233, 159, 120], c3: [242, 201, 125] },
+    { bg: [242, 234, 214], bgAlt: [225, 212, 180], c1: [180, 122, 56], c2: [217, 178, 108], c3: [155, 184, 140] }
+  ],
+  "salt & frames.": [
+    { bg: [228, 239, 225], bgAlt: [205, 224, 201], c1: [82, 133, 92], c2: [150, 194, 155], c3: [232, 204, 134] }
+  ],
+  "salt & static.": [
+    { bg: [234, 229, 245], bgAlt: [215, 206, 235], c1: [115, 92, 168], c2: [178, 155, 224], c3: [232, 166, 184] }
+  ]
+};
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(buf: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function makePngChunk(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, data.length, false);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  dv.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)), false);
+  return out;
+}
+
+async function generateWarmLavaPng(seedText: string, category: string): Promise<Uint8Array> {
+  const W = 600;
+  const H = 315;
+  let seed = 2166136261;
+  const full = `${category}:${seedText || "salt-and-pixels"}`;
+  for (let i = 0; i < full.length; i++) {
+    seed ^= full.charCodeAt(i);
+    seed = Math.imul(seed, 16777619);
+  }
+  seed = Math.abs(seed);
+
+  const rand = (step: number) => {
+    let x = (seed + step * 374761393) | 0;
+    x = Math.imul(x ^ (x >>> 13), 1274126177);
+    x = x ^ (x >>> 16);
+    return (x >>> 0) / 4294967295;
+  };
+
+  const list = OG_WARM_PALETTES[category] || OG_WARM_PALETTES["salt & silence."];
+  const pal = list[seed % list.length];
+  const colors = [pal.c1, pal.c2, pal.c3, pal.c1, pal.c2];
+  const blobs = Array.from({ length: 5 }, (_, i) => {
+    const r1 = rand(i * 7 + 1);
+    const r2 = rand(i * 7 + 2);
+    const r3 = rand(i * 7 + 3);
+    const r4 = rand(i * 7 + 4);
+    const radius = 95 + r3 * 125;
+    return {
+      cx: 80 + r1 * (W - 160),
+      cy: 45 + r2 * (H - 90),
+      invR2: 1 / (radius * radius),
+      col: colors[i % colors.length],
+      op: 0.56 + r4 * 0.28
+    };
+  });
+
+  // Raw PNG scanlines: 1 filter byte (0) + W*3 RGB bytes per row
+  const stride = 1 + W * 3;
+  const raw = new Uint8Array(stride * H);
+  for (let y = 0; y < H; y++) {
+    const rowOff = y * stride;
+    raw[rowOff] = 0;
+    const ny = y / H;
+    for (let x = 0; x < W; x++) {
+      const t = (x / W + ny) * 0.5;
+      let r = pal.bg[0] + (pal.bgAlt[0] - pal.bg[0]) * t;
+      let g = pal.bg[1] + (pal.bgAlt[1] - pal.bg[1]) * t;
+      let b = pal.bg[2] + (pal.bgAlt[2] - pal.bg[2]) * t;
+
+      for (let i = 0; i < blobs.length; i++) {
+        const bl = blobs[i];
+        const dx = x - bl.cx;
+        const dy = y - bl.cy;
+        const d2 = (dx * dx + dy * dy) * bl.invR2;
+        if (d2 < 1) {
+          // Smooth cubic falloff for creamy lava-lamp edges
+          const fall = (1 - d2) * (1 - d2) * bl.op;
+          r += (bl.col[0] - r) * fall;
+          g += (bl.col[1] - g) * fall;
+          b += (bl.col[2] - b) * fall;
+        }
+      }
+
+      const idx = rowOff + 1 + x * 3;
+      raw[idx] = r < 0 ? 0 : r > 255 ? 255 : r | 0;
+      raw[idx + 1] = g < 0 ? 0 : g > 255 ? 255 : g | 0;
+      raw[idx + 2] = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+    }
+  }
+
+  // Compress raw scanlines using native Web Streams zlib deflate
+  const cs = new CompressionStream("deflate");
+  const writer = cs.writable.getWriter();
+  writer.write(raw);
+  writer.close();
+  const compressedBuf = await new Response(cs.readable).arrayBuffer();
+  const idatData = new Uint8Array(compressedBuf);
+
+  const ihdr = new Uint8Array(13);
+  const idv = new DataView(ihdr.buffer);
+  idv.setUint32(0, W, false);
+  idv.setUint32(4, H, false);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // RGB
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const cIhdr = makePngChunk("IHDR", ihdr);
+  const cIdat = makePngChunk("IDAT", idatData);
+  const cIend = makePngChunk("IEND", new Uint8Array(0));
+
+  const png = new Uint8Array(sig.length + cIhdr.length + cIdat.length + cIend.length);
+  let off = 0;
+  png.set(sig, off); off += sig.length;
+  png.set(cIhdr, off); off += cIhdr.length;
+  png.set(cIdat, off); off += cIdat.length;
+  png.set(cIend, off);
+  return png;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
@@ -3496,6 +3659,24 @@ export default {
           } catch {
             // Fall through to default og-card.jpg
           }
+        }
+        // No custom cover attached (or upstream failed): generate the unique warm lava-lamp PNG for this post
+        if (post) {
+          const png = await generateWarmLavaPng(post.title || post.id, post.category);
+          const pngHeaders = new Headers({
+            "Content-Type": "image/png",
+            "Content-Length": String(png.byteLength),
+            "Cache-Control": "public, max-age=3600, s-maxage=86400",
+            "X-Content-Type-Options": "nosniff"
+          });
+          const res = new Response(request.method === "HEAD" ? null : png, {
+            status: 200,
+            headers: pngHeaders
+          });
+          if (edgeCache && request.method === "GET") {
+            await edgeCache.put(cacheKey, new Response(png, { status: 200, headers: pngHeaders })).catch(() => {});
+          }
+          return res;
         }
         return env.ASSETS.fetch(new Request(`${url.origin}/assets/og-card.jpg`, { method: request.method }));
       }
