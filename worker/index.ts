@@ -331,13 +331,22 @@ async function handlePublicPinterest(request: Request, env: Env): Promise<Respon
   const saved = await getSavedPinterestSource(env);
   const norm = normalizePinterestInput(saved);
   if (!norm) {
-    return jsonResponse({ configured: false, sourceUrl: "", pins: [] });
+    return jsonResponse({ configured: false, pins: [] });
   }
 
   const now = Date.now();
   if (pinterestCache && pinterestCache.rssUrl === norm.rssUrl && pinterestCache.expiresAt > now) {
     return jsonResponse(
-      { configured: true, sourceUrl: norm.sourceUrl, pins: pinterestCache.pins },
+      {
+        configured: true,
+        pins: pinterestCache.pins.map(({ id, title, caption, imageUrl, date }) => ({
+          id,
+          title,
+          caption,
+          imageUrl,
+          date
+        }))
+      },
       200,
       { "Cache-Control": "public, max-age=60, s-maxage=300" }
     );
@@ -378,12 +387,21 @@ async function handlePublicPinterest(request: Request, env: Env): Promise<Respon
       pinterestCache = { rssUrl: norm.rssUrl, expiresAt: now + 5 * 60 * 1000, pins };
     }
     return jsonResponse(
-      { configured: true, sourceUrl: norm.sourceUrl, pins },
+      {
+        configured: true,
+        pins: pins.map(({ id, title, caption, imageUrl, date }) => ({
+          id,
+          title,
+          caption,
+          imageUrl,
+          date
+        }))
+      },
       200,
       { "Cache-Control": pins.length > 0 ? "public, max-age=60, s-maxage=300" : "no-store" }
     );
   } catch {
-    return jsonResponse({ configured: true, sourceUrl: norm.sourceUrl, pins: [] });
+    return jsonResponse({ configured: true, pins: [] });
   }
 }
 const memoryMessages: Array<{

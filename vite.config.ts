@@ -1674,8 +1674,13 @@ ${items}
 
 export default defineConfig({
   plugins: [react(), serverClockPlugin()],
+  esbuild: {
+    drop: ["console", "debugger"],
+    legalComments: "none"
+  },
   build: {
     target: "es2020",
+    sourcemap: false,
     cssCodeSplit: true,
     rollupOptions: {
       output: {
