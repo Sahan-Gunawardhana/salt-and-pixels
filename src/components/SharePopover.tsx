@@ -105,7 +105,7 @@ export function SharePopover({
       : options.coverImage
     : `${baseOrigin}/assets/og-card.jpg`;
 
-  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${cleanUrl}`)}`;
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(cleanUrl)}`;
   const pinterestUrl = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(cleanUrl)}&media=${encodeURIComponent(ogImageUrl)}&description=${encodeURIComponent(shareText)}`;
   const xUrl = `https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(cleanUrl)}`;
   const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent(cleanUrl)}&text=${encodeURIComponent(shareText)}`;
