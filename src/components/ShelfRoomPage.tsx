@@ -575,6 +575,15 @@ function StoriesChapterRoom({
                     <span>{story.date}</span>
                     <span>·</span>
                     <span>{story.readTime} read</span>
+                    {story.chapters && story.chapters.length > 0 && (
+                      <>
+                        <span>·</span>
+                        <span>
+                          {story.chapters.length}{" "}
+                          {story.chapters.length === 1 ? "chapter" : "chapters"}
+                        </span>
+                      </>
+                    )}
                   </p>
                   <h2 className="stories-chapter-title">
                     <ItalicGlide text={story.title} className="hl-swipe" />

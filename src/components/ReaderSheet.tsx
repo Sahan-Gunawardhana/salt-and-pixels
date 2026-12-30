@@ -139,6 +139,17 @@ function ReactionIcon({ kind, active }: { kind: ReactionKey; active: boolean }) 
 }
 
 const USER_REACTIONS_KEY = "salt-pixels-user-reactions";
+const STORY_CHAPTER_KEY_PREFIX = "salt-pixels-story-ch:";
+
+function readSavedChapter(storyId: string, maxLen: number): number {
+  try {
+    const raw = Number(localStorage.getItem(`${STORY_CHAPTER_KEY_PREFIX}${storyId}`));
+    if (Number.isInteger(raw) && raw >= 0 && raw < maxLen) return raw;
+  } catch {
+    // ignore
+  }
+  return 0;
+}
 
 function readUserReactions(): Record<string, Partial<Record<ReactionKey, boolean>>> {
   try {
@@ -172,9 +183,26 @@ export function ReaderSheet({
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [revealedNsfwIds, setRevealedNsfwIds] = useState<Record<string, true>>({});
+  const [activeChapterIdx, setActiveChapterIdx] = useState(0);
   const [counts, setCounts] = useState<Partial<Record<ReactionKey, number>>>({});
   const [userPicked, setUserPicked] = useState(readUserReactions);
   const [burstKey, setBurstKey] = useState<{ key: ReactionKey; id: number } | null>(null);
+
+  const chapters = essay?.chapters && essay.chapters.length > 0 ? essay.chapters : null;
+  const safeChapterIdx = chapters ? Math.min(activeChapterIdx, chapters.length - 1) : 0;
+  const activeChapter = chapters ? chapters[safeChapterIdx] : null;
+
+  const handleSelectChapter = (idx: number) => {
+    if (!essay || !chapters || idx < 0 || idx >= chapters.length || idx === safeChapterIdx) return;
+    sound.playPageFlip();
+    setActiveChapterIdx(idx);
+    try {
+      localStorage.setItem(`${STORY_CHAPTER_KEY_PREFIX}${essay.id}`, String(idx));
+    } catch {
+      // ignore
+    }
+    scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   useEffect(() => {
     if (!essay) {
@@ -222,6 +250,11 @@ export function ReaderSheet({
 
   useEffect(() => {
     if (!essay) return;
+    if (essay.chapters && essay.chapters.length > 0) {
+      setActiveChapterIdx(readSavedChapter(essay.id, essay.chapters.length));
+    } else {
+      setActiveChapterIdx(0);
+    }
     fetch(`/api/reactions?id=${encodeURIComponent(essay.id)}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { counts?: Partial<Record<ReactionKey, number>> } | null) => {
@@ -468,6 +501,14 @@ export function ReaderSheet({
                           <span>{essay.readTime} read</span>
                           <span>·</span>
                           <span>{essay.date}</span>
+                          {chapters && (
+                            <>
+                              <span>·</span>
+                              <span>
+                                {chapters.length} {chapters.length === 1 ? "chapter" : "chapters"}
+                              </span>
+                            </>
+                          )}
                           {essay.nsfw && (
                             <>
                               <span>·</span>
@@ -481,6 +522,28 @@ export function ReaderSheet({
                         {essay.excerpt && <p className="reading-dek">{essay.excerpt}</p>}
                       </div>
                     </div>
+
+                    {chapters && chapters.length > 1 && (
+                      <nav className="story-chapter-rail" aria-label="Story chapters">
+                        {chapters.map((ch, idx) => {
+                          const active = idx === safeChapterIdx;
+                          return (
+                            <button
+                              key={ch.id}
+                              type="button"
+                              className={`story-chapter-pill ${active ? "is-active" : ""}`}
+                              aria-current={active ? "page" : undefined}
+                              onClick={() => handleSelectChapter(idx)}
+                            >
+                              <span className="story-chapter-pill-num">
+                                {String(idx + 1).padStart(2, "0")}
+                              </span>
+                              <span className="story-chapter-pill-title">{ch.title}</span>
+                            </button>
+                          );
+                        })}
+                      </nav>
+                    )}
 
                     <div className="reading-ornament" aria-hidden="true">
                       <span>·</span>
@@ -507,29 +570,74 @@ export function ReaderSheet({
                       </div>
                     ) : (
                       <>
+                        {activeChapter && (
+                          <div className="story-chapter-heading">
+                            <span className="story-chapter-kicker">
+                              Chapter {String(safeChapterIdx + 1).padStart(2, "0")} of{" "}
+                              {String(chapters!.length).padStart(2, "0")}
+                            </span>
+                            <h2 className="story-chapter-name">{activeChapter.title}</h2>
+                          </div>
+                        )}
                         <RichBody
-                          blocks={essay.body}
+                          blocks={activeChapter ? activeChapter.body : essay.body}
                           className="reader-content reading-prose"
                           preserveLineBreaks={essay.category === "salt & ink."}
                         />
-                        {essay.coverImage ? (
-                          <figure className="stack-cover-figure stack-cover-figure--bottom">
-                            <img
-                              src={essay.coverImage}
-                              alt={essay.title}
-                              className="stack-cover-img"
-                              loading="lazy"
-                              referrerPolicy="no-referrer"
-                            />
-                          </figure>
-                        ) : (
-                          <figure className="stack-cover-figure stack-cover-figure--bottom">
-                            <WarmLavaCover
-                              seedText={essay.title || essay.id}
-                              category={essay.category}
-                              className="stack-cover-lava"
-                            />
-                          </figure>
+                        {chapters && chapters.length > 1 && (
+                          <nav className="story-chapter-nav" aria-label="Chapter navigation">
+                            <button
+                              type="button"
+                              className="story-chapter-nav-btn icon-trigger"
+                              disabled={safeChapterIdx === 0}
+                              onClick={() => handleSelectChapter(safeChapterIdx - 1)}
+                            >
+                              <ArrowIcon size={13} direction="left" />
+                              <span>
+                                {safeChapterIdx > 0
+                                  ? chapters[safeChapterIdx - 1].title
+                                  : "First chapter"}
+                              </span>
+                            </button>
+                            <span className="story-chapter-nav-pos">
+                              {String(safeChapterIdx + 1).padStart(2, "0")} /{" "}
+                              {String(chapters.length).padStart(2, "0")}
+                            </span>
+                            <button
+                              type="button"
+                              className="story-chapter-nav-btn is-next icon-trigger"
+                              disabled={safeChapterIdx >= chapters.length - 1}
+                              onClick={() => handleSelectChapter(safeChapterIdx + 1)}
+                            >
+                              <span>
+                                {safeChapterIdx < chapters.length - 1
+                                  ? chapters[safeChapterIdx + 1].title
+                                  : "The end"}
+                              </span>
+                              <ArrowIcon size={13} direction="right" />
+                            </button>
+                          </nav>
+                        )}
+                        {(!chapters || safeChapterIdx === chapters.length - 1) && (
+                          essay.coverImage ? (
+                            <figure className="stack-cover-figure stack-cover-figure--bottom">
+                              <img
+                                src={essay.coverImage}
+                                alt={essay.title}
+                                className="stack-cover-img"
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                              />
+                            </figure>
+                          ) : (
+                            <figure className="stack-cover-figure stack-cover-figure--bottom">
+                              <WarmLavaCover
+                                seedText={essay.title || essay.id}
+                                category={essay.category}
+                                className="stack-cover-lava"
+                              />
+                            </figure>
+                          )
                         )}
                       </>
                     )}

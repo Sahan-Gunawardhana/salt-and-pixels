@@ -113,6 +113,9 @@ function WritingEntry({
         {index !== 0 && quickRead && <span className="margin-scribble">quick read</span>}
         <span className="writing-entry-meta">
           {essay.date} · {essay.readTime}
+          {essay.chapters && essay.chapters.length > 0
+            ? ` · ${essay.chapters.length} ${essay.chapters.length === 1 ? "ch." : "chapters"}`
+            : ""}
         </span>
       </div>
 

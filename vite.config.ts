@@ -711,6 +711,7 @@ function serverClockPlugin(): Plugin {
     title: string;
     excerpt: string;
     body: string[];
+    chapters?: Array<{ id: string; title: string; body: string[]; published?: boolean }>;
     published: boolean;
     nsfw?: boolean;
     coverImage?: string;
@@ -1029,6 +1030,7 @@ ${items}
           title,
           excerpt: String(data.excerpt || "").trim() || body[0].replace(/^>\s*/, "").slice(0, 160),
           body,
+          ...(Array.isArray(data.chapters) && data.chapters.length > 0 ? { chapters: data.chapters } : {}),
           published: data.published !== false,
           nsfw: data.nsfw === true,
           coverImage: typeof data.coverImage === "string" ? data.coverImage.trim().slice(0, 600) : "",
@@ -1121,6 +1123,9 @@ ${items}
             title,
             excerpt: String(data.excerpt || "").trim() || body[0].replace(/^>\s*/, "").slice(0, 160),
             body,
+            ...(Array.isArray(data.chapters) && data.chapters.length > 0
+              ? { chapters: data.chapters }
+              : { chapters: undefined }),
             published: data.published !== false,
             nsfw: data.nsfw === true,
             coverImage: typeof data.coverImage === "string" ? data.coverImage.trim().slice(0, 600) : "",

@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { CATEGORY_TILES, type ArticleLayout, type Category, type Essay } from "../data/essays";
+import {
+  CATEGORY_TILES,
+  type ArticleLayout,
+  type Category,
+  type Essay,
+  type StoryChapter
+} from "../data/essays";
 import { ArrowIcon, CategoryIcon, DayNightIcon, SunIcon } from "./SilkyIcons";
 import { RichBody, splitRichBlocks } from "./RichBody";
 import { WarmLavaCover } from "./WarmLavaCover";
@@ -104,6 +110,13 @@ interface JukeboxItem {
   createdAt: number;
 }
 
+interface DraftChapter {
+  id: string;
+  title: string;
+  bodyText: string;
+  published: boolean;
+}
+
 interface DraftForm {
   id: string | null;
   category: Category;
@@ -114,6 +127,8 @@ interface DraftForm {
   nsfw: boolean;
   coverImage: string;
   layout: ArticleLayout;
+  chapters: DraftChapter[];
+  activeChapterIdx: number;
 }
 
 function emptyDraft(category: Category = "salt & silence."): DraftForm {
@@ -126,11 +141,21 @@ function emptyDraft(category: Category = "salt & silence."): DraftForm {
     published: true,
     nsfw: false,
     coverImage: "",
-    layout: "classic"
+    layout: "classic",
+    chapters: [],
+    activeChapterIdx: 0
   };
 }
 
 function essayToDraft(post: Essay): DraftForm {
+  const chapters: DraftChapter[] = Array.isArray(post.chapters)
+    ? post.chapters.map((ch, idx) => ({
+        id: ch.id || `ch-${idx + 1}`,
+        title: ch.title || `Chapter ${idx + 1}`,
+        bodyText: Array.isArray(ch.body) ? ch.body.join("\n\n") : "",
+        published: ch.published !== false
+      }))
+    : [];
   return {
     id: post.id,
     category: post.category,
@@ -140,7 +165,9 @@ function essayToDraft(post: Essay): DraftForm {
     published: post.published !== false,
     nsfw: Boolean(post.nsfw),
     coverImage: post.coverImage || "",
-    layout: post.layout || "classic"
+    layout: post.layout || "classic",
+    chapters,
+    activeChapterIdx: 0
   };
 }
 
@@ -348,11 +375,110 @@ export function AdminCmsPage({
     title: string;
     excerpt: string;
     bodyText: string;
+    chapterIdx?: number;
   } | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ key: number; kind: "ok" | "err"; text: string } | null>(
     null
   );
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const hasChapters = draft.category === "salt & stories." && draft.chapters.length > 0;
+  const safeChapterIdx = hasChapters
+    ? Math.min(draft.activeChapterIdx, draft.chapters.length - 1)
+    : 0;
+  const activeChapter = hasChapters ? draft.chapters[safeChapterIdx] : null;
+  const activeBodyText = activeChapter ? activeChapter.bodyText : draft.bodyText;
+
+  const setActiveBodyText = (updater: (prev: string) => string) => {
+    setDraft((d) => {
+      if (d.category === "salt & stories." && d.chapters.length > 0) {
+        const idx = Math.min(d.activeChapterIdx, d.chapters.length - 1);
+        return {
+          ...d,
+          chapters: d.chapters.map((ch, i) =>
+            i === idx ? { ...ch, bodyText: updater(ch.bodyText) } : ch
+          )
+        };
+      }
+      return { ...d, bodyText: updater(d.bodyText) };
+    });
+  };
+
+  const handleEnableChapters = () => {
+    sound.playTabTick();
+    setDraft((d) => {
+      const hasText = d.bodyText.trim().length > 0;
+      return {
+        ...d,
+        chapters: [
+          { id: "ch-1", title: "Chapter 1", bodyText: d.bodyText, published: true },
+          { id: "ch-2", title: "Chapter 2", bodyText: "", published: true }
+        ],
+        activeChapterIdx: hasText ? 1 : 0
+      };
+    });
+  };
+
+  const handleAddChapter = () => {
+    sound.playTabTick();
+    setDraft((d) => {
+      const nextNum = d.chapters.length + 1;
+      const newCh: DraftChapter = {
+        id: `ch-${Date.now().toString(36)}`,
+        title: `Chapter ${nextNum}`,
+        bodyText: "",
+        published: true
+      };
+      return {
+        ...d,
+        chapters: [...d.chapters, newCh],
+        activeChapterIdx: d.chapters.length
+      };
+    });
+  };
+
+  const handleUpdateChapter = (patch: Partial<DraftChapter>) => {
+    setDraft((d) => {
+      const idx = Math.min(d.activeChapterIdx, d.chapters.length - 1);
+      return {
+        ...d,
+        chapters: d.chapters.map((ch, i) => (i === idx ? { ...ch, ...patch } : ch))
+      };
+    });
+  };
+
+  const handleMoveChapter = (delta: -1 | 1) => {
+    setDraft((d) => {
+      const idx = Math.min(d.activeChapterIdx, d.chapters.length - 1);
+      const nextIdx = idx + delta;
+      if (nextIdx < 0 || nextIdx >= d.chapters.length) return d;
+      sound.playTabTick();
+      const next = [...d.chapters];
+      [next[idx], next[nextIdx]] = [next[nextIdx], next[idx]];
+      return { ...d, chapters: next, activeChapterIdx: nextIdx };
+    });
+  };
+
+  const handleRemoveChapter = () => {
+    sound.playTabTick();
+    setDraft((d) => {
+      if (d.chapters.length <= 1) {
+        return {
+          ...d,
+          bodyText: d.chapters[0]?.bodyText || d.bodyText,
+          chapters: [],
+          activeChapterIdx: 0
+        };
+      }
+      const idx = Math.min(d.activeChapterIdx, d.chapters.length - 1);
+      const next = d.chapters.filter((_, i) => i !== idx);
+      return {
+        ...d,
+        chapters: next,
+        activeChapterIdx: Math.max(0, Math.min(idx, next.length - 1))
+      };
+    });
+  };
 
   const showStatus = (kind: "ok" | "err", text: string) => {
     const key = Date.now();
@@ -487,7 +613,9 @@ export function AdminCmsPage({
 
   const handleProofread = async () => {
     if (!token || proofreading) return;
-    if (!draft.title.trim() && !draft.excerpt.trim() && !draft.bodyText.trim()) {
+    const targetTitle = activeChapter ? activeChapter.title : draft.title;
+    const targetBody = activeBodyText;
+    if (!targetTitle.trim() && !draft.excerpt.trim() && !targetBody.trim()) {
       showStatus("err", "Write something first to proofread.");
       return;
     }
@@ -501,9 +629,9 @@ export function AdminCmsPage({
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          title: draft.title,
+          title: targetTitle,
           excerpt: draft.excerpt,
-          bodyText: draft.bodyText
+          bodyText: targetBody
         })
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -516,30 +644,46 @@ export function AdminCmsPage({
         showStatus("err", data.error || "Couldn't proofread right now.");
         return;
       }
-      const nextTitle = typeof data.title === "string" ? data.title : draft.title;
+      const nextTitle = typeof data.title === "string" ? data.title : targetTitle;
       const nextExcerpt = typeof data.excerpt === "string" ? data.excerpt : draft.excerpt;
-      const nextBody = typeof data.bodyText === "string" ? data.bodyText : draft.bodyText;
+      const nextBody = typeof data.bodyText === "string" ? data.bodyText : targetBody;
 
       if (
-        nextTitle === draft.title &&
+        nextTitle === targetTitle &&
         nextExcerpt === draft.excerpt &&
-        nextBody === draft.bodyText
+        nextBody === targetBody
       ) {
         showStatus("ok", "Looks clean already!");
         return;
       }
 
-      setUndoSnapshot({
-        title: draft.title,
-        excerpt: draft.excerpt,
-        bodyText: draft.bodyText
-      });
-      setDraft((d) => ({
-        ...d,
-        title: nextTitle,
-        excerpt: nextExcerpt,
-        bodyText: nextBody
-      }));
+      if (activeChapter) {
+        setUndoSnapshot({
+          title: activeChapter.title,
+          excerpt: draft.excerpt,
+          bodyText: activeChapter.bodyText,
+          chapterIdx: safeChapterIdx
+        });
+        setDraft((d) => ({
+          ...d,
+          excerpt: nextExcerpt,
+          chapters: d.chapters.map((ch, i) =>
+            i === safeChapterIdx ? { ...ch, title: nextTitle, bodyText: nextBody } : ch
+          )
+        }));
+      } else {
+        setUndoSnapshot({
+          title: draft.title,
+          excerpt: draft.excerpt,
+          bodyText: draft.bodyText
+        });
+        setDraft((d) => ({
+          ...d,
+          title: nextTitle,
+          excerpt: nextExcerpt,
+          bodyText: nextBody
+        }));
+      }
       sound.playCopyChime();
       showStatus("ok", "Proofread done — click Undo to revert anytime.");
     } catch {
@@ -552,12 +696,25 @@ export function AdminCmsPage({
   const handleUndoProofread = () => {
     if (!undoSnapshot) return;
     sound.playTabTick();
-    setDraft((d) => ({
-      ...d,
-      title: undoSnapshot.title,
-      excerpt: undoSnapshot.excerpt,
-      bodyText: undoSnapshot.bodyText
-    }));
+    if (typeof undoSnapshot.chapterIdx === "number") {
+      const idx = undoSnapshot.chapterIdx;
+      setDraft((d) => ({
+        ...d,
+        excerpt: undoSnapshot.excerpt,
+        chapters: d.chapters.map((ch, i) =>
+          i === idx
+            ? { ...ch, title: undoSnapshot.title, bodyText: undoSnapshot.bodyText }
+            : ch
+        )
+      }));
+    } else {
+      setDraft((d) => ({
+        ...d,
+        title: undoSnapshot.title,
+        excerpt: undoSnapshot.excerpt,
+        bodyText: undoSnapshot.bodyText
+      }));
+    }
     setUndoSnapshot(null);
     showStatus("ok", "Restored original draft.");
   };
@@ -677,8 +834,23 @@ export function AdminCmsPage({
       showStatus("err", "Needs a title first.");
       return;
     }
-    const blocks = splitRichBlocks(draft.bodyText);
-    if (blocks.length === 0) {
+    let blocks = splitRichBlocks(draft.bodyText);
+    let chaptersPayload: StoryChapter[] = [];
+    if (draft.category === "salt & stories." && draft.chapters.length > 0) {
+      chaptersPayload = draft.chapters
+        .map((ch, idx) => ({
+          id: ch.id || `ch-${idx + 1}`,
+          title: ch.title.trim() || `Chapter ${idx + 1}`,
+          body: splitRichBlocks(ch.bodyText),
+          published: ch.published
+        }))
+        .filter((ch) => ch.body.length > 0);
+      if (chaptersPayload.length === 0) {
+        showStatus("err", "Write a line or two in at least one chapter before saving.");
+        return;
+      }
+      blocks = chaptersPayload[0].body;
+    } else if (blocks.length === 0) {
       showStatus("err", "Write a line or two before saving.");
       return;
     }
@@ -704,7 +876,8 @@ export function AdminCmsPage({
           published: publishNow,
           nsfw: draft.nsfw,
           coverImage: draft.coverImage.trim(),
-          layout: draft.layout
+          layout: draft.layout,
+          chapters: chaptersPayload
         })
       });
 
@@ -776,45 +949,42 @@ export function AdminCmsPage({
     }
     sound.playCopyChime();
     const md = `![](${cleanUrl})`;
-    setDraft((d) => ({
-      ...d,
-      bodyText: d.bodyText.trim() ? `${d.bodyText.trimEnd()}\n\n${md}` : md
-    }));
+    setActiveBodyText((prev) => (prev.trim() ? `${prev.trimEnd()}\n\n${md}` : md));
     setInlineUrlInput("");
     setInlineUrlOpen(false);
     showStatus("ok", "Image URL added.");
   };
 
   const handleMoveBlock = (index: number, delta: -1 | 1) => {
-    const blocks = splitRichBlocks(draft.bodyText);
+    const blocks = splitRichBlocks(activeBodyText);
     const nextIdx = index + delta;
     if (nextIdx < 0 || nextIdx >= blocks.length) return;
     sound.playTabTick();
     const copy = [...blocks];
     [copy[index], copy[nextIdx]] = [copy[nextIdx], copy[index]];
-    setDraft((d) => ({ ...d, bodyText: copy.join("\n\n") }));
+    setActiveBodyText(() => copy.join("\n\n"));
   };
 
   const handleDeleteBlock = (index: number) => {
-    const blocks = splitRichBlocks(draft.bodyText);
+    const blocks = splitRichBlocks(activeBodyText);
     sound.playTabTick();
     blocks.splice(index, 1);
-    setDraft((d) => ({ ...d, bodyText: blocks.join("\n\n") }));
+    setActiveBodyText(() => blocks.join("\n\n"));
   };
 
   const insertBlock = (snippet: string, cursorBackOffset = 0) => {
     sound.playTabTick();
     const el = bodyRef.current;
-    const prefix = draft.bodyText.trim().length > 0 ? "\n\n" : "";
+    const prefix = activeBodyText.trim().length > 0 ? "\n\n" : "";
     const full = `${prefix}${snippet}`;
     if (!el) {
-      setDraft((d) => ({ ...d, bodyText: d.bodyText + full }));
+      setActiveBodyText((prev) => prev + full);
       return;
     }
-    const start = el.selectionStart ?? draft.bodyText.length;
-    const end = el.selectionEnd ?? draft.bodyText.length;
-    const next = draft.bodyText.slice(0, start) + full + draft.bodyText.slice(end);
-    setDraft((d) => ({ ...d, bodyText: next }));
+    const start = el.selectionStart ?? activeBodyText.length;
+    const end = el.selectionEnd ?? activeBodyText.length;
+    const next = activeBodyText.slice(0, start) + full + activeBodyText.slice(end);
+    setActiveBodyText(() => next);
     window.requestAnimationFrame(() => {
       el.focus();
       const pos = start + full.length - cursorBackOffset;
@@ -882,8 +1052,8 @@ export function AdminCmsPage({
 
   const liveCount = useMemo(() => posts.filter((p) => p.published !== false).length, [posts]);
   const draftCount = posts.length - liveCount;
-  const previewBlocks = useMemo(() => splitRichBlocks(draft.bodyText), [draft.bodyText]);
-  const words = countWords(draft.bodyText);
+  const previewBlocks = useMemo(() => splitRichBlocks(activeBodyText), [activeBodyText]);
+  const words = countWords(activeBodyText);
   const estMins = Math.max(1, Math.round(words / 200));
   const roomGuide = ROOM_GUIDE[draft.category];
 
@@ -1337,6 +1507,9 @@ export function AdminCmsPage({
                       <strong className="cms-post-item-title">{post.title}</strong>
                       <span className="cms-post-item-meta">
                         {post.date} · {post.readTime}
+                        {post.chapters && post.chapters.length > 0
+                          ? ` · ${post.chapters.length} ch.`
+                          : ""}
                       </span>
                     </motion.button>
                   );
@@ -1711,12 +1884,134 @@ export function AdminCmsPage({
                   </span>
                 </div>
 
+                {/* Story Chapters Bar (salt & stories. only) */}
+                {draft.category === "salt & stories." && (
+                  <div className="cms-chapters-panel">
+                    {draft.chapters.length === 0 ? (
+                      <div className="cms-chapters-empty">
+                        <span className="cms-chapters-label">Chapters</span>
+                        <button
+                          type="button"
+                          className="cms-tool-btn"
+                          onClick={handleEnableChapters}
+                        >
+                          + Split into chapters
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="cms-chapters-tabs" role="tablist" aria-label="Story chapters">
+                          {draft.chapters.map((ch, idx) => {
+                            const active = idx === safeChapterIdx;
+                            return (
+                              <button
+                                key={ch.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={active}
+                                className={`cms-chapter-tab ${active ? "is-active" : ""}`}
+                                onClick={() => {
+                                  sound.playTabTick();
+                                  setDraft((d) => ({ ...d, activeChapterIdx: idx }));
+                                }}
+                              >
+                                <span className="cms-chapter-tab-num">
+                                  {String(idx + 1).padStart(2, "0")}
+                                </span>
+                                <span className="cms-chapter-tab-title">
+                                  {ch.title.trim() || `Chapter ${idx + 1}`}
+                                </span>
+                                {!ch.published && (
+                                  <span className="cms-chapter-draft-dot" title="Draft chapter">
+                                    draft
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            className="cms-chapter-tab cms-chapter-add"
+                            onClick={handleAddChapter}
+                          >
+                            + Add chapter
+                          </button>
+                        </div>
+
+                        {activeChapter && (
+                          <div className="cms-chapter-controls">
+                            <input
+                              type="text"
+                              className="cms-input cms-chapter-title-input"
+                              placeholder={`Chapter ${safeChapterIdx + 1} title...`}
+                              value={activeChapter.title}
+                              onChange={(e) => handleUpdateChapter({ title: e.target.value })}
+                            />
+                            <div className="cms-chapter-btns">
+                              <button
+                                type="button"
+                                className={`cms-tool-btn ${activeChapter.published ? "" : "is-nsfw-active"}`}
+                                onClick={() => {
+                                  sound.playTabTick();
+                                  handleUpdateChapter({ published: !activeChapter.published });
+                                }}
+                                title="Toggle whether this chapter is live or hidden as a draft"
+                              >
+                                {activeChapter.published ? "Live" : "Draft"}
+                              </button>
+                              <button
+                                type="button"
+                                className="cms-tool-btn"
+                                disabled={safeChapterIdx === 0}
+                                onClick={() => handleMoveChapter(-1)}
+                                aria-label="Move chapter earlier"
+                                title="Move chapter earlier"
+                              >
+                                ←
+                              </button>
+                              <button
+                                type="button"
+                                className="cms-tool-btn"
+                                disabled={safeChapterIdx >= draft.chapters.length - 1}
+                                onClick={() => handleMoveChapter(1)}
+                                aria-label="Move chapter later"
+                                title="Move chapter later"
+                              >
+                                →
+                              </button>
+                              <button
+                                type="button"
+                                className="cms-tool-btn"
+                                onClick={handleRemoveChapter}
+                                title={
+                                  draft.chapters.length <= 1
+                                    ? "Convert back to a single-part story"
+                                    : "Remove this chapter"
+                                }
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+
                 <textarea
                   ref={bodyRef}
                   className="cms-body-input"
-                  placeholder={roomGuide.bodyPlaceholder}
-                  value={draft.bodyText}
-                  onChange={(e) => setDraft((d) => ({ ...d, bodyText: e.target.value }))}
+                  placeholder={
+                    activeChapter
+                      ? `Write ${activeChapter.title || `Chapter ${safeChapterIdx + 1}`}...`
+                      : roomGuide.bodyPlaceholder
+                  }
+                  value={activeBodyText}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setActiveBodyText(() => val);
+                  }}
                 />
               </motion.div>
             ) : mode === "arrange" ? (

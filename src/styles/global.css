@@ -14531,3 +14531,261 @@ html[data-sheet-open] .shelf-room {
     height: 40px;
   }
 }
+
+/* ==========================================================================
+   STORY CHAPTERS — STUDIO CMS EDITOR & READER SHEET NAVIGATION
+   ========================================================================== */
+
+.cms-chapters-panel {
+  margin: 12px 0 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper-warm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cms-chapters-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cms-chapters-label {
+  font-family: var(--font-pixel);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.cms-chapters-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.cms-chapters-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.cms-chapter-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.cms-chapter-tab:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.cms-chapter-tab.is-active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.cms-chapter-tab-num {
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  opacity: 0.7;
+}
+
+.cms-chapter-tab-title {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cms-chapter-draft-dot {
+  font-family: var(--font-pixel);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(204, 88, 62, 0.16);
+  color: var(--accent-coral, #c85a3e);
+}
+
+.cms-chapter-tab.is-active .cms-chapter-draft-dot {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--paper);
+}
+
+.cms-chapter-add {
+  border-style: dashed;
+  font-family: var(--font-pixel);
+  font-size: 0.74rem;
+}
+
+.cms-chapter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cms-chapter-title-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 7px 11px !important;
+  font-size: 0.9rem !important;
+}
+
+.cms-chapter-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Reader Sheet — Horizontal Chapter Switcher & Bottom Prev/Next */
+.story-chapter-rail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.story-chapter-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.story-chapter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.84rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.story-chapter-pill:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.story-chapter-pill.is-active {
+  background: var(--hl-rose, var(--hl-butter));
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.story-chapter-pill-num {
+  font-family: var(--font-pixel);
+  font-size: 0.74rem;
+  opacity: 0.7;
+}
+
+.story-chapter-heading {
+  margin-bottom: 24px;
+}
+
+.story-chapter-kicker {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--font-pixel);
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+
+.story-chapter-name {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-style: italic;
+  font-size: clamp(1.35rem, 2.6vw, 1.75rem);
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.story-chapter-nav {
+  margin-top: 40px;
+  padding: 18px 0 4px;
+  border-top: 1px dashed var(--rule-strong);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+.story-chapter-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.86rem;
+  cursor: pointer;
+  justify-self: start;
+  max-width: 100%;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.story-chapter-nav-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.story-chapter-nav-btn.is-next {
+  justify-self: end;
+}
+
+.story-chapter-nav-btn:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--hl-rose, var(--hl-butter));
+}
+
+.story-chapter-nav-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.story-chapter-nav-pos {
+  font-family: var(--font-pixel);
+  font-size: 0.78rem;
+  color: var(--subtle);
+  letter-spacing: 0.06em;
+}
+
+@media (max-width: 560px) {
+  .story-chapter-nav {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 10px;
+  }
+
+  .story-chapter-nav-pos {
+    grid-column: 1 / -1;
+    order: -1;
+    text-align: center;
+  }
+}

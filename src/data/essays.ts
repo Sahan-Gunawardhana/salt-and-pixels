@@ -14,6 +14,13 @@ export interface CategoryMeta {
 
 export type ArticleLayout = "classic" | "split" | "bottom" | "centered";
 
+export interface StoryChapter {
+  id: string;
+  title: string;
+  body: string[];
+  published?: boolean;
+}
+
 export interface Essay {
   id: string;
   issue: string;
@@ -23,6 +30,7 @@ export interface Essay {
   title: string;
   excerpt: string;
   body: string[];
+  chapters?: StoryChapter[];
   published?: boolean;
   nsfw?: boolean;
   coverImage?: string;

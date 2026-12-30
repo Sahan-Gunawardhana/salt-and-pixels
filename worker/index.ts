@@ -35,7 +35,7 @@ function ensureSchema(db: D1Database): Promise<void> {
           "CREATE TABLE IF NOT EXISTS reactions (post_id TEXT NOT NULL, key TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (post_id, key))"
         ),
         db.prepare(
-          "CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, issue TEXT NOT NULL DEFAULT 'No. 01', category TEXT NOT NULL, date TEXT NOT NULL, read_time TEXT NOT NULL DEFAULT '3 min', title TEXT NOT NULL, excerpt TEXT NOT NULL DEFAULT '', body_json TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 1, nsfw INTEGER NOT NULL DEFAULT 0, cover_image TEXT NOT NULL DEFAULT '', layout TEXT NOT NULL DEFAULT 'classic', created_at INTEGER NOT NULL)"
+          "CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, issue TEXT NOT NULL DEFAULT 'No. 01', category TEXT NOT NULL, date TEXT NOT NULL, read_time TEXT NOT NULL DEFAULT '3 min', title TEXT NOT NULL, excerpt TEXT NOT NULL DEFAULT '', body_json TEXT NOT NULL, chapters_json TEXT NOT NULL DEFAULT '[]', published INTEGER NOT NULL DEFAULT 1, nsfw INTEGER NOT NULL DEFAULT 0, cover_image TEXT NOT NULL DEFAULT '', layout TEXT NOT NULL DEFAULT 'classic', created_at INTEGER NOT NULL)"
         ),
         db.prepare(
           "CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, sender TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)"
@@ -117,11 +117,45 @@ interface DbPostRow {
   title: string;
   excerpt: string;
   body_json: string;
+  chapters_json?: string;
   published: number;
   nsfw?: number;
   cover_image?: string;
   layout?: string;
   created_at: number;
+}
+
+interface StoredChapter {
+  id: string;
+  title: string;
+  body: string[];
+  published: boolean;
+}
+
+function sanitizeChapters(raw: unknown): StoredChapter[] {
+  if (!Array.isArray(raw)) return [];
+  const out: StoredChapter[] = [];
+  for (let i = 0; i < Math.min(raw.length, 40); i++) {
+    const item = raw[i] as Record<string, unknown> | null;
+    if (!item || typeof item !== "object") continue;
+    const title = String(item.title || "").trim().slice(0, 140) || `Chapter ${i + 1}`;
+    const body = parseBodyParagraphs(item.body)
+      .map((p) => p.replace(/!\[[^\]]*\]\((?:\/api\/media\/[^)]*|data:[^)]*)\)/gi, "").trim())
+      .filter(Boolean);
+    if (body.length === 0) continue;
+    const id =
+      String(item.id || "")
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 48) || `ch-${i + 1}`;
+    out.push({
+      id,
+      title,
+      body,
+      published: item.published !== false
+    });
+  }
+  return out;
 }
 
 function sanitizeCoverImageUrl(raw: unknown): string {
@@ -573,7 +607,7 @@ function formatTodayDate(): string {
   return DateTime.utc().toFormat("LLL d, yyyy");
 }
 
-function rowToPost(row: DbPostRow) {
+function rowToPost(row: DbPostRow, includeDraftChapters = false) {
   let body: string[] = [];
   try {
     const parsed = JSON.parse(row.body_json);
@@ -581,6 +615,21 @@ function rowToPost(row: DbPostRow) {
   } catch {
     body = [];
   }
+  let chapters: StoredChapter[] = [];
+  try {
+    if (row.chapters_json) {
+      const parsedCh = JSON.parse(row.chapters_json);
+      if (Array.isArray(parsedCh)) {
+        chapters = sanitizeChapters(parsedCh);
+      }
+    }
+  } catch {
+    chapters = [];
+  }
+  const visibleChapters = includeDraftChapters
+    ? chapters
+    : chapters.filter((c) => c.published !== false);
+
   return {
     id: row.id,
     issue: row.issue,
@@ -590,6 +639,7 @@ function rowToPost(row: DbPostRow) {
     title: row.title,
     excerpt: row.excerpt,
     body,
+    ...(visibleChapters.length > 0 ? { chapters: visibleChapters } : {}),
     published: row.published === 1,
     nsfw: row.nsfw === 1,
     coverImage: sanitizeCoverImageUrl(row.cover_image),
@@ -753,7 +803,7 @@ async function loadPublishedPosts(env: Env) {
   if (env.DB) {
     await ensureSchema(env.DB);
     const { results } = await env.DB.prepare(
-      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
+      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, chapters_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
     ).all<DbPostRow>();
     const posts = results.map(rowToPost);
     publishedPostsCache = { posts, expiresAt: Date.now() + 30_000 };
@@ -1000,7 +1050,11 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
       "Read on salt & pixels.";
     const cleanDesc = rawDesc.replace(/\s+/g, " ").trim().slice(0, 160);
     const isoDate = post.createdAt ? new Date(post.createdAt).toISOString() : undefined;
-    const wordCount = post.body.join(" ").trim().split(/\s+/).filter(Boolean).length;
+    const allSeoBlocks =
+      post.chapters && post.chapters.length > 0
+        ? post.chapters.flatMap((c) => c.body)
+        : post.body;
+    const wordCount = allSeoBlocks.join(" ").trim().split(/\s+/).filter(Boolean).length;
 
     pageTitle = `${post.title} · salt & pixels`;
     pageDesc = cleanDesc;
@@ -1059,7 +1113,14 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
     };
 
     const fullBodyHtml = isTrustedSearchEngine(request)
-      ? renderBlocksAsSemanticHtml(post.body)
+      ? post.chapters && post.chapters.length > 0
+        ? post.chapters
+            .map(
+              (c) =>
+                `<section><h2>${escapeXml(c.title)}</h2>${renderBlocksAsSemanticHtml(c.body)}</section>`
+            )
+            .join("")
+        : renderBlocksAsSemanticHtml(post.body)
       : `<p>${escapeXml(cleanDesc)}</p>`;
     const relatedHtml =
       relatedPosts.length > 0
@@ -2806,7 +2867,7 @@ async function handlePublicPosts(request: Request, env: Env): Promise<Response> 
   if (env.DB) {
     await ensureSchema(env.DB);
     const { results } = await env.DB.prepare(
-      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
+      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, chapters_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
     ).all<DbPostRow>();
     return jsonResponse(
       { posts: results.map(rowToPost) },
@@ -2954,13 +3015,13 @@ async function handleAdminRoutes(
   if (url.pathname === "/api/admin/posts" && request.method === "GET") {
     if (env.DB) {
       const { results } = await env.DB.prepare(
-        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, cover_image, layout, created_at FROM posts ORDER BY created_at DESC LIMIT 300"
+        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, chapters_json, published, nsfw, cover_image, layout, created_at FROM posts ORDER BY created_at DESC LIMIT 300"
       ).all<DbPostRow>();
-      return jsonResponse({ posts: results.map(rowToPost) });
+      return jsonResponse({ posts: results.map((r) => rowToPost(r, true)) });
     }
     const posts = Array.from(memoryPosts.values())
       .sort((a, b) => b.created_at - a.created_at)
-      .map(rowToPost);
+      .map((r) => rowToPost(r, true));
     return jsonResponse({ posts });
   }
 
@@ -2975,6 +3036,7 @@ async function handleAdminRoutes(
       title?: string;
       excerpt?: string;
       body?: string[] | string;
+      chapters?: unknown;
       published?: boolean;
       nsfw?: boolean;
       coverImage?: string;
@@ -2990,10 +3052,12 @@ async function handleAdminRoutes(
         400
       );
     }
+    const chapters = category === "salt & stories." ? sanitizeChapters(parsed.data.chapters) : [];
     // Strip any D1/data-URI embedded images while allowing zero-storage external HTTPS & /frames/ image URLs
-    const body = parseBodyParagraphs(parsed.data.body)
+    const rawBody = parseBodyParagraphs(parsed.data.body)
       .map((p) => p.replace(/!\[[^\]]*\]\((?:\/api\/media\/[^)]*|data:[^)]*)\)/gi, "").trim())
       .filter(Boolean);
+    const body = rawBody.length > 0 ? rawBody : chapters[0]?.body ?? [];
 
     if (!title) return jsonResponse({ error: "Title is required." }, 400);
     if (!VALID_CATEGORIES.has(category)) {
@@ -3006,7 +3070,9 @@ async function handleAdminRoutes(
     let id = slugifyTitle(parsed.data.id || title);
     const createdAt = Date.now();
     const date = String(parsed.data.date || "").trim().slice(0, 32) || formatTodayDate();
-    const readTime = String(parsed.data.readTime || "").trim().slice(0, 20) || estimateReadTime(body);
+    const allReadBlocks =
+      chapters.length > 0 ? chapters.flatMap((c) => c.body) : body;
+    const readTime = String(parsed.data.readTime || "").trim().slice(0, 20) || estimateReadTime(allReadBlocks);
     const excerpt =
       String(parsed.data.excerpt || "").trim().slice(0, 320) ||
       body[0].replace(/^>\s*/, "").slice(0, 160);
@@ -3031,7 +3097,7 @@ async function handleAdminRoutes(
         id = `${id.slice(0, 40)}-${(createdAt % 10000).toString(36)}`;
       }
       await env.DB.prepare(
-        "INSERT INTO posts (id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, cover_image, layout, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO posts (id, issue, category, date, read_time, title, excerpt, body_json, chapters_json, published, nsfw, cover_image, layout, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       )
         .bind(
           id,
@@ -3042,6 +3108,7 @@ async function handleAdminRoutes(
           title,
           excerpt,
           JSON.stringify(body),
+          JSON.stringify(chapters),
           published,
           nsfw,
           coverImage,
@@ -3050,12 +3117,12 @@ async function handleAdminRoutes(
         )
         .run();
       const row = await env.DB.prepare(
-        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE id = ?"
+        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, chapters_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE id = ?"
       )
         .bind(id)
         .first<DbPostRow>();
       publishedPostsCache = null;
-      return jsonResponse({ post: row ? rowToPost(row) : null }, 201);
+      return jsonResponse({ post: row ? rowToPost(row, true) : null }, 201);
     }
 
     if (!issue) issue = `No. ${String(memoryPosts.size + 1).padStart(2, "0")}`;
@@ -3069,6 +3136,7 @@ async function handleAdminRoutes(
       title,
       excerpt,
       body_json: JSON.stringify(body),
+      chapters_json: JSON.stringify(chapters),
       published,
       nsfw,
       cover_image: coverImage,
@@ -3076,7 +3144,7 @@ async function handleAdminRoutes(
       created_at: createdAt
     };
     memoryPosts.set(id, row);
-    return jsonResponse({ post: rowToPost(row) }, 201);
+    return jsonResponse({ post: rowToPost(row, true) }, 201);
   }
 
   // PUT / DELETE /api/admin/posts/:id
@@ -3093,6 +3161,7 @@ async function handleAdminRoutes(
         title?: string;
         excerpt?: string;
         body?: string[] | string;
+        chapters?: unknown;
         published?: boolean;
         nsfw?: boolean;
         coverImage?: string;
@@ -3108,10 +3177,12 @@ async function handleAdminRoutes(
           400
         );
       }
+      const chapters = category === "salt & stories." ? sanitizeChapters(parsed.data.chapters) : [];
       // Strip any D1/data-URI embedded images while allowing zero-storage external HTTPS & /frames/ image URLs
-      const body = parseBodyParagraphs(parsed.data.body)
+      const rawBody = parseBodyParagraphs(parsed.data.body)
         .map((p) => p.replace(/!\[[^\]]*\]\((?:\/api\/media\/[^)]*|data:[^)]*)\)/gi, "").trim())
         .filter(Boolean);
+      const body = rawBody.length > 0 ? rawBody : chapters[0]?.body ?? [];
 
       if (!title) return jsonResponse({ error: "Title is required." }, 400);
       if (!VALID_CATEGORIES.has(category)) {
@@ -3122,7 +3193,8 @@ async function handleAdminRoutes(
       }
 
       const date = String(parsed.data.date || "").trim().slice(0, 32) || formatTodayDate();
-      const readTime = String(parsed.data.readTime || "").trim().slice(0, 20) || estimateReadTime(body);
+      const allReadBlocks = chapters.length > 0 ? chapters.flatMap((c) => c.body) : body;
+      const readTime = String(parsed.data.readTime || "").trim().slice(0, 20) || estimateReadTime(allReadBlocks);
       const excerpt =
         String(parsed.data.excerpt || "").trim().slice(0, 320) ||
         body[0].replace(/^>\s*/, "").slice(0, 160);
@@ -3134,18 +3206,32 @@ async function handleAdminRoutes(
 
       if (env.DB) {
         await env.DB.prepare(
-          "UPDATE posts SET issue = ?, category = ?, date = ?, read_time = ?, title = ?, excerpt = ?, body_json = ?, published = ?, nsfw = ?, cover_image = ?, layout = ? WHERE id = ?"
+          "UPDATE posts SET issue = ?, category = ?, date = ?, read_time = ?, title = ?, excerpt = ?, body_json = ?, chapters_json = ?, published = ?, nsfw = ?, cover_image = ?, layout = ? WHERE id = ?"
         )
-          .bind(issue, category, date, readTime, title, excerpt, JSON.stringify(body), published, nsfw, coverImage, layout, id)
+          .bind(
+            issue,
+            category,
+            date,
+            readTime,
+            title,
+            excerpt,
+            JSON.stringify(body),
+            JSON.stringify(chapters),
+            published,
+            nsfw,
+            coverImage,
+            layout,
+            id
+          )
           .run();
         const row = await env.DB.prepare(
-          "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE id = ?"
+          "SELECT id, issue, category, date, read_time, title, excerpt, body_json, chapters_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE id = ?"
         )
           .bind(id)
           .first<DbPostRow>();
         if (!row) return jsonResponse({ error: "Post not found." }, 404);
         publishedPostsCache = null;
-        return jsonResponse({ post: rowToPost(row) });
+        return jsonResponse({ post: rowToPost(row, true) });
       }
 
       const prev = memoryPosts.get(id);
@@ -3159,13 +3245,14 @@ async function handleAdminRoutes(
         title,
         excerpt,
         body_json: JSON.stringify(body),
+        chapters_json: JSON.stringify(chapters),
         published,
         nsfw,
         cover_image: coverImage,
         layout
       };
       memoryPosts.set(id, updated);
-      return jsonResponse({ post: rowToPost(updated) });
+      return jsonResponse({ post: rowToPost(updated, true) });
     }
 
     if (request.method === "DELETE") {
