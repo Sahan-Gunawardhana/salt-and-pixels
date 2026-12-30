@@ -957,6 +957,7 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
   let canonicalUrl = `${origin}/`;
   let ogType = "website";
   let ogImageUrl = `${origin}/assets/og-card.jpg`;
+  let isCustomOgImage = false;
   let extraMeta = "";
   let jsonLd: unknown = null;
   let semanticFallback = "";
@@ -973,17 +974,22 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
     if (!post) return assetRes;
 
     const roomSlug = CATEGORY_TO_SLUG[post.category] || "ink";
-    // Prefer explicit coverImage (external URL or /frames/*), otherwise first external image in body
-    if (post.coverImage) {
-      ogImageUrl = post.coverImage.startsWith("/") ? `${origin}${post.coverImage}` : post.coverImage;
-    } else {
+    // Prefer explicit coverImage (served same-origin via /api/og-image/:id so WhatsApp/iMessage never get hotlink-blocked)
+    let rawCover = post.coverImage || "";
+    if (!rawCover) {
       for (const block of post.body) {
         const imgMatch = block.trim().match(/^!\[[^\]]*\]\((\/frames\/[a-zA-Z0-9._-]+|https:\/\/[^\s)]+)\)$/);
         if (imgMatch?.[1]) {
-          ogImageUrl = imgMatch[1].startsWith("/") ? `${origin}${imgMatch[1]}` : imgMatch[1];
+          rawCover = imgMatch[1];
           break;
         }
       }
+    }
+    if (rawCover) {
+      ogImageUrl = rawCover.startsWith("/")
+        ? `${origin}${rawCover}`
+        : `${origin}/api/og-image/${encodeURIComponent(post.id)}`;
+      isCustomOgImage = true;
     }
     const rawDesc =
       post.excerpt ||
@@ -1225,16 +1231,33 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
     )
     .replace(
       /<meta[^>]*\bproperty="og:image"[^>]*>/i,
-      `<meta property="og:image" content="${escapeXml(ogImageUrl)}" />`
+      `<meta property="og:image" content="${escapeXml(ogImageUrl)}" />\n    <meta property="og:image:secure_url" content="${escapeXml(ogImageUrl)}" />`
+    )
+    .replace(
+      /<meta[^>]*\bproperty="og:image:alt"[^>]*>/i,
+      `<meta property="og:image:alt" content="${safeTitle}" />`
     )
     .replace(
       /<meta[^>]*\bname="twitter:image"[^>]*>/i,
       `<meta name="twitter:image" content="${escapeXml(ogImageUrl)}" />`
     )
     .replace(
+      /<meta[^>]*\bname="twitter:image:alt"[^>]*>/i,
+      `<meta name="twitter:image:alt" content="${safeTitle}" />`
+    )
+    .replace(
       /<meta[^>]*\bname="twitter:description"[^>]*>/i,
       `<meta name="twitter:description" content="${safeDesc}" />`
     );
+
+  // When using a custom cover image, remove hardcoded 1200x630 / image/jpeg tags so WhatsApp & iMessage
+  // read the actual image aspect ratio and Content-Type instead of cropping or rejecting it.
+  if (isCustomOgImage) {
+    html = html
+      .replace(/<meta[^>]*\bproperty="og:image:type"[^>]*>\s*/i, "")
+      .replace(/<meta[^>]*\bproperty="og:image:width"[^>]*>\s*/i, "")
+      .replace(/<meta[^>]*\bproperty="og:image:height"[^>]*>\s*/i, "");
+  }
 
   if (jsonLd) {
     html = html.replace(
@@ -3375,6 +3398,56 @@ export default {
         Boolean(ROOM_SEO[cleanPath.slice(1)])
       ) {
         return handleSeoHtml(request, url, env);
+      }
+
+      // Same-origin zero-storage OG image proxy for WhatsApp / iMessage / X / Discord link previews
+      if (url.pathname.startsWith("/api/og-image/") && (request.method === "GET" || request.method === "HEAD")) {
+        const rawId = url.pathname.slice("/api/og-image/".length);
+        let postId = rawId;
+        try {
+          postId = decodeURIComponent(rawId);
+        } catch {
+          // keep rawId
+        }
+        const posts = await loadPublishedPosts(env);
+        const post = posts.find((p) => p.id === postId);
+        let targetUrl = post?.coverImage || "";
+        if (!targetUrl && post) {
+          for (const block of post.body) {
+            const m = block.trim().match(/^!\[[^\]]*\]\((\/frames\/[a-zA-Z0-9._-]+|https:\/\/[^\s)]+)\)$/);
+            if (m?.[1]) {
+              targetUrl = m[1];
+              break;
+            }
+          }
+        }
+        if (targetUrl.startsWith("https://")) {
+          try {
+            const upstream = await fetch(targetUrl, {
+              headers: {
+                "User-Agent": "Mozilla/5.0 (compatible; salt-and-pixels/1.0)",
+                Accept: "image/*"
+              }
+            });
+            const ct = upstream.headers.get("Content-Type") || "";
+            if (upstream.ok && ct.startsWith("image/")) {
+              const outHeaders = new Headers({
+                "Content-Type": ct,
+                "Cache-Control": "public, max-age=3600, s-maxage=86400",
+                "X-Content-Type-Options": "nosniff"
+              });
+              const cl = upstream.headers.get("Content-Length");
+              if (cl) outHeaders.set("Content-Length", cl);
+              return new Response(request.method === "HEAD" ? null : upstream.body, {
+                status: 200,
+                headers: outHeaders
+              });
+            }
+          } catch {
+            // Fall through to default og-card.jpg
+          }
+        }
+        return env.ASSETS.fetch(new Request(`${url.origin}/assets/og-card.jpg`, { method: request.method }));
       }
 
       if (url.pathname.startsWith("/api/")) {
