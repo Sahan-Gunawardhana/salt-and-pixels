@@ -990,7 +990,7 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
     if (rawCover) {
       ogImageUrl = rawCover.startsWith("/")
         ? `${origin}${rawCover}`
-        : `${origin}/api/og-image/${encodeURIComponent(post.id)}`;
+        : `${origin}/og/${encodeURIComponent(post.id)}.jpg`;
       isCustomOgImage = true;
     }
     const rawDesc =
@@ -1479,6 +1479,18 @@ Allow: /
 Allow: /llms.txt
 Disallow: /api/
 
+# Allow social & messaging link-preview fetchers
+User-agent: WhatsApp
+User-agent: facebookexternalhit
+User-agent: Facebot
+User-agent: Meta-ExternalFetcher
+User-agent: Twitterbot
+User-agent: TelegramBot
+User-agent: Discordbot
+User-agent: Slackbot
+User-agent: Pinterestbot
+Allow: /
+
 # Block AI model-training crawlers & bulk content scrapers completely
 User-agent: GPTBot
 User-agent: CCBot
@@ -1489,7 +1501,6 @@ User-agent: Google-Extended
 User-agent: Bytespider
 User-agent: Amazonbot
 User-agent: Meta-ExternalAgent
-User-agent: Meta-ExternalFetcher
 User-agent: FacebookBot
 User-agent: Applebot-Extended
 User-agent: Diffbot
@@ -3405,13 +3416,19 @@ export default {
       }
 
       // Same-origin zero-storage OG image proxy for WhatsApp / iMessage / X / Discord link previews
-      if (url.pathname.startsWith("/api/og-image/") && (request.method === "GET" || request.method === "HEAD")) {
-        const rawId = url.pathname.slice("/api/og-image/".length);
-        let postId = rawId;
+      // Mounted at /og/:id.jpg (outside /api/ so robots.txt never blocks it, with .jpg extension)
+      if (
+        (url.pathname.startsWith("/og/") || url.pathname.startsWith("/api/og-image/")) &&
+        (request.method === "GET" || request.method === "HEAD")
+      ) {
+        const rawSeg = url.pathname.startsWith("/og/")
+          ? url.pathname.slice("/og/".length).replace(/\.(?:jpg|jpeg|png|webp)$/i, "")
+          : url.pathname.slice("/api/og-image/".length);
+        let postId = rawSeg;
         try {
-          postId = decodeURIComponent(rawId);
+          postId = decodeURIComponent(rawSeg);
         } catch {
-          // keep rawId
+          // keep rawSeg
         }
         const posts = await loadPublishedPosts(env);
         const post = posts.find((p) => p.id === postId);

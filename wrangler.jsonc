@@ -17,6 +17,7 @@
       "/frames",
       "/static",
       "/api/*",
+      "/og/*",
       "/p/*",
       "/llms.txt",
       "/rss.xml",
