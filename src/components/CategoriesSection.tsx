@@ -134,31 +134,45 @@ export function CategoriesSection({
   onSelectCategory
 }: CategoriesSectionProps) {
   const [hoveredCategory, setHoveredCategory] = useState<Category | null>(null);
+  const populatedIndices = CATEGORY_TILES.reduce<number[]>((acc, tile, idx) => {
+    const count =
+      essays.filter((e) => e.category === tile.name).length +
+      (tile.name === "salt & frames." ? extraFramesCount : 0);
+    if (count > 0) acc.push(idx);
+    return acc;
+  }, []);
+
   const [spotlightIndex, setSpotlightIndex] = useState(() =>
-    Math.floor(Math.random() * CATEGORY_TILES.length)
+    populatedIndices.length > 0 ? populatedIndices[0] : 0
   );
 
-  // Randomly spotlight a different space on a timer (works on both mobile & desktop).
-  // Pauses on hover; when the pointer leaves, returns to the previous spotlight and resets the timer.
+  // Keep spotlight on a populated shelf once posts/frames load
+  useEffect(() => {
+    if (populatedIndices.length === 0) return;
+    if (!populatedIndices.includes(spotlightIndex)) {
+      setSpotlightIndex(populatedIndices[0]);
+    }
+  }, [populatedIndices.join(","), spotlightIndex]);
+
+  // Spotlight only shelves that actually have content (skip empty shelves).
+  // Pauses on hover; when the pointer leaves, resumes cycling populated shelves.
   useEffect(() => {
     if (hoveredCategory !== null) return;
+    if (populatedIndices.length <= 1) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) return;
 
     const id = window.setInterval(() => {
       if (document.hidden) return;
       setSpotlightIndex((prev) => {
-        if (CATEGORY_TILES.length <= 1) return 0;
-        let next = prev;
-        while (next === prev) {
-          next = Math.floor(Math.random() * CATEGORY_TILES.length);
-        }
-        return next;
+        const choices = populatedIndices.filter((i) => i !== prev);
+        if (choices.length === 0) return populatedIndices[0] ?? 0;
+        return choices[Math.floor(Math.random() * choices.length)];
       });
     }, 3600);
 
     return () => window.clearInterval(id);
-  }, [hoveredCategory]);
+  }, [hoveredCategory, populatedIndices.join(",")]);
 
   const spotlightCategory = CATEGORY_TILES[spotlightIndex]?.name ?? CATEGORY_TILES[0].name;
   const focusedCategory: Category = hoveredCategory ?? spotlightCategory;
