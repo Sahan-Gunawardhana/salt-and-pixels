@@ -781,7 +781,7 @@ const AI_DISCOVERY_BOT_RE =
 
 // Block AI model-training crawlers & bulk content scrapers completely (403 at edge)
 const BLOCKED_SCRAPER_BOT_RE =
-  /(gptbot|ccbot|claudebot|claude-web|anthropic-ai|google-extended|bytespider|amazonbot|meta-externalagent|facebookbot|applebot-extended|diffbot|omgilibot|cohere-ai|cohere-training-data-crawler|ai2bot|imagesiftbot|timpibot|webzio-extended|pangubot|velenpublicwebcrawler|scrapy|httrack|ahrefsbot|semrushbot|mj12bot|dotbot|blexbot|dataforseobot|petalbot|python-requests|go-http-client|wget\/|libwww-perl|headlesschrome)/i;
+  /(gptbot|ccbot|claudebot|claude-web|anthropic-ai|google-extended|bytespider|amazonbot|meta-externalagent|facebookbot|applebot-extended|elevenlabscrawler|diffbot|omgilibot|cohere-ai|cohere-training-data-crawler|ai2bot|imagesiftbot|timpibot|webzio-extended|pangubot|velenpublicwebcrawler|scrapy|httrack|ahrefsbot|semrushbot|mj12bot|dotbot|blexbot|dataforseobot|petalbot|python-requests|go-http-client|wget\/|libwww-perl|headlesschrome)/i;
 
 function isBlockedScraper(request: Request): boolean {
   const ua = request.headers.get("User-Agent") || "";
@@ -1503,6 +1503,7 @@ User-agent: Amazonbot
 User-agent: Meta-ExternalAgent
 User-agent: FacebookBot
 User-agent: Applebot-Extended
+User-agent: ElevenlabsCrawler
 User-agent: Diffbot
 User-agent: Omgilibot
 User-agent: cohere-ai
@@ -3404,6 +3405,22 @@ export default {
 
       if (url.pathname === "/rss.xml") {
         return handleRssFeed(url, env);
+      }
+
+      // Immediately 404 common vulnerability/scanner probes so SPA fallback never returns 200
+      if (
+        /^\/(?:\.env|\.git|\.svn|\.hg|wp-admin|wp-login|wp-content|wp-includes|administrator|phpmyadmin|xmlrpc\.php)/i.test(
+          url.pathname
+        ) ||
+        /\.(?:php|asp|aspx|jsp|sql|bak|old|orig|swp)$/i.test(url.pathname)
+      ) {
+        return new Response("Not found.", {
+          status: 404,
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "X-Robots-Tag": "noindex, nofollow"
+          }
+        });
       }
 
       const cleanPath = url.pathname.replace(/\/+$/, "") || "/";
