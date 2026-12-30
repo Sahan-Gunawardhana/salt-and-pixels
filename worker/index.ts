@@ -3436,70 +3436,164 @@ function makePngChunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-// Minimal 5x7 crisp pixel bitmap font for "salt & pixels" + room labels on dynamic OG PNGs
+// Crisp 5x7 pixel bitmap glyphs for the OG title card ("salt & pixels" + room name)
 const PIXEL_FONT_5X7: Record<string, string[]> = {
-  a: [".....", ".....", ".###.", "...#.", ".###.", "#..#.", ".###."],
-  c: [".....", ".....", ".###.", "#....", "#....", "#....", ".###."],
-  d: ["...#.", "...#.", ".###.", "#..#.", "#..#.", "#..#.", ".###."],
-  e: [".....", ".....", ".###.", "#..#.", "####.", "#....", ".###."],
-  f: ["..##.", ".#...", "###..", ".#...", ".#...", ".#...", ".#..."],
-  i: ["..#..", ".....", ".##..", "..#..", "..#..", "..#..", ".###."],
-  k: ["#....", "#....", "#..#.", "#.#..", "##...", "#.#..", "#..#."],
-  l: [".##..", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."],
-  m: [".....", ".....", "#.#.#", "#####", "#.#.#", "#...#", "#...#"],
-  n: [".....", ".....", "#.##.", "##..#", "#...#", "#...#", "#...#"],
-  o: [".....", ".....", ".###.", "#...#", "#...#", "#...#", ".###."],
-  p: [".....", ".....", "#.##.", "##..#", "#.##.", "#....", "#...."],
-  r: [".....", ".....", "#.##.", "##...", "#....", "#....", "#...."],
-  s: [".....", ".....", ".###.", "#....", ".##..", "...#.", "###.."],
-  t: [".#...", ".#...", "###..", ".#...", ".#...", ".#..#", "..##."],
-  u: [".....", ".....", "#..#.", "#..#.", "#..#.", "#..#.", ".###."],
-  x: [".....", ".....", "#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
-  y: [".....", ".....", "#...#", "#...#", ".####", "....#", ".###."],
-  "&": [".##..", "#..#.", ".##..", ".#.#.", "#..#.", "#.#..", ".##.#"],
-  ".": [".....", ".....", ".....", ".....", ".....", ".##..", ".##.."],
-  " ": [".....", ".....", ".....", ".....", ".....", ".....", "....."]
+  a: ["00000", "00000", "01110", "00001", "01111", "10001", "01111"],
+  b: ["10000", "10000", "11110", "10001", "10001", "10001", "11110"],
+  c: ["00000", "00000", "01110", "10001", "10000", "10001", "01110"],
+  d: ["00001", "00001", "01111", "10001", "10001", "10001", "01111"],
+  e: ["00000", "00000", "01110", "10001", "11111", "10000", "01110"],
+  f: ["00110", "01001", "01000", "11110", "01000", "01000", "01000"],
+  g: ["00000", "01111", "10001", "10001", "01111", "00001", "01110"],
+  h: ["10000", "10000", "10110", "11001", "10001", "10001", "10001"],
+  i: ["00100", "00000", "01100", "00100", "00100", "00100", "01110"],
+  j: ["00010", "00000", "00110", "00010", "00010", "10010", "01100"],
+  k: ["10000", "10000", "10010", "10100", "11000", "10100", "10010"],
+  l: ["01100", "00100", "00100", "00100", "00100", "00100", "01110"],
+  m: ["00000", "00000", "11010", "10101", "10101", "10001", "10001"],
+  n: ["00000", "00000", "10110", "11001", "10001", "10001", "10001"],
+  o: ["00000", "00000", "01110", "10001", "10001", "10001", "01110"],
+  p: ["00000", "00000", "11110", "10001", "11110", "10000", "10000"],
+  q: ["00000", "00000", "01111", "10001", "01111", "00001", "00001"],
+  r: ["00000", "00000", "10110", "11001", "10000", "10000", "10000"],
+  s: ["00000", "00000", "01111", "10000", "01110", "00001", "11110"],
+  t: ["01000", "01000", "11110", "01000", "01000", "01001", "00110"],
+  u: ["00000", "00000", "10001", "10001", "10001", "10011", "01101"],
+  v: ["00000", "00000", "10001", "10001", "10001", "01010", "00100"],
+  w: ["00000", "00000", "10001", "10001", "10101", "10101", "01010"],
+  x: ["00000", "00000", "10001", "01010", "00100", "01010", "10001"],
+  y: ["00000", "00000", "10001", "10001", "01111", "00001", "01110"],
+  z: ["00000", "00000", "11111", "00010", "00100", "01000", "11111"],
+  "&": ["01100", "10010", "10100", "01000", "10101", "10010", "01101"],
+  ".": ["00000", "00000", "00000", "00000", "00000", "01100", "01100"],
+  " ": ["000", "000", "000", "000", "000", "000", "000"]
 };
 
-function drawPixelTextOnRgb(
+const PIXEL_SUN_7X7 = [
+  "0001000",
+  "1000001",
+  "0011100",
+  "0011100",
+  "0011100",
+  "1000001",
+  "0001000"
+];
+
+function blendPixelRgb(
+  raw: Uint8Array,
+  stride: number,
+  W: number,
+  H: number,
+  x: number,
+  y: number,
+  col: [number, number, number],
+  alpha: number
+) {
+  if (x < 0 || x >= W || y < 0 || y >= H) return;
+  const idx = y * stride + 1 + x * 3;
+  raw[idx] = Math.round(raw[idx] + (col[0] - raw[idx]) * alpha);
+  raw[idx + 1] = Math.round(raw[idx + 1] + (col[1] - raw[idx + 1]) * alpha);
+  raw[idx + 2] = Math.round(raw[idx + 2] + (col[2] - raw[idx + 2]) * alpha);
+}
+
+function drawRoundedCardOverlay(
+  raw: Uint8Array,
+  stride: number,
+  W: number,
+  H: number,
+  cx: number,
+  cy: number,
+  cw: number,
+  ch: number,
+  r: number
+) {
+  const x0 = Math.round(cx - cw / 2);
+  const y0 = Math.round(cy - ch / 2);
+  const x1 = x0 + cw;
+  const y1 = y0 + ch;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      let dx = 0;
+      let dy = 0;
+      if (x < x0 + r) dx = x0 + r - x;
+      else if (x >= x1 - r) dx = x - (x1 - r - 1);
+      if (y < y0 + r) dy = y0 + r - y;
+      else if (y >= y1 - r) dy = y - (y1 - r - 1);
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > r) continue;
+      const isBorder = dist > r - 1.4 || x === x0 || x === x1 - 1 || y === y0 || y === y1 - 1;
+      if (isBorder) {
+        blendPixelRgb(raw, stride, W, H, x, y, [44, 38, 30], 0.16);
+      } else {
+        blendPixelRgb(raw, stride, W, H, x, y, [250, 247, 240], 0.86);
+      }
+    }
+  }
+}
+
+function measurePixelText(text: string, scale: number): number {
+  const lower = text.toLowerCase();
+  let width = 0;
+  for (let i = 0; i < lower.length; i++) {
+    const g = PIXEL_FONT_5X7[lower[i]] || PIXEL_FONT_5X7[" "];
+    width += g[0].length * scale;
+    if (i < lower.length - 1) width += scale;
+  }
+  return width;
+}
+
+function drawPixelText(
   raw: Uint8Array,
   stride: number,
   W: number,
   H: number,
   text: string,
-  centerX: number,
-  topY: number,
+  startX: number,
+  startY: number,
   scale: number,
-  color: [number, number, number]
+  col: [number, number, number]
 ) {
-  const chars = text.toLowerCase().split("");
-  const charW = 5 * scale;
-  const gap = scale;
-  const totalW = chars.length * charW + Math.max(0, chars.length - 1) * gap;
-  let startX = Math.round(centerX - totalW / 2);
-
-  for (const ch of chars) {
-    const glyph = PIXEL_FONT_5X7[ch] || PIXEL_FONT_5X7[" "];
-    for (let gy = 0; gy < 7; gy++) {
-      const rowStr = glyph[gy];
-      for (let gx = 0; gx < 5; gx++) {
-        if (rowStr[gx] !== "#") continue;
-        for (let sy = 0; sy < scale; sy++) {
-          const py = topY + gy * scale + sy;
-          if (py < 0 || py >= H) continue;
-          const rowOff = py * stride;
-          for (let sx = 0; sx < scale; sx++) {
-            const px = startX + gx * scale + sx;
-            if (px < 0 || px >= W) continue;
-            const idx = rowOff + 1 + px * 3;
-            raw[idx] = color[0];
-            raw[idx + 1] = color[1];
-            raw[idx + 2] = color[2];
+  const lower = text.toLowerCase();
+  let curX = Math.round(startX);
+  for (let i = 0; i < lower.length; i++) {
+    const g = PIXEL_FONT_5X7[lower[i]] || PIXEL_FONT_5X7[" "];
+    for (let gy = 0; gy < g.length; gy++) {
+      const row = g[gy];
+      for (let gx = 0; gx < row.length; gx++) {
+        if (row[gx] === "1") {
+          for (let sy = 0; sy < scale; sy++) {
+            for (let sx = 0; sx < scale; sx++) {
+              blendPixelRgb(raw, stride, W, H, curX + gx * scale + sx, startY + gy * scale + sy, col, 1);
+            }
           }
         }
       }
     }
-    startX += charW + gap;
+    curX += (g[0].length + 1) * scale;
+  }
+}
+
+function drawPixelSun(
+  raw: Uint8Array,
+  stride: number,
+  W: number,
+  H: number,
+  startX: number,
+  startY: number,
+  scale: number,
+  col: [number, number, number]
+) {
+  for (let gy = 0; gy < PIXEL_SUN_7X7.length; gy++) {
+    const row = PIXEL_SUN_7X7[gy];
+    for (let gx = 0; gx < row.length; gx++) {
+      if (row[gx] === "1") {
+        for (let sy = 0; sy < scale; sy++) {
+          for (let sx = 0; sx < scale; sx++) {
+            blendPixelRgb(raw, stride, W, H, startX + gx * scale + sx, startY + gy * scale + sy, col, 1);
+          }
+        }
+      }
+    }
   }
 }
 
@@ -3539,13 +3633,6 @@ async function generateWarmLavaPng(seedText: string, category: string): Promise<
     };
   });
 
-  // Centered warm paper title card bounds
-  const cardW = 368;
-  const cardH = 114;
-  const cardX = Math.round((W - cardW) / 2);
-  const cardY = Math.round((H - cardH) / 2);
-  const cardR = 16;
-
   // Raw PNG scanlines: 1 filter byte (0) + W*3 RGB bytes per row
   const stride = 1 + W * 3;
   const raw = new Uint8Array(stride * H);
@@ -3565,38 +3652,11 @@ async function generateWarmLavaPng(seedText: string, category: string): Promise<
         const dy = y - bl.cy;
         const d2 = (dx * dx + dy * dy) * bl.invR2;
         if (d2 < 1) {
+          // Smooth cubic falloff for creamy lava-lamp edges
           const fall = (1 - d2) * (1 - d2) * bl.op;
           r += (bl.col[0] - r) * fall;
           g += (bl.col[1] - g) * fall;
           b += (bl.col[2] - b) * fall;
-        }
-      }
-
-      // Soft rounded warm paper title card in the center
-      const lx = x - cardX;
-      const ly = y - cardY;
-      if (lx >= 0 && lx < cardW && ly >= 0 && ly < cardH) {
-        let inside = true;
-        let onBorder = false;
-        const cx = lx < cardR ? cardR - lx : lx >= cardW - cardR ? lx - (cardW - cardR - 1) : 0;
-        const cy = ly < cardR ? cardR - ly : ly >= cardH - cardR ? ly - (cardH - cardR - 1) : 0;
-        if (cx > 0 && cy > 0) {
-          const dist = Math.hypot(cx, cy);
-          inside = dist <= cardR;
-          onBorder = dist <= cardR && dist >= cardR - 1.4;
-        } else if (lx === 0 || lx === cardW - 1 || ly === 0 || ly === cardH - 1) {
-          onBorder = true;
-        }
-        if (inside) {
-          if (onBorder) {
-            r += (43 - r) * 0.22;
-            g += (34 - g) * 0.22;
-            b += (24 - b) * 0.22;
-          } else {
-            r += (250 - r) * 0.88;
-            g += (246 - g) * 0.88;
-            b += (238 - b) * 0.88;
-          }
         }
       }
 
@@ -3607,9 +3667,44 @@ async function generateWarmLavaPng(seedText: string, category: string): Promise<
     }
   }
 
-  // Stamp crisp pixel-art "salt & pixels" + room name inside the centered title card
-  drawPixelTextOnRgb(raw, stride, W, H, "salt & pixels", W / 2, cardY + 26, 4, [37, 32, 26]);
-  drawPixelTextOnRgb(raw, stride, W, H, category || "salt & pixels", W / 2, cardY + 76, 2, pal.c1);
+  // Stamp centered frosted paper title card with pixel sun + "salt & pixels" + room name
+  const titleText = "salt & pixels";
+  const titleScale = 4;
+  const sunScale = 3;
+  const sunW = 7 * sunScale;
+  const sunGap = 14;
+  const titleW = measurePixelText(titleText, titleScale);
+  const rowW = sunW + sunGap + titleW;
+  const cardW = Math.min(W - 64, Math.max(rowW + 76, 360));
+  const cardH = category ? 106 : 82;
+  const cardCx = Math.round(W / 2);
+  const cardCy = Math.round(H / 2);
+
+  drawRoundedCardOverlay(raw, stride, W, H, cardCx, cardCy, cardW, cardH, 16);
+
+  const inkCol: [number, number, number] = [34, 30, 24];
+  const mutedCol: [number, number, number] = [108, 98, 86];
+  const rowStartX = Math.round(cardCx - rowW / 2);
+  const titleY = category ? cardCy - 26 : cardCy - 14;
+
+  drawPixelSun(raw, stride, W, H, rowStartX, titleY + 3, sunScale, pal.c1);
+  drawPixelText(raw, stride, W, H, titleText, rowStartX + sunW + sunGap, titleY, titleScale, inkCol);
+
+  if (category) {
+    const subScale = 2;
+    const subW = measurePixelText(category, subScale);
+    drawPixelText(
+      raw,
+      stride,
+      W,
+      H,
+      category,
+      Math.round(cardCx - subW / 2),
+      titleY + 38,
+      subScale,
+      mutedCol
+    );
+  }
 
   // Compress raw scanlines using native Web Streams zlib deflate
   const cs = new CompressionStream("deflate");
