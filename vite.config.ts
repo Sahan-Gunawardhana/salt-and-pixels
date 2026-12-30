@@ -712,6 +712,9 @@ function serverClockPlugin(): Plugin {
     excerpt: string;
     body: string[];
     published: boolean;
+    nsfw?: boolean;
+    coverImage?: string;
+    layout?: "classic" | "split" | "bottom" | "centered";
     createdAt: number;
   }
 
@@ -1027,6 +1030,12 @@ ${items}
           excerpt: String(data.excerpt || "").trim() || body[0].replace(/^>\s*/, "").slice(0, 160),
           body,
           published: data.published !== false,
+          nsfw: data.nsfw === true,
+          coverImage: typeof data.coverImage === "string" ? data.coverImage.trim().slice(0, 600) : "",
+          layout:
+            data.layout === "split" || data.layout === "bottom" || data.layout === "centered"
+              ? data.layout
+              : "classic",
           createdAt: Date.now()
         };
         savePosts([post, ...existing]);
@@ -1040,25 +1049,48 @@ ${items}
     }
 
     if (reqPath === "/media" && req.method === "POST") {
+      res.statusCode = 403;
+      res.end(JSON.stringify({ error: "Direct image uploads are disabled — use salt & frames. or free stock URLs." }));
+      return;
+    }
+
+    if (reqPath === "/stock-search" && req.method === "GET") {
+      const fullUrl = new URL(req.url || "/", "http://localhost");
+      const source = (fullUrl.searchParams.get("source") || "art").toLowerCase();
+      const q = (fullUrl.searchParams.get("q") || "meadow").trim().slice(0, 80) || "meadow";
+      const category =
+        source === "openverse" ? "photograph" : "digitized_artwork,illustration";
+      const queryTerm = source === "art" && !/\b(painting|art|sketch|illustration)\b/i.test(q) ? `${q} painting` : q;
       try {
-        const data = await readJsonBody(req);
-        const mime = String(data.mime || "").trim().toLowerCase();
-        const dataB64 = String(data.dataB64 || "").replace(/\s+/g, "");
-        if (!["image/webp", "image/jpeg", "image/png"].includes(mime) || !dataB64 || dataB64.length > 650_000) {
-          res.statusCode = 400;
-          res.end(JSON.stringify({ error: "Invalid image payload." }));
+        const r = await fetch(
+          `https://api.openverse.org/v1/images/?q=${encodeURIComponent(queryTerm)}&license=cc0,pdm&category=${category}&extension=jpg,png,webp&page_size=14`,
+          { headers: { Accept: "application/json", "User-Agent": "salt-and-pixels/1.0" } }
+        );
+        if (!r.ok) {
+          res.end(JSON.stringify({ results: [] }));
           return;
         }
-        const mediaDir = path.resolve(process.cwd(), "media-store");
-        fs.mkdirSync(mediaDir, { recursive: true });
-        const id = `ph-${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
-        const ext = mime === "image/png" ? "png" : mime === "image/jpeg" ? "jpg" : "webp";
-        fs.writeFileSync(path.join(mediaDir, `${id}.${ext}`), Buffer.from(dataB64, "base64"));
-        res.statusCode = 201;
-        res.end(JSON.stringify({ id, url: `/api/media/${id}` }));
+        const data = (await r.json()) as {
+          results?: Array<{ id?: string; title?: string; url?: string; thumbnail?: string; creator?: string }>;
+        };
+        const results = (data.results || [])
+          .filter(
+            (item) =>
+              typeof item.url === "string" &&
+              item.url.startsWith("https://") &&
+              !/\.svg(\?|$)/i.test(item.url)
+          )
+          .slice(0, 12)
+          .map((item) => ({
+            id: String(item.id || item.url),
+            title: String(item.title || "Public domain image").slice(0, 80),
+            credit: String(item.creator || "Public Domain (CC0)").slice(0, 60),
+            url: item.url!,
+            thumb: item.thumbnail || item.url!
+          }));
+        res.end(JSON.stringify({ results }));
       } catch {
-        res.statusCode = 400;
-        res.end(JSON.stringify({ error: "Upload failed." }));
+        res.end(JSON.stringify({ results: [] }));
       }
       return;
     }
@@ -1130,7 +1162,13 @@ ${items}
             title,
             excerpt: String(data.excerpt || "").trim() || body[0].replace(/^>\s*/, "").slice(0, 160),
             body,
-            published: data.published !== false
+            published: data.published !== false,
+            nsfw: data.nsfw === true,
+            coverImage: typeof data.coverImage === "string" ? data.coverImage.trim().slice(0, 600) : "",
+            layout:
+              data.layout === "split" || data.layout === "bottom" || data.layout === "centered"
+                ? data.layout
+                : "classic"
           };
           existing[idx] = updated;
           savePosts(existing);

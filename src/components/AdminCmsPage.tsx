@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { CATEGORY_TILES, type Category, type Essay } from "../data/essays";
+import { CATEGORY_TILES, type ArticleLayout, type Category, type Essay } from "../data/essays";
+import { STATIC_FRAMES } from "../data/frames";
 import { ArrowIcon, CategoryIcon, DayNightIcon, SunIcon } from "./SilkyIcons";
 import { RichBody, splitRichBlocks } from "./RichBody";
+import { WarmLavaCover } from "./WarmLavaCover";
 import { extractSafeLinkPreviews } from "../utils/noteSafety";
 import { sound } from "../utils/sound";
 
@@ -111,6 +113,8 @@ interface DraftForm {
   bodyText: string;
   published: boolean;
   nsfw: boolean;
+  coverImage: string;
+  layout: ArticleLayout;
 }
 
 function emptyDraft(category: Category = "salt & silence."): DraftForm {
@@ -121,7 +125,9 @@ function emptyDraft(category: Category = "salt & silence."): DraftForm {
     excerpt: "",
     bodyText: "",
     published: true,
-    nsfw: false
+    nsfw: false,
+    coverImage: "",
+    layout: "classic"
   };
 }
 
@@ -133,8 +139,30 @@ function essayToDraft(post: Essay): DraftForm {
     excerpt: post.excerpt,
     bodyText: post.body.join("\n\n"),
     published: post.published !== false,
-    nsfw: Boolean(post.nsfw)
+    nsfw: Boolean(post.nsfw),
+    coverImage: post.coverImage || "",
+    layout: post.layout || "classic"
   };
+}
+
+interface StockPhotoResult {
+  id: string;
+  title: string;
+  credit: string;
+  url: string;
+  thumb: string;
+}
+
+function detectBlockKind(block: string): string {
+  const t = block.trim();
+  if (/^!\[[^\]]*\]\([^)]+\)$/.test(t)) return "Image";
+  if (t.startsWith("## ")) return "Heading";
+  if (t.startsWith("> ")) return "Pull quote";
+  if (t.startsWith("! ")) return "Note";
+  if (t.startsWith("```")) return "Code";
+  if (/^[-*_]{3,}$/.test(t)) return "Divider";
+  if (t.startsWith("- ")) return "List";
+  return "Paragraph";
 }
 
 function countWords(text: string): number {
@@ -313,10 +341,26 @@ export function AdminCmsPage({
   const [filterCat, setFilterCat] = useState<"All" | Category>("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [draft, setDraft] = useState<DraftForm>(() => emptyDraft());
-  const [mode, setMode] = useState<"write" | "preview">("write");
+  const [mode, setMode] = useState<"write" | "arrange" | "preview">("write");
   const [previewScope, setPreviewScope] = useState<"room" | "sheet">("room");
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [coverPickerOpen, setCoverPickerOpen] = useState(false);
+  const [pickerTarget, setPickerTarget] = useState<"cover" | "inline">("cover");
+  const [pickerTab, setPickerTab] = useState<"frames" | "art" | "openverse">("frames");
+  const [stockQuery, setStockQuery] = useState("meadow");
+  const [stockLoading, setStockLoading] = useState(false);
+  const [stockSearched, setStockSearched] = useState(false);
+  const [stockResults, setStockResults] = useState<StockPhotoResult[]>([]);
+  const [frameChoices, setFrameChoices] = useState<StockPhotoResult[]>(() =>
+    STATIC_FRAMES.map((f) => ({
+      id: f.id,
+      title: f.title,
+      credit: "salt & frames.",
+      url: f.imageUrl,
+      thumb: f.imageUrl
+    }))
+  );
   const [visitorCount, setVisitorCount] = useState<number | null>(null);
   const [confirmResetVisitors, setConfirmResetVisitors] = useState(false);
   const [resettingVisitors, setResettingVisitors] = useState(false);
@@ -681,7 +725,9 @@ export function AdminCmsPage({
           excerpt: draft.excerpt.trim(),
           body: blocks,
           published: publishNow,
-          nsfw: draft.nsfw
+          nsfw: draft.nsfw,
+          coverImage: draft.coverImage.trim(),
+          layout: draft.layout
         })
       });
 
@@ -743,6 +789,95 @@ export function AdminCmsPage({
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSearchStock = async (source: "art" | "openverse", q: string) => {
+    if (!token) return;
+    setStockLoading(true);
+    setStockSearched(true);
+    setStockResults([]);
+    try {
+      const res = await fetch(
+        `/api/admin/stock-search?source=${encodeURIComponent(source)}&q=${encodeURIComponent(q.trim() || "meadow")}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const data = (await res.json().catch(() => ({}))) as { results?: StockPhotoResult[] };
+      setStockResults(Array.isArray(data.results) ? data.results : []);
+    } catch {
+      setStockResults([]);
+    } finally {
+      setStockLoading(false);
+    }
+  };
+
+  const openImagePicker = (target: "cover" | "inline") => {
+    sound.playTabTick();
+    setPickerTarget(target);
+    setCoverPickerOpen(true);
+    fetch("/api/pinterest", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { pins?: Array<{ id: string; title: string; imageUrl: string }> } | null) => {
+        const remote = (data?.pins || [])
+          .filter((p) => p?.imageUrl)
+          .map((p) => ({
+            id: `pin-${p.id}`,
+            title: p.title || "Frame",
+            credit: "salt & frames.",
+            url: p.imageUrl,
+            thumb: p.imageUrl
+          }));
+        setFrameChoices([
+          ...STATIC_FRAMES.map((f) => ({
+            id: f.id,
+            title: f.title,
+            credit: "salt & frames.",
+            url: f.imageUrl,
+            thumb: f.imageUrl
+          })),
+          ...remote
+        ]);
+      })
+      .catch(() => {});
+  };
+
+  const applyPickedImage = (url: string, caption = "") => {
+    const cleanUrl = url.trim();
+    if (!cleanUrl.startsWith("https://") && !cleanUrl.startsWith("/frames/")) {
+      showStatus("err", "Only https:// or salt & frames. URLs are allowed.");
+      return;
+    }
+    sound.playCopyChime();
+    if (pickerTarget === "cover") {
+      setDraft((d) => ({ ...d, coverImage: cleanUrl }));
+      setCoverPickerOpen(false);
+      showStatus("ok", "Cover image attached (used in article & link preview).");
+    } else {
+      const cap = caption.replace(/[\[\]]/g, "").trim().slice(0, 80);
+      const md = `![${cap}](${cleanUrl})`;
+      setDraft((d) => ({
+        ...d,
+        bodyText: d.bodyText.trim() ? `${d.bodyText.trimEnd()}\n\n${md}` : md
+      }));
+      setCoverPickerOpen(false);
+      showStatus("ok", "Image block added.");
+    }
+  };
+
+  const handleMoveBlock = (index: number, delta: -1 | 1) => {
+    const blocks = splitRichBlocks(draft.bodyText);
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= blocks.length) return;
+    sound.playTabTick();
+    const copy = [...blocks];
+    [copy[index], copy[nextIdx]] = [copy[nextIdx], copy[index]];
+    setDraft((d) => ({ ...d, bodyText: copy.join("\n\n") }));
+  };
+
+  const handleDeleteBlock = (index: number) => {
+    const blocks = splitRichBlocks(draft.bodyText);
+    sound.playTabTick();
+    blocks.splice(index, 1);
+    setDraft((d) => ({ ...d, bodyText: blocks.join("\n\n") }));
   };
 
   const insertBlock = (snippet: string, cursorBackOffset = 0) => {
@@ -1411,8 +1546,9 @@ export function AdminCmsPage({
             </div>
 
             <div className="cms-mode-tabs">
-              {(["write", "preview"] as const).map((tab) => {
+              {(["write", "arrange", "preview"] as const).map((tab) => {
                 const active = mode === tab;
+                const label = tab === "write" ? "Write" : tab === "arrange" ? "Arrange" : "Read back";
                 return (
                   <button
                     key={tab}
@@ -1430,7 +1566,7 @@ export function AdminCmsPage({
                         transition={{ type: "spring", stiffness: 460, damping: 34 }}
                       />
                     )}
-                    <span className="cms-mode-label">{tab === "write" ? "Write" : "Read back"}</span>
+                    <span className="cms-mode-label">{label}</span>
                   </button>
                 );
               })}
@@ -1509,7 +1645,194 @@ export function AdminCmsPage({
                   onChange={(e) => setDraft((d) => ({ ...d, excerpt: e.target.value }))}
                 />
 
+                {/* Cover & Layout Bar (zero D1 storage — uses warm auto-cover or external URL) */}
+                <div className="cms-cover-bar">
+                  {draft.coverImage ? (
+                    <img
+                      src={draft.coverImage}
+                      alt="Cover preview"
+                      className="cms-cover-thumb"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <WarmLavaCover
+                      seedText={draft.title || draft.id || "draft"}
+                      category={draft.category}
+                      className="cms-cover-thumb"
+                    />
+                  )}
+                  <div className="cms-cover-meta">
+                    <span className="cms-cover-label">
+                      {draft.coverImage
+                        ? "Attached cover (shown in article & link preview)"
+                        : "Auto warm design (unique cover when no image is attached)"}
+                    </span>
+                    <div className="cms-cover-btns">
+                      <button
+                        type="button"
+                        className="cms-tool-btn"
+                        onClick={() => openImagePicker("cover")}
+                      >
+                        {draft.coverImage ? "Change cover" : "+ Pick cover"}
+                      </button>
+                      {draft.coverImage && (
+                        <button
+                          type="button"
+                          className="cms-tool-btn"
+                          onClick={() => {
+                            sound.playTabTick();
+                            setDraft((d) => ({ ...d, coverImage: "" }));
+                          }}
+                        >
+                          Use auto design
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {coverPickerOpen && (
+                  <div className="cms-stock-picker">
+                    <div className="cms-stock-head">
+                      <div className="cms-stock-tabs">
+                        {(
+                          [
+                            ["frames", "salt & frames."],
+                            ["art", "Art & Paintings (CC0)"],
+                            ["openverse", "Photos (CC0)"]
+                          ] as const
+                        ).map(([id, label]) => (
+                          <button
+                            key={id}
+                            type="button"
+                            className={`cms-tool-btn ${pickerTab === id ? "is-photo-btn" : ""}`}
+                            onClick={() => {
+                              sound.playTabTick();
+                              setPickerTab(id);
+                              if (id !== "frames") {
+                                setStockSearched(false);
+                                setStockResults([]);
+                              }
+                            }}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        className="cms-tool-btn"
+                        onClick={() => setCoverPickerOpen(false)}
+                      >
+                        Close
+                      </button>
+                    </div>
+
+                    {(pickerTab === "art" || pickerTab === "openverse") && (
+                      <div className="cms-stock-search-row">
+                        <input
+                          type="text"
+                          className="cms-input"
+                          value={stockQuery}
+                          onChange={(e) => setStockQuery(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              handleSearchStock(pickerTab, stockQuery);
+                            }
+                          }}
+                          placeholder="Search flowers, doorway, ocean, books, sunset..."
+                        />
+                        <button
+                          type="button"
+                          className="cms-btn cms-btn-primary"
+                          onClick={() => handleSearchStock(pickerTab, stockQuery)}
+                          disabled={stockLoading}
+                        >
+                          {stockLoading ? "Searching..." : "Search"}
+                        </button>
+                      </div>
+                    )}
+
+                    {pickerTab === "frames" ? (
+                      <div className="cms-stock-grid">
+                        {frameChoices.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="cms-stock-tile"
+                            onClick={() => applyPickedImage(item.url, item.title)}
+                            title={`${item.title} — ${item.credit}`}
+                          >
+                            <img
+                              src={item.thumb}
+                              alt={item.title}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                            />
+                            <span>{item.title}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : !stockSearched ? (
+                      <p className="cms-empty-note" style={{ margin: "4px 0" }}>
+                        Type a keyword above and tap <strong>Search</strong> to browse free CC0 images.
+                      </p>
+                    ) : stockLoading ? (
+                      <div className="cms-stock-grid" role="status" aria-label="Searching images">
+                        {[0, 1, 2, 3, 4, 5].map((i) => (
+                          <div key={i} className="cms-stock-tile" aria-hidden="true">
+                            <span className="px-skel" style={{ width: "100%", height: 78, borderRadius: 0 }} />
+                            <span className="px-skel" style={{ width: "70%", height: 10, margin: "6px" }} />
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="cms-stock-grid">
+                        {stockResults.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="cms-stock-tile"
+                            onClick={() => applyPickedImage(item.url, item.title)}
+                            title={`${item.title} — ${item.credit}`}
+                          >
+                            <img
+                              src={item.url}
+                              alt={item.title}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (!img.dataset.triedFallback && item.thumb && item.thumb !== item.url) {
+                                  img.dataset.triedFallback = "1";
+                                  img.src = item.thumb;
+                                } else {
+                                  const btn = img.closest("button");
+                                  if (btn) btn.style.display = "none";
+                                }
+                              }}
+                            />
+                            <span>{item.title}</span>
+                          </button>
+                        ))}
+                        {stockResults.length === 0 && (
+                          <p className="cms-empty-note">No results found — try another keyword.</p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="cms-toolbar">
+                  <button
+                    type="button"
+                    className="cms-tool-btn"
+                    onClick={() => openImagePicker("inline")}
+                    title="Insert a zero-storage image from salt & frames. or public domain"
+                  >
+                    + Image
+                  </button>
                   <button type="button" className="cms-tool-btn" onClick={() => insertBlock("> ")}>
                     “ Quote
                   </button>
@@ -1575,6 +1898,87 @@ export function AdminCmsPage({
                   value={draft.bodyText}
                   onChange={(e) => setDraft((d) => ({ ...d, bodyText: e.target.value }))}
                 />
+              </motion.div>
+            ) : mode === "arrange" ? (
+              <motion.div
+                key={`arrange-${draft.id ?? "new"}`}
+                className="cms-arrange-wrap"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <div className="cms-arrange-head">
+                  <p className="cms-empty-note" style={{ margin: 0 }}>
+                    Rearrange your paragraphs, quotes, headings, and images in any order.
+                  </p>
+                  <button
+                    type="button"
+                    className="cms-tool-btn"
+                    onClick={() => {
+                      setMode("write");
+                      openImagePicker("inline");
+                    }}
+                  >
+                    + Add image block
+                  </button>
+                </div>
+
+                {previewBlocks.length === 0 ? (
+                  <p className="cms-empty-note">Write a block first in Write mode to rearrange it here.</p>
+                ) : (
+                  <div className="cms-arrange-list">
+                    {previewBlocks.map((block, idx) => {
+                      const kind = detectBlockKind(block);
+                      const imgMatch = block.trim().match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+                      return (
+                        <div key={`${idx}-${block.slice(0, 16)}`} className="cms-arrange-card">
+                          <span className="cms-arrange-kind">{kind}</span>
+                          <div className="cms-arrange-body">
+                            {imgMatch?.[2] ? (
+                              <img
+                                src={imgMatch[2]}
+                                alt={imgMatch[1] || "Image"}
+                                className="cms-arrange-thumb"
+                                referrerPolicy="no-referrer"
+                              />
+                            ) : (
+                              <p className="cms-arrange-text">{block.slice(0, 180)}</p>
+                            )}
+                          </div>
+                          <div className="cms-arrange-controls">
+                            <button
+                              type="button"
+                              className="cms-tool-btn"
+                              disabled={idx === 0}
+                              onClick={() => handleMoveBlock(idx, -1)}
+                              aria-label="Move block up"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              className="cms-tool-btn"
+                              disabled={idx === previewBlocks.length - 1}
+                              onClick={() => handleMoveBlock(idx, 1)}
+                              aria-label="Move block down"
+                            >
+                              ↓
+                            </button>
+                            <button
+                              type="button"
+                              className="cms-tool-btn"
+                              onClick={() => handleDeleteBlock(idx)}
+                              aria-label="Remove block"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </motion.div>
             ) : (
               <motion.div

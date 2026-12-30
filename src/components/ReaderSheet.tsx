@@ -4,6 +4,7 @@ import type { Category, Essay } from "../data/essays";
 import { SharePopover } from "./SharePopover";
 import { RichBody } from "./RichBody";
 import { ArrowIcon, CategoryIcon, CloseIcon, FocusModeIcon } from "./SilkyIcons";
+import { WarmLavaCover } from "./WarmLavaCover";
 import { sound } from "../utils/sound";
 
 const CATEGORY_ACCENT: Record<Category, string> = {
@@ -246,6 +247,7 @@ export function ReaderSheet({
         body: essay.body,
         meta: `${essay.date} · ${essay.readTime} read`,
         accent,
+        coverImage: essay.coverImage || "",
         cleanPath: `/p/${essay.id}`
       }
     : null;
@@ -450,7 +452,7 @@ export function ReaderSheet({
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
                     key={essay.id}
-                    className="stack-article"
+                    className={`stack-article is-layout-${essay.layout || "classic"}`}
                     initial={{ opacity: 0, y: 24, scale: 0.98 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{
@@ -461,21 +463,23 @@ export function ReaderSheet({
                     transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
                   >
                     <div className="stack-hero">
-                      <p className="reading-kicker">
-                        <span>{essay.readTime} read</span>
-                        <span>·</span>
-                        <span>{essay.date}</span>
-                        {essay.nsfw && (
-                          <>
-                            <span>·</span>
-                            <span className="nsfw-tag">18+ · Mature themes</span>
-                          </>
-                        )}
-                      </p>
-                      <h1 className="stack-title" id="stack-sheet-title">
-                        {essay.title}
-                      </h1>
-                      {essay.excerpt && <p className="reading-dek">{essay.excerpt}</p>}
+                      <div className="stack-hero-copy">
+                        <p className="reading-kicker">
+                          <span>{essay.readTime} read</span>
+                          <span>·</span>
+                          <span>{essay.date}</span>
+                          {essay.nsfw && (
+                            <>
+                              <span>·</span>
+                              <span className="nsfw-tag">18+ · Mature themes</span>
+                            </>
+                          )}
+                        </p>
+                        <h1 className="stack-title" id="stack-sheet-title">
+                          {essay.title}
+                        </h1>
+                        {essay.excerpt && <p className="reading-dek">{essay.excerpt}</p>}
+                      </div>
                     </div>
 
                     <div className="reading-ornament" aria-hidden="true">
@@ -502,11 +506,32 @@ export function ReaderSheet({
                         </button>
                       </div>
                     ) : (
-                      <RichBody
-                        blocks={essay.body}
-                        className="reader-content reading-prose"
-                        preserveLineBreaks={essay.category === "salt & ink."}
-                      />
+                      <>
+                        <RichBody
+                          blocks={essay.body}
+                          className="reader-content reading-prose"
+                          preserveLineBreaks={essay.category === "salt & ink."}
+                        />
+                        {essay.coverImage ? (
+                          <figure className="stack-cover-figure stack-cover-figure--bottom">
+                            <img
+                              src={essay.coverImage}
+                              alt={essay.title}
+                              className="stack-cover-img"
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                            />
+                          </figure>
+                        ) : (
+                          <figure className="stack-cover-figure stack-cover-figure--bottom">
+                            <WarmLavaCover
+                              seedText={essay.title || essay.id}
+                              category={essay.category}
+                              className="stack-cover-lava"
+                            />
+                          </figure>
+                        )}
+                      </>
                     )}
 
                     {/* Reactions & Share Colophon */}

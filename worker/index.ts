@@ -66,10 +66,16 @@ function ensureSchema(db: D1Database): Promise<void> {
         )
       ])
       .then(async () => {
-        try {
-          await db.prepare("ALTER TABLE posts ADD COLUMN nsfw INTEGER NOT NULL DEFAULT 0").run();
-        } catch {
-          // Column already exists
+        for (const alter of [
+          "ALTER TABLE posts ADD COLUMN nsfw INTEGER NOT NULL DEFAULT 0",
+          "ALTER TABLE posts ADD COLUMN cover_image TEXT NOT NULL DEFAULT ''",
+          "ALTER TABLE posts ADD COLUMN layout TEXT NOT NULL DEFAULT 'classic'"
+        ]) {
+          try {
+            await db.prepare(alter).run();
+          } catch {
+            // Column already exists
+          }
         }
       })
       .catch((err) => {
@@ -112,6 +118,7 @@ const VALID_CATEGORIES = new Set([
 ]);
 
 const jukeboxSearchRateMap = new Map<string, { count: number; resetAt: number }>();
+const jukeboxPreviewRateMap = new Map<string, { count: number; resetAt: number }>();
 
 interface DbPostRow {
   id: string;
@@ -124,7 +131,23 @@ interface DbPostRow {
   body_json: string;
   published: number;
   nsfw?: number;
+  cover_image?: string;
+  layout?: string;
   created_at: number;
+}
+
+function sanitizeCoverImageUrl(raw: unknown): string {
+  const s = String(raw ?? "").trim().slice(0, 600);
+  if (!s) return "";
+  if (s.startsWith("/frames/") && /^\/frames\/[a-zA-Z0-9._-]+$/.test(s)) return s;
+  if (/^https:\/\/[^\s"'<>]+$/i.test(s) && !s.includes("/api/media/")) return s;
+  return "";
+}
+
+function sanitizeArticleLayout(raw: unknown): "classic" | "split" | "bottom" | "centered" {
+  const s = String(raw ?? "").trim().toLowerCase();
+  if (s === "split" || s === "bottom" || s === "centered") return s;
+  return "classic";
 }
 
 type Season = "spring" | "summer" | "autumn" | "winter";
@@ -581,6 +604,8 @@ function rowToPost(row: DbPostRow) {
     body,
     published: row.published === 1,
     nsfw: row.nsfw === 1,
+    coverImage: sanitizeCoverImageUrl(row.cover_image),
+    layout: sanitizeArticleLayout(row.layout),
     createdAt: row.created_at
   };
 }
@@ -735,7 +760,7 @@ async function loadPublishedPosts(env: Env) {
   if (env.DB) {
     await ensureSchema(env.DB);
     const { results } = await env.DB.prepare(
-      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
+      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
     ).all<DbPostRow>();
     return results.map(rowToPost);
   }
@@ -948,12 +973,16 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
     if (!post) return assetRes;
 
     const roomSlug = CATEGORY_TO_SLUG[post.category] || "ink";
-    // If the post includes a photograph (![caption](url)), use it as og:image for Pinterest & WhatsApp!
-    for (const block of post.body) {
-      const imgMatch = block.trim().match(/^!\[[^\]]*\]\((\/api\/media\/[a-zA-Z0-9_-]+|https:\/\/[^\s)]+)\)$/);
-      if (imgMatch?.[1]) {
-        ogImageUrl = imgMatch[1].startsWith("/") ? `${origin}${imgMatch[1]}` : imgMatch[1];
-        break;
+    // Prefer explicit coverImage (external URL or /frames/*), otherwise first external image in body
+    if (post.coverImage) {
+      ogImageUrl = post.coverImage.startsWith("/") ? `${origin}${post.coverImage}` : post.coverImage;
+    } else {
+      for (const block of post.body) {
+        const imgMatch = block.trim().match(/^!\[[^\]]*\]\((\/frames\/[a-zA-Z0-9._-]+|https:\/\/[^\s)]+)\)$/);
+        if (imgMatch?.[1]) {
+          ogImageUrl = imgMatch[1].startsWith("/") ? `${origin}${imgMatch[1]}` : imgMatch[1];
+          break;
+        }
       }
     }
     const rawDesc =
@@ -2061,6 +2090,72 @@ async function hashDailyIp(ip: string, dayKey: string): Promise<string> {
     .join("");
 }
 
+async function handleJukeboxPreview(
+  request: Request,
+  url: URL,
+  clientIp: string
+): Promise<Response> {
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "Method not allowed." }, 405);
+  }
+  const rl = checkRateLimit(jukeboxPreviewRateMap, clientIp, 30, RATE_WINDOW_MS);
+  if (!rl.allowed) {
+    return jsonResponse({ error: "Rate limit exceeded." }, 429, {
+      "Retry-After": String(rl.retryAfterSec)
+    });
+  }
+
+  const deezerId = (url.searchParams.get("deezerId") || "").replace(/[^0-9]/g, "").slice(0, 20);
+  const title = (url.searchParams.get("title") || "").trim().slice(0, 120);
+  const artist = (url.searchParams.get("artist") || "").trim().slice(0, 100);
+
+  // 1. Direct Deezer track lookup (returns a fresh signed preview URL)
+  if (deezerId) {
+    try {
+      const r = await fetch(`https://api.deezer.com/track/${deezerId}`, {
+        headers: { Accept: "application/json" }
+      });
+      if (r.ok) {
+        const d = (await r.json()) as { preview?: string };
+        if (typeof d.preview === "string" && d.preview.startsWith("https://")) {
+          return jsonResponse({ previewUrl: d.preview }, 200, { "Cache-Control": "no-store" });
+        }
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // 2. Fallback: Deezer search by title + artist
+  const q = `${title} ${artist}`.trim();
+  if (q.length >= 2) {
+    try {
+      const r = await fetch(`https://api.deezer.com/search?limit=3&q=${encodeURIComponent(q)}`, {
+        headers: { Accept: "application/json" }
+      });
+      if (r.ok) {
+        const d = (await r.json()) as { data?: Array<{ preview?: string }> };
+        const hit = (d.data || []).find(
+          (item) => typeof item.preview === "string" && item.preview.startsWith("https://")
+        );
+        if (hit?.preview) {
+          return jsonResponse({ previewUrl: hit.preview }, 200, { "Cache-Control": "no-store" });
+        }
+      }
+    } catch {
+      // fall through
+    }
+
+    // 3. Final fallback: iTunes preview (non-expiring audio-ssl.itunes.apple.com)
+    const itunesUrl = await findItunesPreview(title, artist);
+    if (itunesUrl) {
+      return jsonResponse({ previewUrl: itunesUrl }, 200, { "Cache-Control": "no-store" });
+    }
+  }
+
+  return jsonResponse({ previewUrl: "" }, 200, { "Cache-Control": "no-store" });
+}
+
 async function handleJukeboxSearch(request: Request, url: URL, clientIp: string): Promise<Response> {
   if (request.method !== "GET") {
     return jsonResponse({ error: "Method not allowed." }, 405);
@@ -2676,7 +2771,7 @@ async function handlePublicPosts(request: Request, env: Env): Promise<Response> 
   if (env.DB) {
     await ensureSchema(env.DB);
     const { results } = await env.DB.prepare(
-      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
+      "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
     ).all<DbPostRow>();
     return jsonResponse(
       { posts: results.map(rowToPost) },
@@ -2824,7 +2919,7 @@ async function handleAdminRoutes(
   if (url.pathname === "/api/admin/posts" && request.method === "GET") {
     if (env.DB) {
       const { results } = await env.DB.prepare(
-        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, created_at FROM posts ORDER BY created_at DESC LIMIT 300"
+        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, cover_image, layout, created_at FROM posts ORDER BY created_at DESC LIMIT 300"
       ).all<DbPostRow>();
       return jsonResponse({ posts: results.map(rowToPost) });
     }
@@ -2847,6 +2942,8 @@ async function handleAdminRoutes(
       body?: string[] | string;
       published?: boolean;
       nsfw?: boolean;
+      coverImage?: string;
+      layout?: string;
     }>(request, MAX_CMS_POST_BYTES);
     if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
 
@@ -2858,9 +2955,9 @@ async function handleAdminRoutes(
         400
       );
     }
-    // Disallow embedded images in articles to keep D1 storage lean
+    // Strip any D1/data-URI embedded images while allowing zero-storage external HTTPS & /frames/ image URLs
     const body = parseBodyParagraphs(parsed.data.body)
-      .map((p) => p.replace(/!\[[^\]]*\]\([^)]*\)/g, "").trim())
+      .map((p) => p.replace(/!\[[^\]]*\]\((?:\/api\/media\/[^)]*|data:[^)]*)\)/gi, "").trim())
       .filter(Boolean);
 
     if (!title) return jsonResponse({ error: "Title is required." }, 400);
@@ -2880,6 +2977,8 @@ async function handleAdminRoutes(
       body[0].replace(/^>\s*/, "").slice(0, 160);
     const published = parsed.data.published === false ? 0 : 1;
     const nsfw = parsed.data.nsfw === true ? 1 : 0;
+    const coverImage = sanitizeCoverImageUrl(parsed.data.coverImage);
+    const layout = sanitizeArticleLayout(parsed.data.layout);
 
     let issue = String(parsed.data.issue || "").trim().slice(0, 24);
     if (env.DB) {
@@ -2897,12 +2996,26 @@ async function handleAdminRoutes(
         id = `${id.slice(0, 40)}-${(createdAt % 10000).toString(36)}`;
       }
       await env.DB.prepare(
-        "INSERT INTO posts (id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO posts (id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, cover_image, layout, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       )
-        .bind(id, issue, category, date, readTime, title, excerpt, JSON.stringify(body), published, nsfw, createdAt)
+        .bind(
+          id,
+          issue,
+          category,
+          date,
+          readTime,
+          title,
+          excerpt,
+          JSON.stringify(body),
+          published,
+          nsfw,
+          coverImage,
+          layout,
+          createdAt
+        )
         .run();
       const row = await env.DB.prepare(
-        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, created_at FROM posts WHERE id = ?"
+        "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE id = ?"
       )
         .bind(id)
         .first<DbPostRow>();
@@ -2922,6 +3035,8 @@ async function handleAdminRoutes(
       body_json: JSON.stringify(body),
       published,
       nsfw,
+      cover_image: coverImage,
+      layout,
       created_at: createdAt
     };
     memoryPosts.set(id, row);
@@ -2944,6 +3059,8 @@ async function handleAdminRoutes(
         body?: string[] | string;
         published?: boolean;
         nsfw?: boolean;
+        coverImage?: string;
+        layout?: string;
       }>(request, MAX_CMS_POST_BYTES);
       if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
 
@@ -2955,9 +3072,9 @@ async function handleAdminRoutes(
           400
         );
       }
-      // Disallow embedded images in articles to keep D1 storage lean
+      // Strip any D1/data-URI embedded images while allowing zero-storage external HTTPS & /frames/ image URLs
       const body = parseBodyParagraphs(parsed.data.body)
-        .map((p) => p.replace(/!\[[^\]]*\]\([^)]*\)/g, "").trim())
+        .map((p) => p.replace(/!\[[^\]]*\]\((?:\/api\/media\/[^)]*|data:[^)]*)\)/gi, "").trim())
         .filter(Boolean);
 
       if (!title) return jsonResponse({ error: "Title is required." }, 400);
@@ -2976,15 +3093,17 @@ async function handleAdminRoutes(
       const issue = String(parsed.data.issue || "").trim().slice(0, 24) || "No. 01";
       const published = parsed.data.published === false ? 0 : 1;
       const nsfw = parsed.data.nsfw === true ? 1 : 0;
+      const coverImage = sanitizeCoverImageUrl(parsed.data.coverImage);
+      const layout = sanitizeArticleLayout(parsed.data.layout);
 
       if (env.DB) {
         await env.DB.prepare(
-          "UPDATE posts SET issue = ?, category = ?, date = ?, read_time = ?, title = ?, excerpt = ?, body_json = ?, published = ?, nsfw = ? WHERE id = ?"
+          "UPDATE posts SET issue = ?, category = ?, date = ?, read_time = ?, title = ?, excerpt = ?, body_json = ?, published = ?, nsfw = ?, cover_image = ?, layout = ? WHERE id = ?"
         )
-          .bind(issue, category, date, readTime, title, excerpt, JSON.stringify(body), published, nsfw, id)
+          .bind(issue, category, date, readTime, title, excerpt, JSON.stringify(body), published, nsfw, coverImage, layout, id)
           .run();
         const row = await env.DB.prepare(
-          "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, created_at FROM posts WHERE id = ?"
+          "SELECT id, issue, category, date, read_time, title, excerpt, body_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE id = ?"
         )
           .bind(id)
           .first<DbPostRow>();
@@ -3004,7 +3123,9 @@ async function handleAdminRoutes(
         excerpt,
         body_json: JSON.stringify(body),
         published,
-        nsfw
+        nsfw,
+        cover_image: coverImage,
+        layout
       };
       memoryPosts.set(id, updated);
       return jsonResponse({ post: rowToPost(updated) });
@@ -3090,6 +3211,43 @@ async function handleAdminRoutes(
     }
     pinterestCache = null;
     return jsonResponse({ source: normalizedSource });
+  }
+
+  // GET /api/admin/stock-search — zero-storage CC0/Public Domain image search via Openverse
+  if (url.pathname === "/api/admin/stock-search" && request.method === "GET") {
+    const source = (url.searchParams.get("source") || "art").toLowerCase();
+    const q = (url.searchParams.get("q") || "meadow").trim().slice(0, 80) || "meadow";
+    const category =
+      source === "openverse" ? "photograph" : "digitized_artwork,illustration";
+    const queryTerm = source === "art" && !/\b(painting|art|sketch|illustration)\b/i.test(q) ? `${q} painting` : q;
+    try {
+      const res = await fetch(
+        `https://api.openverse.org/v1/images/?q=${encodeURIComponent(queryTerm)}&license=cc0,pdm&category=${category}&extension=jpg,png,webp&page_size=14`,
+        { headers: { Accept: "application/json", "User-Agent": "salt-and-pixels/1.0" } }
+      );
+      if (!res.ok) return jsonResponse({ results: [] });
+      const data = (await res.json()) as {
+        results?: Array<{ id?: string; title?: string; url?: string; thumbnail?: string; creator?: string }>;
+      };
+      const results = (data.results || [])
+        .filter(
+          (r) =>
+            typeof r.url === "string" &&
+            r.url.startsWith("https://") &&
+            !/\.svg(\?|$)/i.test(r.url)
+        )
+        .slice(0, 12)
+        .map((r) => ({
+          id: String(r.id || r.url),
+          title: String(r.title || "Public domain image").slice(0, 80),
+          credit: String(r.creator || "Public Domain (CC0)").slice(0, 60),
+          url: r.url!,
+          thumb: r.thumbnail || r.url!
+        }));
+      return jsonResponse({ results });
+    } catch {
+      return jsonResponse({ results: [] });
+    }
   }
 
   if (url.pathname === "/api/admin/proofread" && request.method === "POST") {
@@ -3294,6 +3452,9 @@ export default {
         }
         if (url.pathname === "/api/messages") {
           return handleCreatorMessages(request, url, env, clientIp);
+        }
+        if (url.pathname === "/api/jukebox/preview") {
+          return handleJukeboxPreview(request, url, clientIp);
         }
         if (url.pathname === "/api/jukebox/search") {
           return handleJukeboxSearch(request, url, clientIp);

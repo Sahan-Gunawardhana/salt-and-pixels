@@ -406,6 +406,23 @@ function readAddedTodayLocal(): boolean {
   }
 }
 
+function isPreviewUrlExpired(url: string): boolean {
+  if (!url) return true;
+  const m = url.match(/exp=(\d{9,12})/);
+  if (!m) return false;
+  const expSec = Number(m[1]);
+  if (!Number.isFinite(expSec)) return false;
+  return expSec <= Math.floor(Date.now() / 1000) + 30;
+}
+
+function extractDeezerId(viewUrl: string, trackId: string): string {
+  const m = viewUrl.match(/deezer\.com\/track\/(\d+)/i);
+  if (m?.[1]) return m[1];
+  const m2 = trackId.match(/^deezer-(\d+)$/i);
+  if (m2?.[1]) return m2[1];
+  return "";
+}
+
 function parseTrackUrls(stored: string): { previewUrl: string; viewUrl: string } {
   const parts = stored.split("|");
   if (parts.length === 2) {
@@ -459,6 +476,8 @@ export function CommunityJukebox() {
   const [isPaused, setIsPaused] = useState(false);
   const [audioTime, setAudioTime] = useState(0);
   const [audioDur, setAudioDur] = useState(30);
+  const [freshPreviews, setFreshPreviews] = useState<Record<string, string>>({});
+  const refreshedOnceRef = useRef<Set<string>>(new Set());
   const [sharedId, setSharedId] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [duckLineIdx, setDuckLineIdx] = useState(0);
@@ -614,11 +633,33 @@ export function CommunityJukebox() {
 
   const playingAudioUrl = useMemo(() => {
     if (!playingTrack) return "";
-    return parseTrackUrls(playingTrack.url).previewUrl;
-  }, [playingTrack]);
+    return freshPreviews[playingTrack.id] || parseTrackUrls(playingTrack.url).previewUrl;
+  }, [playingTrack, freshPreviews]);
 
-  // Play immediately on click
+  const requestFreshPreview = async (track: JukeboxTrack): Promise<string> => {
+    const { viewUrl } = parseTrackUrls(track.url);
+    const deezerId = extractDeezerId(viewUrl, track.trackId);
+    const params = new URLSearchParams();
+    if (deezerId) params.set("deezerId", deezerId);
+    if (track.title) params.set("title", track.title);
+    if (track.artist) params.set("artist", track.artist);
+    try {
+      const res = await fetch(`/api/jukebox/preview?${params.toString()}`, { cache: "no-store" });
+      if (!res.ok) return "";
+      const data = (await res.json()) as { previewUrl?: string };
+      if (data.previewUrl && data.previewUrl.startsWith("https://")) {
+        setFreshPreviews((prev) => ({ ...prev, [track.id]: data.previewUrl! }));
+        return data.previewUrl;
+      }
+    } catch {
+      // ignore
+    }
+    return "";
+  };
+
+  // Play immediately on click (auto-refreshing expired Deezer signed preview URLs)
   useEffect(() => {
+    let alive = true;
     const audio = audioRef.current;
     setAudioTime(0);
     setAudioDur(30);
@@ -631,7 +672,20 @@ export function CommunityJukebox() {
       setIsPaused(false);
       return;
     }
-    if (playingAudioUrl && audio) {
+
+    const startPlayback = async () => {
+      if (!audio) return;
+      let targetUrl = playingAudioUrl;
+
+      // Proactively refresh expired Deezer signed preview URLs before attempting playback
+      if (isPreviewUrlExpired(targetUrl) && !refreshedOnceRef.current.has(playingTrack.id)) {
+        refreshedOnceRef.current.add(playingTrack.id);
+        const refreshed = await requestFreshPreview(playingTrack);
+        if (!alive) return;
+        if (refreshed) targetUrl = refreshed;
+      }
+      if (!targetUrl) return;
+
       if (!analyzerRef.current) analyzerRef.current = new AcousticMoodAnalyzer();
       const attached = analyzerRef.current.attach(audio);
       const hasAiMood = EXACT_AI_MOODS.has((playingTrack.tag || "").toLowerCase());
@@ -641,32 +695,58 @@ export function CommunityJukebox() {
         hash = (hash * 31 + playingTrack.id.charCodeAt(i)) | 0;
       }
       setDuckLineIdx(Math.abs(hash));
-      audio.src = playingAudioUrl;
+      audio.src = targetUrl;
       audio.currentTime = 0;
-      audio
-        .play()
-        .then(() => {
-          setIsPaused(false);
-          if (attached && !hasAiMood) {
-            analyzerRef.current?.analyzeTrack(
-              playingTrack.id,
-              {
-                title: playingTrack.title,
-                artist: playingTrack.artist,
-                note: playingTrack.note,
-                toName: playingTrack.toName,
-                genreHint: playingTrack.tag || ""
-              },
-              (mood) => {
-                setDetectedMoods((prev) =>
-                  prev[playingTrack.id] === mood ? prev : { ...prev, [playingTrack.id]: mood }
-                );
-              }
-            );
+      try {
+        await audio.play();
+        if (!alive) return;
+        setIsPaused(false);
+        if (attached && !hasAiMood) {
+          analyzerRef.current?.analyzeTrack(
+            playingTrack.id,
+            {
+              title: playingTrack.title,
+              artist: playingTrack.artist,
+              note: playingTrack.note,
+              toName: playingTrack.toName,
+              genreHint: playingTrack.tag || ""
+            },
+            (mood) => {
+              setDetectedMoods((prev) =>
+                prev[playingTrack.id] === mood ? prev : { ...prev, [playingTrack.id]: mood }
+              );
+            }
+          );
+        }
+      } catch {
+        // If playback failed (e.g. expired 403 preview URL), fetch a fresh preview once and retry
+        if (!alive) return;
+        if (!refreshedOnceRef.current.has(playingTrack.id)) {
+          refreshedOnceRef.current.add(playingTrack.id);
+          const refreshed = await requestFreshPreview(playingTrack);
+          if (!alive) return;
+          if (refreshed && refreshed !== targetUrl) {
+            audio.src = refreshed;
+            audio.currentTime = 0;
+            audio
+              .play()
+              .then(() => {
+                if (alive) setIsPaused(false);
+              })
+              .catch(() => {
+                if (alive) setIsPaused(true);
+              });
+            return;
           }
-        })
-        .catch(() => setIsPaused(true));
-    }
+        }
+        setIsPaused(true);
+      }
+    };
+
+    startPlayback();
+    return () => {
+      alive = false;
+    };
   }, [playingTrack, playingAudioUrl]);
 
   // 60fps silky GPU scaleX progress bar + live 4-bar equalizer inside the album art

@@ -95,7 +95,15 @@ export function SharePopover({
       ? `${options.title.slice(0, 88).replace(/\s+\S*$/, "")}…`
       : options.title;
   const shareText = `${safeTitle} — salt & pixels`;
-  const ogImageUrl = `${typeof window !== "undefined" ? window.location.origin : "https://saltandpixels.blog"}/assets/og-card.jpg`;
+  const baseOrigin =
+    typeof window !== "undefined" && !window.location.host.endsWith(".workers.dev")
+      ? window.location.origin
+      : "https://saltandpixels.blog";
+  const ogImageUrl = options.coverImage
+    ? options.coverImage.startsWith("/")
+      ? `${baseOrigin}${options.coverImage}`
+      : options.coverImage
+    : `${baseOrigin}/assets/og-card.jpg`;
 
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${cleanUrl}`)}`;
   const pinterestUrl = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(cleanUrl)}&media=${encodeURIComponent(ogImageUrl)}&description=${encodeURIComponent(shareText)}`;

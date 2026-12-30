@@ -1,3 +1,5 @@
+import { drawWarmLavaOnCanvas } from "./warmCoverEngine";
+
 export type ShareCardTheme = "editorial" | "universe";
 export type SharePlatformFormat = "whatsapp" | "instagram" | "pinterest" | "x";
 
@@ -10,7 +12,9 @@ export interface ShareCardOptions {
   eyebrow?: string;
   meta?: string;
   accent?: string;
-  /** Clean path or hash relative to origin, e.g. "/#essay-id", "/" */
+  /** Optional zero-storage cover URL (salt & frames. or external HTTPS) */
+  coverImage?: string;
+  /** Clean path or hash relative to origin, e.g. "/p/essay-id", "/" */
   cleanPath: string;
 }
 
@@ -32,7 +36,10 @@ export const PLATFORM_FORMATS: {
  * (no utm_*, no ref, no fbclid, no query string).
  */
 export function getCleanShareUrl(cleanPath: string): string {
-  const origin = typeof window !== "undefined" ? window.location.origin : "https://saltandpixels.blog";
+  const origin =
+    typeof window !== "undefined" && !window.location.host.endsWith(".workers.dev")
+      ? window.location.origin
+      : "https://saltandpixels.blog";
   const normalized = cleanPath.startsWith("/") ? cleanPath : `/${cleanPath}`;
   const [withoutQuery] = normalized.split("?");
   return `${origin}${withoutQuery}`;
@@ -743,12 +750,100 @@ export function renderPlatformCardDataUrl(
   return renderPlatformCardCanvas(opts, format).toDataURL("image/png");
 }
 
-export function renderPlatformCardBlob(
+function loadImageForCanvas(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    if (!src.startsWith("data:") && !src.startsWith("/")) {
+      img.crossOrigin = "anonymous";
+    }
+    const timer = window.setTimeout(() => resolve(null), 3500);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = src;
+  });
+}
+
+function drawCoverAccentBanner(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  W: number,
+  _H: number,
+  format: SharePlatformFormat
+) {
+  const boxW = format === "x" ? 240 : format === "whatsapp" ? 210 : 260;
+  const boxH = format === "x" ? 136 : format === "whatsapp" ? 136 : 162;
+  const x = W - boxW - (format === "x" ? 64 : 68);
+  const y = format === "instagram" ? 98 : 54;
+  const r = 14;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + boxW, y, x + boxW, y + boxH, r);
+  ctx.arcTo(x + boxW, y + boxH, x, y + boxH, r);
+  ctx.arcTo(x, y + boxH, x, y, r);
+  ctx.arcTo(x, y, x + boxW, y, r);
+  ctx.closePath();
+  ctx.clip();
+
+  const scale = Math.max(boxW / img.naturalWidth, boxH / img.naturalHeight);
+  const dw = img.naturalWidth * scale;
+  const dh = img.naturalHeight * scale;
+  ctx.drawImage(img, x + (boxW - dw) / 2, y + (boxH - dh) / 2, dw, dh);
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(40, 32, 22, 0.14)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, boxW, boxH, r);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export async function renderPlatformCardBlob(
   opts: ShareCardOptions,
   format: SharePlatformFormat = "x"
 ): Promise<Blob | null> {
   const canvas = renderPlatformCardCanvas(opts, format);
-  return new Promise((resolve) => canvas.toBlob((b) => resolve(b), "image/png"));
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    if (opts.coverImage) {
+      const img = await loadImageForCanvas(opts.coverImage);
+      if (img) {
+        try {
+          drawCoverAccentBanner(ctx, img, canvas.width, canvas.height, format);
+        } catch {
+          // Ignore tainted-canvas errors
+        }
+      }
+    } else {
+      const boxW = format === "x" ? 240 : format === "whatsapp" ? 210 : 260;
+      const boxH = format === "x" ? 136 : format === "whatsapp" ? 136 : 162;
+      const x = canvas.width - boxW - (format === "x" ? 64 : 68);
+      const y = format === "instagram" ? 98 : 54;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, y, boxW, boxH, 14);
+      ctx.clip();
+      drawWarmLavaOnCanvas(ctx, x, y, boxW, boxH, opts.title || opts.cleanPath, opts.eyebrow);
+      ctx.restore();
+    }
+  }
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob((b) => resolve(b), "image/png");
+    } catch {
+      const cleanCanvas = renderPlatformCardCanvas(opts, format);
+      cleanCanvas.toBlob((b) => resolve(b), "image/png");
+    }
+  });
 }
 
 export async function downloadPlatformCard(
