@@ -115,6 +115,7 @@ export function App() {
   const initialEnv = getInitialLocalEnv();
   const [route, setRoute] = useState<AppRoute>(resolveRoute);
   const [essays, setEssays] = useState<Essay[]>(ESSAYS);
+  const [postsLoading, setPostsLoading] = useState<boolean>(true);
   const [pinterestPins, setPinterestPins] = useState<
     Array<{ id: string; title: string; imageUrl: string; date: string }>
   >(() =>
@@ -248,7 +249,10 @@ export function App() {
           }
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        setPostsLoading(false);
+      });
   };
 
   useEffect(() => {
@@ -841,6 +845,7 @@ export function App() {
         {/* 06. Recents — articles + responsive salt & frames photo grid */}
         <EssayArchive
           essays={essays}
+          loading={postsLoading}
           pinterestPins={pinterestPins}
           activeCategory={activeCategory}
           season={season}

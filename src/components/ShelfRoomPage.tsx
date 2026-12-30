@@ -926,6 +926,16 @@ function FramesGalleryRoom({
                 </motion.button>
               );
             })}
+            {!pinsLoaded &&
+              (["is-tall", "is-tall", "is-tall"] as const).map((span, idx) => (
+                <div
+                  key={`frame-skel-${idx}`}
+                  className={`frames-photo-card px-skel-frame-tile ${span}`}
+                  aria-hidden="true"
+                >
+                  <span className="px-skel px-skel-fill" />
+                </div>
+              ))}
           </div>
 
           {hiddenCount > 0 && (

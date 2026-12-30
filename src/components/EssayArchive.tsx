@@ -134,6 +134,7 @@ interface SyncedFramePin {
 
 interface EssayArchiveProps {
   essays: Essay[];
+  loading?: boolean;
   pinterestPins?: SyncedFramePin[];
   activeCategory: Category;
   season: Season;
@@ -149,6 +150,7 @@ interface EssayArchiveProps {
 
 export function EssayArchive({
   essays,
+  loading = false,
   pinterestPins = [],
   activeCategory,
   season,
@@ -425,7 +427,22 @@ export function EssayArchive({
           onMouseEnter={() => setListHovered(true)}
           onMouseLeave={() => setListHovered(false)}
         >
-          {filtered.length === 0 && visibleFrames.length === 0 ? (
+          {loading && filtered.length === 0 && visibleFrames.length === 0 ? (
+            <div className="px-skel-stack" aria-label="Loading articles" role="status">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="writing-entry px-skel-entry" aria-hidden="true">
+                  <div className="px-skel-row">
+                    <span className="px-skel" style={{ width: 26, height: 12 }} />
+                    <span className="px-skel" style={{ width: 108, height: 12 }} />
+                    <span className="px-skel" style={{ width: 84, height: 12, marginLeft: "auto" }} />
+                  </div>
+                  <span className="px-skel" style={{ width: i === 1 ? "62%" : "76%", height: 26 }} />
+                  <span className="px-skel" style={{ width: "92%", height: 14 }} />
+                  <span className="px-skel" style={{ width: "68%", height: 14 }} />
+                </div>
+              ))}
+            </div>
+          ) : filtered.length === 0 && visibleFrames.length === 0 ? (
             <EmptyStateIllustration
               query={query}
               onReset={() => {

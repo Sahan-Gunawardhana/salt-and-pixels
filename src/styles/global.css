@@ -2286,6 +2286,141 @@ body::before {
   transform: translateY(-1px);
 }
 
+/* ==========================================================================
+   PIXELATED SKELETON LOADERS (stepped pixel-dither shimmer + crisp reveal)
+   ========================================================================== */
+@keyframes pxSkelSweep {
+  0% { background-position: 0 0, -180% 0; }
+  100% { background-position: 0 0, 180% 0; }
+}
+
+.px-skel {
+  display: inline-block;
+  border-radius: 4px;
+  background-color: rgba(120, 108, 92, 0.13);
+  background-image:
+    repeating-conic-gradient(rgba(120, 108, 92, 0.08) 0% 25%, transparent 0% 50%),
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 250, 240, 0.58) 46%,
+      rgba(255, 250, 240, 0.58) 54%,
+      transparent 100%
+    );
+  background-size: 8px 8px, 220% 100%;
+  image-rendering: pixelated;
+  animation: pxSkelSweep 1.35s steps(10) infinite;
+}
+
+[data-theme="night"] .px-skel {
+  background-color: rgba(180, 192, 224, 0.11);
+  background-image:
+    repeating-conic-gradient(rgba(180, 192, 224, 0.08) 0% 25%, transparent 0% 50%),
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(218, 228, 255, 0.18) 46%,
+      rgba(218, 228, 255, 0.18) 54%,
+      transparent 100%
+    );
+}
+
+.px-skel-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.px-skel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  grid-column: 1 / -1;
+}
+
+.px-skel-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  pointer-events: none;
+}
+
+.px-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.px-skel-col {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.px-skel-song-card,
+.px-skel-search-row,
+.px-skel-frame-tile {
+  pointer-events: none;
+}
+
+.px-skel-search-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+}
+
+.protected-photo-box.is-px-loading {
+  background-color: rgba(120, 108, 92, 0.12);
+  background-image:
+    repeating-conic-gradient(rgba(120, 108, 92, 0.09) 0% 25%, transparent 0% 50%),
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 250, 240, 0.5) 50%,
+      transparent 100%
+    );
+  background-size: 8px 8px, 220% 100%;
+  animation: pxSkelSweep 1.35s steps(10) infinite;
+}
+
+[data-theme="night"] .protected-photo-box.is-px-loading {
+  background-color: rgba(180, 192, 224, 0.1);
+  background-image:
+    repeating-conic-gradient(rgba(180, 192, 224, 0.08) 0% 25%, transparent 0% 50%),
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(218, 228, 255, 0.16) 50%,
+      transparent 100%
+    );
+}
+
+.protected-photo-img {
+  opacity: 0;
+  filter: blur(6px);
+  transition: opacity 0.36s ease, filter 0.36s ease;
+}
+
+.protected-photo-img.is-loaded {
+  opacity: 1;
+  filter: blur(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .px-skel,
+  .protected-photo-box.is-px-loading {
+    animation: none;
+  }
+  .protected-photo-img {
+    filter: none;
+    transition: opacity 0.15s ease;
+  }
+}
+
 .ink-gallery-title {
   margin: 0 0 28px;
   font-family: var(--font-serif);

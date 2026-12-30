@@ -1094,10 +1094,17 @@ export function CommunityJukebox() {
                             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                           >
                             {searching && searchResults.length === 0 ? (
-                              <p className="jukebox-search-status">
-                                <span className="jukebox-search-dot" aria-hidden="true" />
-                                <span>Finding songs…</span>
-                              </p>
+                              <div className="px-skel-search-list" role="status" aria-label="Finding songs">
+                                {[0, 1, 2].map((i) => (
+                                  <div key={i} className="jukebox-search-item px-skel-search-row" aria-hidden="true">
+                                    <span className="px-skel" style={{ width: 40, height: 40, borderRadius: 6 }} />
+                                    <div className="px-skel-col">
+                                      <span className="px-skel" style={{ width: i === 1 ? "58%" : "72%", height: 14 }} />
+                                      <span className="px-skel" style={{ width: "42%", height: 11 }} />
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
                             ) : (
                               searchResults.map((item, idx) => (
                                 <motion.button
@@ -1206,7 +1213,22 @@ export function CommunityJukebox() {
 
           {/* Clean 2-Column Editorial Song Grid (matches Recent Writing & Latest) */}
           {loading ? (
-            <p className="jukebox-empty">Loading...</p>
+            <div className="playlist-scroll-box" role="status" aria-label="Loading jukebox songs">
+              <div className="playlist-scroll-items">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="flat-song-card px-skel-song-card" aria-hidden="true">
+                    <div className="inline-song-row">
+                      <span className="px-skel" style={{ width: 44, height: 44, borderRadius: 8, flexShrink: 0 }} />
+                      <div className="px-skel-col" style={{ flex: 1 }}>
+                        <span className="px-skel" style={{ width: i === 1 ? "54%" : "68%", height: 15 }} />
+                        <span className="px-skel" style={{ width: "38%", height: 11 }} />
+                      </div>
+                      <span className="px-skel" style={{ width: 42, height: 14, borderRadius: 999 }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           ) : tracks.length === 0 ? (
             <div className="cal-empty-day">
               <div

@@ -985,13 +985,16 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
           wordCount,
           timeRequired: `PT${readMins}M`,
           inLanguage: "en",
+          isAccessibleForFree: true,
+          isFamilyFriendly: !post.nsfw,
           ...(isoDate ? { datePublished: isoDate, dateModified: isoDate } : {}),
-          author: { "@type": "Person", name: "salt & pixels", url: `${origin}/` },
+          author: { "@type": "Person", "@id": `${origin}/#author`, name: "salt & pixels", url: `${origin}/` },
           publisher: {
             "@type": "Organization",
+            "@id": `${origin}/#organization`,
             name: "salt & pixels",
             url: `${origin}/`,
-            logo: { "@type": "ImageObject", url: `${origin}/icon-512.png` }
+            logo: { "@type": "ImageObject", url: `${origin}/icon-512.png`, width: 512, height: 512 }
           }
         },
         {
@@ -1031,11 +1034,13 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
       "@context": "https://schema.org",
       "@graph": [
         {
-          "@type": "CollectionPage",
+          "@type": slug === "frames" ? ["CollectionPage", "ImageGallery"] : "CollectionPage",
+          "@id": `${canonicalUrl}#page`,
           name: room.heading,
           description: room.desc,
           url: canonicalUrl,
-          isPartOf: { "@type": "WebSite", name: "salt & pixels", url: `${origin}/` },
+          inLanguage: "en",
+          isPartOf: { "@id": `${origin}/#website` },
           mainEntity: {
             "@type": "ItemList",
             itemListElement: roomPosts.slice(0, 30).map((p, idx) => ({
@@ -1070,26 +1075,53 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
       "@context": "https://schema.org",
       "@graph": [
         {
+          "@type": "Organization",
+          "@id": `${origin}/#organization`,
+          name: "salt & pixels",
+          url: `${origin}/`,
+          logo: {
+            "@type": "ImageObject",
+            url: `${origin}/icon-512.png`,
+            width: 512,
+            height: 512
+          },
+          sameAs: ["https://www.pinterest.com/saltndpixels/"]
+        },
+        {
           "@type": "WebSite",
+          "@id": `${origin}/#website`,
           name: "salt & pixels",
           alternateName: "salt and pixels",
           url: `${origin}/`,
           description: pageDesc,
-          inLanguage: "en"
+          inLanguage: "en",
+          publisher: { "@id": `${origin}/#organization` },
+          potentialAction: {
+            "@type": "SearchAction",
+            target: {
+              "@type": "EntryPoint",
+              urlTemplate: `${origin}/?q={search_term_string}`
+            },
+            "query-input": "required name=search_term_string"
+          }
         },
         {
           "@type": "Blog",
+          "@id": `${origin}/#blog`,
           name: "salt & pixels",
           url: `${origin}/`,
           description: pageDesc,
           image: ogImageUrl,
           inLanguage: "en",
+          isAccessibleForFree: true,
+          publisher: { "@id": `${origin}/#organization` },
           blogPost: posts.slice(0, 15).map((p) => ({
             "@type": "BlogPosting",
             headline: p.title,
             description: (p.excerpt || "").slice(0, 150),
             url: `${origin}/p/${encodeURIComponent(p.id)}`,
             articleSection: p.category,
+            isFamilyFriendly: !p.nsfw,
             ...(p.createdAt ? { datePublished: new Date(p.createdAt).toISOString() } : {})
           }))
         }
@@ -1173,7 +1205,7 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
 
   const headers = new Headers(assetRes.headers);
   headers.set("Content-Type", "text/html; charset=utf-8");
-  headers.set("Cache-Control", "public, max-age=60, must-revalidate");
+  headers.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
   headers.set("Vary", "User-Agent");
   headers.set("Link", `<${canonicalUrl}>; rel="canonical", <${origin}/rss.xml>; rel="alternate"; type="application/rss+xml"`);
   headers.set("TDM-Reservation", "1");
@@ -1250,23 +1282,61 @@ ${items}
 async function handleSitemap(url: URL, env: Env): Promise<Response> {
   const posts = await loadPublishedPosts(env);
   const origin = url.origin;
-  const today = new Date().toISOString().slice(0, 10);
-  const staticPaths: Array<{ path: string; priority: string; freq: string }> = [
-    { path: "/", priority: "1.0", freq: "daily" },
-    { path: "/ink", priority: "0.8", freq: "weekly" },
-    { path: "/stories", priority: "0.8", freq: "weekly" },
-    { path: "/silence", priority: "0.8", freq: "weekly" },
-    { path: "/curiosity", priority: "0.8", freq: "weekly" },
-    { path: "/frames", priority: "0.8", freq: "weekly" },
-    { path: "/static", priority: "0.8", freq: "weekly" }
+  const fallbackDate = "2026-12-30";
+  const latestOverallMs = posts.reduce((max, p) => Math.max(max, p.createdAt || 0), 0);
+  const latestOverallIso = latestOverallMs
+    ? new Date(latestOverallMs).toISOString().slice(0, 10)
+    : fallbackDate;
+
+  const latestForCat = (cat: string) => {
+    const ms = posts
+      .filter((p) => p.category === cat)
+      .reduce((max, p) => Math.max(max, p.createdAt || 0), 0);
+    return ms ? new Date(ms).toISOString().slice(0, 10) : latestOverallIso;
+  };
+
+  const staticPaths: Array<{
+    path: string;
+    priority: string;
+    freq: string;
+    lastmod: string;
+    image?: { loc: string; title: string };
+  }> = [
+    {
+      path: "/",
+      priority: "1.0",
+      freq: "daily",
+      lastmod: latestOverallIso,
+      image: { loc: `${origin}/assets/og-card.jpg`, title: "salt & pixels" }
+    },
+    { path: "/ink", priority: "0.8", freq: "weekly", lastmod: latestForCat("salt & ink.") },
+    { path: "/stories", priority: "0.8", freq: "weekly", lastmod: latestForCat("salt & stories.") },
+    { path: "/silence", priority: "0.8", freq: "weekly", lastmod: latestForCat("salt & silence.") },
+    { path: "/curiosity", priority: "0.8", freq: "weekly", lastmod: latestForCat("salt & curiosity.") },
+    {
+      path: "/frames",
+      priority: "0.8",
+      freq: "weekly",
+      lastmod: latestOverallIso,
+      image: { loc: `${origin}/frames/cat-sketch.jpg`, title: "salt & frames." }
+    },
+    { path: "/static", priority: "0.8", freq: "weekly", lastmod: latestForCat("salt & static.") }
   ];
   const staticUrls = staticPaths
     .map(
       (p) => `  <url>
     <loc>${escapeXml(`${origin}${p.path}`)}</loc>
-    <lastmod>${today}</lastmod>
+    <lastmod>${p.lastmod}</lastmod>
     <changefreq>${p.freq}</changefreq>
-    <priority>${p.priority}</priority>
+    <priority>${p.priority}</priority>${
+      p.image
+        ? `
+    <image:image>
+      <image:loc>${escapeXml(p.image.loc)}</image:loc>
+      <image:title>${escapeXml(p.image.title)}</image:title>
+    </image:image>`
+        : ""
+    }
   </url>`
     )
     .join("\n");
@@ -1275,7 +1345,7 @@ async function handleSitemap(url: URL, env: Env): Promise<Response> {
     .map((p) => {
       const lastmod = p.createdAt
         ? new Date(p.createdAt).toISOString().slice(0, 10)
-        : today;
+        : latestOverallIso;
       return `  <url>
     <loc>${escapeXml(`${origin}/p/${encodeURIComponent(p.id)}`)}</loc>
     <lastmod>${lastmod}</lastmod>
@@ -1286,7 +1356,8 @@ async function handleSitemap(url: URL, env: Env): Promise<Response> {
     .join("\n");
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${staticUrls}
 ${postUrls}
 </urlset>`;
@@ -1295,7 +1366,8 @@ ${postUrls}
     status: 200,
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
-      "Cache-Control": "public, max-age=300, s-maxage=600",
+      "Cache-Control": "public, max-age=300, s-maxage=600, stale-while-revalidate=600",
+      "Last-Modified": new Date(latestOverallMs || Date.now()).toUTCString(),
       "X-Content-Type-Options": "nosniff"
     }
   });

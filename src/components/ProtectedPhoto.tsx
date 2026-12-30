@@ -94,19 +94,23 @@ export function ProtectedPhoto({
   onImageError
 }: ProtectedPhotoProps) {
   const blackout = usePhotoBlackout();
+  const [loaded, setLoaded] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     const el = imgRef.current;
     if (el && el.complete && el.naturalWidth > 0 && el.naturalHeight > 0) {
+      setLoaded(true);
       onImageLoad?.({ width: el.naturalWidth, height: el.naturalHeight });
+    } else {
+      setLoaded(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
 
   return (
     <div
-      className={`protected-photo-box ${blackout ? "is-blackout" : ""} ${className}`}
+      className={`protected-photo-box ${!loaded ? "is-px-loading" : ""} ${blackout ? "is-blackout" : ""} ${className}`}
       onContextMenu={(e) => e.preventDefault()}
       onDragStart={(e) => e.preventDefault()}
     >
@@ -114,12 +118,13 @@ export function ProtectedPhoto({
         ref={imgRef}
         src={src}
         alt={alt}
-        className={`protected-photo-img ${imgClassName}`}
+        className={`protected-photo-img ${loaded ? "is-loaded" : ""} ${imgClassName}`}
         loading="lazy"
         decoding="async"
         draggable={false}
         referrerPolicy={referrerPolicy}
         onLoad={(e) => {
+          setLoaded(true);
           const el = e.currentTarget;
           if (el.naturalWidth > 0 && el.naturalHeight > 0) {
             onImageLoad?.({ width: el.naturalWidth, height: el.naturalHeight });
