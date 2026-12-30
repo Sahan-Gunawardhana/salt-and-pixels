@@ -772,7 +772,7 @@ async function loadPublishedPosts(env: Env) {
 
 // Allow legitimate search engines, Google Search Console tools & social previews
 const ALLOWED_SEARCH_BOT_RE =
-  /(googlebot|googleother|google-inspectiontool|google-site-verification|apis-google|mediapartners-google|bingbot|duckduckbot|applebot(?!-extended)|slurp|yandexbot|twitterbot|facebookexternalhit|linkedinbot|discordbot|slackbot|whatsapp)/i;
+  /(googlebot|googleother|google-inspectiontool|google-site-verification|apis-google|mediapartners-google|bingbot|duckduckbot|applebot(?!-extended)|slurp|yandexbot|twitterbot|facebookexternalhit|facebot|meta-externalfetcher|linkedinbot|discordbot|slackbot|whatsapp|telegrambot|pinterestbot|pinterest)/i;
 
 // Allow AI search/discovery bots to see public metadata & /llms.txt (so AI knows the site exists
 // and links readers here), while blocking them from /api/posts (full bodies) and opting out of training.
@@ -781,7 +781,7 @@ const AI_DISCOVERY_BOT_RE =
 
 // Block AI model-training crawlers & bulk content scrapers completely (403 at edge)
 const BLOCKED_SCRAPER_BOT_RE =
-  /(gptbot|ccbot|claudebot|claude-web|anthropic-ai|google-extended|bytespider|amazonbot|meta-externalagent|meta-externalfetcher|facebookbot|applebot-extended|diffbot|omgilibot|cohere-ai|cohere-training-data-crawler|ai2bot|imagesiftbot|timpibot|webzio-extended|pangubot|velenpublicwebcrawler|scrapy|httrack|ahrefsbot|semrushbot|mj12bot|dotbot|blexbot|dataforseobot|petalbot|python-requests|go-http-client|wget\/|libwww-perl|headlesschrome)/i;
+  /(gptbot|ccbot|claudebot|claude-web|anthropic-ai|google-extended|bytespider|amazonbot|meta-externalagent|facebookbot|applebot-extended|diffbot|omgilibot|cohere-ai|cohere-training-data-crawler|ai2bot|imagesiftbot|timpibot|webzio-extended|pangubot|velenpublicwebcrawler|scrapy|httrack|ahrefsbot|semrushbot|mj12bot|dotbot|blexbot|dataforseobot|petalbot|python-requests|go-http-client|wget\/|libwww-perl|headlesschrome)/i;
 
 function isBlockedScraper(request: Request): boolean {
   const ua = request.headers.get("User-Agent") || "";
@@ -1250,11 +1250,10 @@ async function handleSeoHtml(request: Request, url: URL, env: Env): Promise<Resp
       `<meta name="twitter:description" content="${safeDesc}" />`
     );
 
-  // When using a custom cover image, remove hardcoded 1200x630 / image/jpeg tags so WhatsApp & iMessage
-  // read the actual image aspect ratio and Content-Type instead of cropping or rejecting it.
+  // When using a custom cover image, remove hardcoded 1200x630 dimensions so WhatsApp & iMessage
+  // read the actual image aspect ratio instead of cropping it.
   if (isCustomOgImage) {
     html = html
-      .replace(/<meta[^>]*\bproperty="og:image:type"[^>]*>\s*/i, "")
       .replace(/<meta[^>]*\bproperty="og:image:width"[^>]*>\s*/i, "")
       .replace(/<meta[^>]*\bproperty="og:image:height"[^>]*>\s*/i, "");
   }
