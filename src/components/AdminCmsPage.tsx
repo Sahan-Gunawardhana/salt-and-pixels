@@ -17,39 +17,6 @@ const ROOM_DOT: Record<Category, string> = {
   "salt & static.": "lavender"
 };
 
-async function compressPhotoForUpload(file: File): Promise<{ mime: string; dataB64: string }> {
-  const bitmap = await createImageBitmap(file);
-  const maxDim = 1600;
-  const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-  const w = Math.max(1, Math.round(bitmap.width * scale));
-  const h = Math.max(1, Math.round(bitmap.height * scale));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas unavailable");
-  ctx.drawImage(bitmap, 0, 0, w, h);
-  bitmap.close?.();
-
-  // Prefer crisp WebP; fallback to JPEG on older Safari if WebP dataURL isn't supported
-  const tryEncode = (mime: "image/webp" | "image/jpeg", quality: number) => {
-    const dataUrl = canvas.toDataURL(mime, quality);
-    if (!dataUrl.startsWith(`data:${mime};base64,`)) return null;
-    return { mime, dataB64: dataUrl.slice(`data:${mime};base64,`.length) };
-  };
-
-  for (const q of [0.84, 0.74, 0.62]) {
-    const res = tryEncode("image/webp", q) || tryEncode("image/jpeg", q);
-    if (res && res.dataB64.length <= 620_000) return res;
-  }
-  const fallback = tryEncode("image/jpeg", 0.52);
-  if (!fallback || fallback.dataB64.length > 640_000) {
-    throw new Error("Photo is too large even after compression. Try a smaller image.");
-  }
-  return fallback;
-}
-
 const ROOM_GUIDE: Record<
   Category,
   {
@@ -92,10 +59,10 @@ const ROOM_GUIDE: Record<
   },
   "salt & frames.": {
     layoutName: "Frames",
-    hint: "Upload photos directly here, or sync a Pinterest board from the sidebar.",
-    titlePlaceholder: "Frame title...",
-    excerptPlaceholder: "Short note (optional)",
-    bodyPlaceholder: "Drop or upload a photo above, then add a short note if you want."
+    hint: "Handled through Pinterest — pin photos to your synced board.",
+    titlePlaceholder: "",
+    excerptPlaceholder: "",
+    bodyPlaceholder: ""
   },
   "salt & static.": {
     layoutName: "Lab console",
@@ -346,11 +313,6 @@ export function AdminCmsPage({
   const [mode, setMode] = useState<"write" | "preview">("write");
   const [previewScope, setPreviewScope] = useState<"room" | "sheet">("room");
   const [saving, setSaving] = useState(false);
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const [photoUrlOpen, setPhotoUrlOpen] = useState(false);
-  const [photoUrlInput, setPhotoUrlInput] = useState("");
-  const [photoCaptionInput, setPhotoCaptionInput] = useState("");
-  const [isDraggingPhoto, setIsDraggingPhoto] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [visitorCount, setVisitorCount] = useState<number | null>(null);
   const [confirmResetVisitors, setConfirmResetVisitors] = useState(false);
@@ -367,7 +329,6 @@ export function AdminCmsPage({
     null
   );
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const showStatus = (kind: "ok" | "err", text: string) => {
     const key = Date.now();
@@ -468,76 +429,6 @@ export function AdminCmsPage({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const handleUploadPhotoFiles = async (files: FileList | File[]) => {
-    if (!token || uploadingPhoto) return;
-    const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
-    if (list.length === 0) {
-      showStatus("err", "Pick a JPG, PNG, or WebP photograph.");
-      return;
-    }
-
-    setUploadingPhoto(true);
-    let uploadedCount = 0;
-    try {
-      for (const file of list.slice(0, 6)) {
-        const compressed = await compressPhotoForUpload(file);
-        const res = await fetch("/api/admin/media", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify(compressed)
-        });
-        const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-        if (!res.ok || !data.url) {
-          showStatus("err", data.error || "Photo upload failed.");
-          continue;
-        }
-        const cleanCaption = file.name
-          .replace(/\.[^.]+$/, "")
-          .replace(/[-_]+/g, " ")
-          .trim()
-          .slice(0, 80);
-        const mdLine = `![${cleanCaption}](${data.url})`;
-        setDraft((d) => ({
-          ...d,
-          bodyText: d.bodyText.trim() ? `${d.bodyText.trimEnd()}\n\n${mdLine}\n` : `${mdLine}\n`
-        }));
-        uploadedCount += 1;
-      }
-      if (uploadedCount > 0) {
-        sound.playCopyChime();
-        showStatus("ok", uploadedCount === 1 ? "Photo uploaded & added." : `${uploadedCount} photos uploaded.`);
-      }
-    } catch (err) {
-      showStatus("err", err instanceof Error ? err.message : "Could not process photo.");
-    } finally {
-      setUploadingPhoto(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
-
-  const handleInsertPhotoUrl = (e: React.FormEvent) => {
-    e.preventDefault();
-    const rawUrl = photoUrlInput.trim();
-    if (!/^https:\/\/\S+$/i.test(rawUrl) && !rawUrl.startsWith("/api/media/")) {
-      showStatus("err", "Paste a valid https:// image URL.");
-      return;
-    }
-    const cap = photoCaptionInput.trim().replace(/[\[\]]/g, "");
-    const mdLine = `![${cap}](${rawUrl})`;
-    setDraft((d) => ({
-      ...d,
-      bodyText: d.bodyText.trim() ? `${d.bodyText.trimEnd()}\n\n${mdLine}\n` : `${mdLine}\n`
-    }));
-    setPhotoUrlInput("");
-    setPhotoCaptionInput("");
-    setPhotoUrlOpen(false);
-    sound.playTabTick();
-    showStatus("ok", "Photo URL added.");
-  };
 
   const handleSavePinterest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -754,6 +645,10 @@ export function AdminCmsPage({
   };
 
   const handleSave = async (publishNow: boolean) => {
+    if (draft.category === "salt & frames.") {
+      showStatus("err", "salt & frames. is handled through Pinterest.");
+      return;
+    }
     if (!draft.title.trim()) {
       showStatus("err", "Needs a title first.");
       return;
@@ -1543,7 +1438,49 @@ export function AdminCmsPage({
           </p>
 
           <AnimatePresence mode="wait">
-            {mode === "write" ? (
+            {draft.category === "salt & frames." ? (
+              <motion.div
+                key="frames-pinterest-lock"
+                className="cms-form"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                style={{
+                  padding: "36px 28px",
+                  borderRadius: "14px",
+                  border: "1px dashed var(--rule-strong)",
+                  background: "var(--paper-warm)",
+                  textAlign: "center"
+                }}
+              >
+                <p
+                  style={{
+                    margin: "0 0 8px",
+                    fontFamily: "var(--font-serif)",
+                    fontStyle: "italic",
+                    fontSize: "1.45rem",
+                    color: "var(--ink)"
+                  }}
+                >
+                  salt &amp; frames. is handled through Pinterest.
+                </p>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "0.92rem",
+                    color: "var(--muted)",
+                    maxWidth: "440px",
+                    marginInline: "auto",
+                    lineHeight: 1.6
+                  }}
+                >
+                  Direct image uploads are disabled here to keep database storage lean. Pin photos to
+                  your synced Pinterest board and they&apos;ll appear on salt &amp; frames.
+                  automatically — you can change the board link in the left sidebar anytime.
+                </p>
+              </motion.div>
+            ) : mode === "write" ? (
               <motion.div
                 key={`write-${draft.id ?? "new"}`}
                 className="cms-form"
@@ -1569,34 +1506,6 @@ export function AdminCmsPage({
                 />
 
                 <div className="cms-toolbar">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    style={{ display: "none" }}
-                    onChange={(e) => {
-                      if (e.target.files?.length) handleUploadPhotoFiles(e.target.files);
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="cms-tool-btn is-photo-btn"
-                    disabled={uploadingPhoto}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    {uploadingPhoto ? "Uploading..." : "+ Upload photo"}
-                  </button>
-                  <button
-                    type="button"
-                    className="cms-tool-btn"
-                    onClick={() => {
-                      sound.playTabTick();
-                      setPhotoUrlOpen((v) => !v);
-                    }}
-                  >
-                    Image URL
-                  </button>
                   <button type="button" className="cms-tool-btn" onClick={() => insertBlock("> ")}>
                     “ Quote
                   </button>
@@ -1642,62 +1551,6 @@ export function AdminCmsPage({
                     {words > 0 ? `${words} words · ~${estMins} min` : "Date & issue auto-set"}
                   </span>
                 </div>
-
-                {photoUrlOpen && (
-                  <form className="cms-photo-url-bar" onSubmit={handleInsertPhotoUrl}>
-                    <input
-                      type="url"
-                      className="cms-input"
-                      placeholder="https://... (direct image URL)"
-                      value={photoUrlInput}
-                      onChange={(e) => setPhotoUrlInput(e.target.value)}
-                      required
-                    />
-                    <input
-                      type="text"
-                      className="cms-input"
-                      placeholder="Caption (optional)"
-                      value={photoCaptionInput}
-                      onChange={(e) => setPhotoCaptionInput(e.target.value)}
-                    />
-                    <button type="submit" className="cms-btn cms-btn-primary">
-                      Add
-                    </button>
-                  </form>
-                )}
-
-                {draft.category === "salt & frames." && (
-                  <div
-                    className={`cms-photo-dropzone ${isDraggingPhoto ? "is-dragging" : ""}`}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setIsDraggingPhoto(true);
-                    }}
-                    onDragLeave={() => setIsDraggingPhoto(false)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setIsDraggingPhoto(false);
-                      if (e.dataTransfer.files?.length) {
-                        handleUploadPhotoFiles(e.dataTransfer.files);
-                      }
-                    }}
-                    onClick={() => fileInputRef.current?.click()}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        fileInputRef.current?.click();
-                      }
-                    }}
-                  >
-                    <span>
-                      {uploadingPhoto
-                        ? "Uploading..."
-                        : "Drop photos here or click to upload"}
-                    </span>
-                  </div>
-                )}
 
                 <textarea
                   ref={bodyRef}
@@ -1801,32 +1654,34 @@ export function AdminCmsPage({
               )}
             </div>
 
-            <div className="cms-actions-right">
-              <motion.button
-                type="button"
-                className="cms-btn cms-btn-ghost"
-                onClick={() => handleSave(false)}
-                disabled={saving}
-                whileTap={{ scale: 0.97 }}
-              >
-                Keep as draft
-              </motion.button>
-              <motion.button
-                type="button"
-                className="cms-btn cms-btn-primary"
-                onClick={() => handleSave(true)}
-                disabled={saving}
-                whileTap={{ scale: 0.97 }}
-              >
-                {saving
-                  ? "Saving..."
-                  : draft.id
-                    ? draft.published
-                      ? "Save changes"
-                      : "Put it up"
-                    : "Put it up"}
-              </motion.button>
-            </div>
+            {draft.category !== "salt & frames." && (
+              <div className="cms-actions-right">
+                <motion.button
+                  type="button"
+                  className="cms-btn cms-btn-ghost"
+                  onClick={() => handleSave(false)}
+                  disabled={saving}
+                  whileTap={{ scale: 0.97 }}
+                >
+                  Keep as draft
+                </motion.button>
+                <motion.button
+                  type="button"
+                  className="cms-btn cms-btn-primary"
+                  onClick={() => handleSave(true)}
+                  disabled={saving}
+                  whileTap={{ scale: 0.97 }}
+                >
+                  {saving
+                    ? "Saving..."
+                    : draft.id
+                      ? draft.published
+                        ? "Save changes"
+                        : "Put it up"
+                      : "Put it up"}
+                </motion.button>
+              </div>
+            )}
           </footer>
         </main>
       </div>

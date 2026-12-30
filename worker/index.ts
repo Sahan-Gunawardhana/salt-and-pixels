@@ -2749,7 +2749,16 @@ async function handleAdminRoutes(
 
     const title = String(parsed.data.title || "").trim().slice(0, 180);
     const category = String(parsed.data.category || "").trim();
-    const body = parseBodyParagraphs(parsed.data.body);
+    if (category === "salt & frames.") {
+      return jsonResponse(
+        { error: "salt & frames. is handled through Pinterest — pin photos to your synced board instead." },
+        400
+      );
+    }
+    // Disallow embedded images in articles to keep D1 storage lean
+    const body = parseBodyParagraphs(parsed.data.body)
+      .map((p) => p.replace(/!\[[^\]]*\]\([^)]*\)/g, "").trim())
+      .filter(Boolean);
 
     if (!title) return jsonResponse({ error: "Title is required." }, 400);
     if (!VALID_CATEGORIES.has(category)) {
@@ -2834,7 +2843,16 @@ async function handleAdminRoutes(
 
       const title = String(parsed.data.title || "").trim().slice(0, 180);
       const category = String(parsed.data.category || "").trim();
-      const body = parseBodyParagraphs(parsed.data.body);
+      if (category === "salt & frames.") {
+        return jsonResponse(
+          { error: "salt & frames. is handled through Pinterest — pin photos to your synced board instead." },
+          400
+        );
+      }
+      // Disallow embedded images in articles to keep D1 storage lean
+      const body = parseBodyParagraphs(parsed.data.body)
+        .map((p) => p.replace(/!\[[^\]]*\]\([^)]*\)/g, "").trim())
+        .filter(Boolean);
 
       if (!title) return jsonResponse({ error: "Title is required." }, 400);
       if (!VALID_CATEGORIES.has(category)) {
@@ -2898,30 +2916,10 @@ async function handleAdminRoutes(
   }
 
   if (url.pathname === "/api/admin/media" && request.method === "POST") {
-    const parsed = await readBoundedJson<{ mime?: unknown; dataB64?: unknown }>(request, 700_000);
-    if (!parsed.ok) return jsonResponse({ error: parsed.error }, parsed.status);
-    const mime = String(parsed.data.mime || "").trim().toLowerCase();
-    const dataB64 = String(parsed.data.dataB64 || "").replace(/\s+/g, "");
-    if (!ALLOWED_MEDIA_MIMES.has(mime)) {
-      return jsonResponse({ error: "Only WebP, JPEG, or PNG images are supported." }, 400);
-    }
-    if (!dataB64 || dataB64.length > MAX_MEDIA_B64_CHARS || !/^[A-Za-z0-9+/=]+$/.test(dataB64)) {
-      return jsonResponse({ error: "Image is too large (max ~450 KB after compression)." }, 400);
-    }
-    const id = `ph-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-    const size = Math.floor((dataB64.length * 3) / 4);
-    const now = Date.now();
-    if (env.DB) {
-      await ensureSchema(env.DB);
-      await env.DB.prepare(
-        "INSERT INTO media (id, mime, data_b64, size, created_at) VALUES (?, ?, ?, ?, ?)"
-      )
-        .bind(id, mime, dataB64, size, now)
-        .run();
-    } else {
-      memoryMedia.set(id, { mime, data_b64: dataB64, size, created_at: now });
-    }
-    return jsonResponse({ id, url: `/api/media/${id}`, size }, 201);
+    return jsonResponse(
+      { error: "Image uploads are disabled — salt & frames. is handled through Pinterest." },
+      403
+    );
   }
 
   if (url.pathname === "/api/admin/visitors/reset" && request.method === "POST") {
