@@ -3,6 +3,7 @@ import { ArrowRightIcon, type ArrowRightIconHandle } from "@animateicons/react/l
 import { FeatherIcon, type FeatherIconHandle } from "@animateicons/react/lucide/feather-icon";
 import { type Essay } from "../data/essays";
 import { DepixelHeading } from "./DepixelHeading";
+import { EssayShareButton } from "./EssayShareButton";
 import { ItalicGlide } from "./ItalicGlide";
 import { sound } from "../utils/sound";
 
@@ -75,21 +76,24 @@ export function LatestTicket({ essay, onOpen }: LatestTicketProps) {
         <div className="sunlit-latest-body">
           <p className="sunlit-latest-lead">{essay.body[0]}</p>
 
-          <a
-            href={`/p/${encodeURIComponent(essay.id)}`}
-            className="text-cta icon-trigger"
-            onMouseEnter={() => arrowRef.current?.startAnimation()}
-            onMouseLeave={() => arrowRef.current?.stopAnimation()}
-            onClick={(e) => {
-              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-              e.preventDefault();
-              sound.playPageFlip();
-              onOpen(essay);
-            }}
-          >
-            <ItalicGlide text="Read article" className="hl-swipe" />
-            <ArrowRightIcon ref={arrowRef} size={15} />
-          </a>
+          <div className="card-action-row">
+            <a
+              href={`/p/${encodeURIComponent(essay.id)}`}
+              className="text-cta icon-trigger"
+              onMouseEnter={() => arrowRef.current?.startAnimation()}
+              onMouseLeave={() => arrowRef.current?.stopAnimation()}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                sound.playPageFlip();
+                onOpen(essay);
+              }}
+            >
+              <ItalicGlide text="Read article" className="hl-swipe" />
+              <ArrowRightIcon ref={arrowRef} size={15} />
+            </a>
+            <EssayShareButton essay={essay} align="left" direction="up" />
+          </div>
         </div>
       </div>
     </article>

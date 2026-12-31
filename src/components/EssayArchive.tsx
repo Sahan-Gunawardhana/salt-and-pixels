@@ -13,6 +13,7 @@ import { ArrowIcon, RandomSparkIcon } from "./SilkyIcons";
 import { EmptyStateIllustration } from "./EmptyStateIllustration";
 import { ProtectedPhoto } from "./ProtectedPhoto";
 import { DepixelHeading } from "./DepixelHeading";
+import { EssayShareButton } from "./EssayShareButton";
 import { ItalicGlide } from "./ItalicGlide";
 import { SectionGreeter, type DaylightPhase } from "./SectionGreeter";
 import type { Season, WeatherKind } from "./SeasonalAtmosphere";
@@ -135,7 +136,10 @@ function WritingEntry({
         </a>
       </h3>
 
-      <p className="writing-entry-excerpt">{essay.excerpt}</p>
+      <div className="writing-entry-foot">
+        <p className="writing-entry-excerpt" style={{ margin: 0 }}>{essay.excerpt}</p>
+        <EssayShareButton essay={essay} align="right" direction="up" />
+      </div>
     </article>
   );
 }

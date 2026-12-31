@@ -1,4 +1,5 @@
 import type { Essay } from "../../data/essays";
+import { EssayShareButton } from "../EssayShareButton";
 import { ItalicGlide } from "../ItalicGlide";
 import { sound } from "../../utils/sound";
 import { RoomEmptyState } from "./roomShared";
@@ -63,7 +64,10 @@ export function CuriosityAtlasRoom({
                     <p key={i}>{p.replace(/^(?:>|!|#{1,3}|[-*])\s+/gm, "")}</p>
                   ))}
               </div>
-              <span className="room-read-more-btn">Open full entry →</span>
+              <div className="card-action-row">
+                <span className="room-read-more-btn">Open full entry →</span>
+                <EssayShareButton essay={essay} align="left" direction="up" />
+              </div>
             </div>
           </article>
         ))}

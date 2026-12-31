@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { Essay } from "../../data/essays";
 import { ArrowIcon, CategoryIcon } from "../SilkyIcons";
+import { EssayShareButton } from "../EssayShareButton";
 import { RichBody } from "../RichBody";
 import { sound } from "../../utils/sound";
 import { RoomEmptyState, seasonLabelFromDate, toRoman } from "./roomShared";
@@ -249,6 +250,7 @@ export function InkPoetryRoom({
                 >
                   Open sheet →
                 </button>
+                <EssayShareButton essay={activePoem} align="left" direction="up" />
               </div>
             </div>
           </motion.article>

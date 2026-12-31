@@ -1,5 +1,6 @@
 import type { Essay } from "../../data/essays";
 import { CategoryIcon } from "../SilkyIcons";
+import { EssayShareButton } from "../EssayShareButton";
 import { ItalicGlide } from "../ItalicGlide";
 import { sound } from "../../utils/sound";
 import { plainSnippet, RoomEmptyState } from "./roomShared";
@@ -67,7 +68,10 @@ export function SilenceHorizonRoom({
                   </a>
                 </h2>
                 <p className="silence-band-body">{plainSnippet(essay.body, essay.excerpt)}</p>
-                <span className="room-read-more-btn">Read quietly →</span>
+                <div className="card-action-row">
+                  <span className="room-read-more-btn">Read quietly →</span>
+                  <EssayShareButton essay={essay} align="left" direction="up" />
+                </div>
               </div>
 
               <blockquote className="silence-band-pull">

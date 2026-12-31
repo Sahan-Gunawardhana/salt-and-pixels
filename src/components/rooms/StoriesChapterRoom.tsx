@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import type { Essay } from "../../data/essays";
 import { ArrowIcon, CategoryIcon } from "../SilkyIcons";
+import { EssayShareButton } from "../EssayShareButton";
 import { ItalicGlide } from "../ItalicGlide";
 import { sound } from "../../utils/sound";
 import { plainSnippet, RoomEmptyState, toRoman } from "./roomShared";
@@ -88,6 +89,9 @@ export function StoriesChapterRoom({
                     </a>
                   </h2>
                   {opening && <p className="stories-chapter-opening">{opening}</p>}
+                  <div style={{ marginTop: 10 }}>
+                    <EssayShareButton essay={story} align="left" direction="up" />
+                  </div>
                 </div>
                 <span className="stories-chapter-arrow" aria-hidden="true">
                   <ArrowIcon size={16} />

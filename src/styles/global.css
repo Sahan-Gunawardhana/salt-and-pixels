@@ -5706,6 +5706,57 @@ body {
   text-decoration: none;
 }
 
+.inline-share-stop {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  z-index: 3;
+}
+
+.share-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-pixel);
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.share-inline-btn:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+  background: var(--paper-warm);
+}
+
+.share-inline-btn > div {
+  display: inline-flex !important;
+  align-items: center;
+  line-height: 0;
+}
+
+.card-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.writing-entry-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
 #main-content:focus {
   outline: none;
 }

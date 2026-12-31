@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import type { Essay } from "../../data/essays";
 import { CategoryIcon } from "../SilkyIcons";
+import { EssayShareButton } from "../EssayShareButton";
 import { sound } from "../../utils/sound";
 import { plainSnippet, RoomEmptyState } from "./roomShared";
 
@@ -86,16 +87,19 @@ export function StaticConsoleRoom({
             <h2 className="monitor-title">{active.title}</h2>
             <p className="monitor-dek">{active.excerpt}</p>
             <p className="monitor-body">{plainSnippet(active.body)}</p>
-            <button
-              type="button"
-              className="room-read-more-btn"
-              onClick={() => {
-                sound.playPageFlip();
-                onOpenEssay(active);
-              }}
-            >
-              Open full transmission →
-            </button>
+            <div className="card-action-row">
+              <button
+                type="button"
+                className="room-read-more-btn"
+                onClick={() => {
+                  sound.playPageFlip();
+                  onOpenEssay(active);
+                }}
+              >
+                Open full transmission →
+              </button>
+              <EssayShareButton essay={active} align="left" direction="up" />
+            </div>
           </motion.article>
         )}
       </div>

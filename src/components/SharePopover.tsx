@@ -18,7 +18,7 @@ interface SharePopoverProps {
   options: ShareCardOptions;
   /** Filename base for downloaded PNG cards */
   filename: string;
-  variant?: "editorial" | "universe" | "footer" | "pill";
+  variant?: "editorial" | "universe" | "footer" | "pill" | "inline";
   align?: "right" | "left";
   direction?: "down" | "up";
   label?: string;
@@ -276,7 +276,9 @@ export function SharePopover({
         ? "obs-link"
         : variant === "pill"
           ? "reader-mug-btn"
-          : "reader-close icon-trigger";
+          : variant === "inline"
+            ? "share-inline-btn icon-trigger"
+            : "reader-close icon-trigger";
 
   return (
     <div className="share-popover-anchor" ref={containerRef}>
