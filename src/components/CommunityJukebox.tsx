@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import "../styles/jukebox.css";
 import { ArrowUpRightIcon } from "@animateicons/react/lucide/arrow-up-right-icon";
 import { CheckIcon } from "@animateicons/react/lucide/check-icon";
 import { Disc3Icon, type Disc3IconHandle } from "@animateicons/react/lucide/disc-3-icon";

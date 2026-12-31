@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import "../styles/story-pad.css";
 import { sound } from "../utils/sound";
 
 const LEGACY_STORAGE_KEY = "salt-pixel-story-text";

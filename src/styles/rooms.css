@@ -1,0 +1,1590 @@
+/* =====================================================================
+   01. SALT & INK. — Alternating Full-Wall Poetry Gallery
+   ===================================================================== */
+.ink-gallery-world {
+  position: relative;
+}
+
+.ink-rain-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.ink-raindrop {
+  position: absolute;
+  top: -80px;
+  width: 1px;
+  height: 54px;
+  background: linear-gradient(to bottom, transparent, rgba(130, 145, 175, 0.3), transparent);
+  animation: rainStreakFall 4.2s linear infinite;
+}
+
+@keyframes rainStreakFall {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  15% { opacity: 0.75; }
+  85% { opacity: 0.55; }
+  100% { transform: translate3d(-18px, 110vh, 0); opacity: 0; }
+}
+
+.ink-gallery-header {
+  position: relative;
+  z-index: 1;
+  padding-bottom: 44px;
+  margin-bottom: 64px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ink-gallery-header--compact {
+  padding-bottom: 0;
+  margin-bottom: 44px;
+  border-bottom: none;
+}
+
+.ink-toc-wrap {
+  position: relative;
+  margin-top: 22px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.ink-toc-rail {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding: 6px 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ink-toc-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.ink-toc-item {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  padding: 10px 14px 12px;
+  color: var(--subtle);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.22s ease;
+}
+
+.ink-toc-item:hover,
+.ink-toc-item.is-active {
+  color: var(--ink);
+}
+
+.ink-toc-num {
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  opacity: 0.65;
+}
+
+.ink-toc-item.is-active .ink-toc-num {
+  color: var(--shelf-accent);
+  opacity: 1;
+}
+
+.ink-toc-title {
+  font-family: var(--font-serif);
+  font-size: 1.02rem;
+  letter-spacing: -0.01em;
+}
+
+.ink-toc-item.is-active .ink-toc-title {
+  font-style: italic;
+}
+
+.ink-toc-active-bar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--shelf-accent);
+}
+
+.ink-chapbook-poem {
+  position: relative;
+  z-index: 1;
+  margin-left: auto;
+  margin-right: auto;
+  max-width: 680px;
+}
+
+/* Mature / 18+ content badge & quiet reveal gate */
+.nsfw-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(196, 86, 86, 0.35);
+  background: rgba(196, 86, 86, 0.09);
+  color: #b44646;
+  font-family: var(--font-pixel);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  vertical-align: middle;
+}
+
+.nsfw-tag--tiny {
+  padding: 1px 5px;
+  font-size: 0.6rem;
+}
+
+[data-theme="night"] .nsfw-tag {
+  border-color: rgba(240, 128, 128, 0.38);
+  background: rgba(240, 128, 128, 0.14);
+  color: #f39a9a;
+}
+
+.cms-tool-btn.is-nsfw-active {
+  border-color: rgba(196, 86, 86, 0.55);
+  background: rgba(196, 86, 86, 0.12);
+  color: #b44646;
+}
+
+[data-theme="night"] .cms-tool-btn.is-nsfw-active {
+  border-color: rgba(240, 128, 128, 0.55);
+  background: rgba(240, 128, 128, 0.16);
+  color: #f39a9a;
+}
+
+.nsfw-gate-card {
+  margin: 28px 0 36px;
+  padding: 28px 24px;
+  border: 1px dashed var(--rule);
+  border-radius: 12px;
+  background: var(--paper-warm);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.nsfw-gate-copy {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  color: var(--subtle);
+  line-height: 1.5;
+}
+
+.nsfw-gate-btn {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-pixel);
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.nsfw-gate-btn:hover {
+  opacity: 0.88;
+  transform: translateY(-1px);
+}
+
+.ink-gallery-title {
+  margin: 0 0 28px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(3rem, 7vw, 5.4rem);
+  font-weight: 300;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+
+.ink-season-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.ink-season-tabs {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.ink-season-tab {
+  position: relative;
+  border: none;
+  background: none;
+  padding: 6px 0 8px;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  color: var(--subtle);
+  cursor: pointer;
+  transition: color 0.25s ease;
+}
+
+.ink-season-tab:hover,
+.ink-season-tab.is-active {
+  color: var(--ink);
+}
+
+.ink-season-tab.is-active {
+  font-style: italic;
+}
+
+.ink-season-underline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  background: var(--shelf-accent);
+}
+
+.ink-season-count {
+  font-family: var(--font-pixel);
+  font-size: 0.82rem;
+  color: var(--subtle);
+}
+
+.ink-exhibit-season {
+  color: var(--shelf-accent);
+}
+
+.ink-pagination {
+  position: relative;
+  z-index: 1;
+  margin-top: 76px;
+  padding-top: 26px;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ink-page-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: none;
+  padding: 4px 0;
+  font-family: var(--font-pixel);
+  font-size: 0.9rem;
+  color: var(--ink);
+  cursor: pointer;
+  transition: color 0.2s ease, opacity 0.2s ease;
+}
+
+.ink-page-btn:hover:not(:disabled) {
+  color: var(--shelf-accent);
+}
+
+.ink-page-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.ink-page-status {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.96rem;
+  color: var(--subtle);
+}
+
+.ink-exhibits {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(88px, 13vh, 140px);
+}
+
+.ink-exhibit {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(56px, 96px) minmax(0, 560px);
+  gap: clamp(18px, 4vw, 48px);
+  align-items: start;
+}
+
+.ink-align-left {
+  margin-right: auto;
+}
+
+.ink-align-right {
+  margin-left: auto;
+}
+
+.ink-align-center {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.ink-exhibit-roman {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 300;
+  font-size: clamp(3.6rem, 7vw, 6.2rem);
+  line-height: 0.85;
+  color: var(--shelf-accent);
+  opacity: 0.34;
+  user-select: none;
+  padding-top: 6px;
+}
+
+.ink-exhibit-meta {
+  margin: 0 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-pixel);
+  font-size: 0.8rem;
+  color: var(--subtle);
+}
+
+.ink-exhibit-title {
+  margin: 0 0 10px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(2.1rem, 4.4vw, 3.3rem);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.ink-exhibit-note {
+  margin: 0 0 34px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1rem;
+  color: var(--subtle);
+}
+
+.ink-exhibit-stanzas {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-bottom: 30px;
+}
+
+.ink-exhibit-stanzas > p {
+  margin: 0;
+  white-space: pre-line;
+  font-family: var(--font-serif);
+  font-size: clamp(1.16rem, 2vw, 1.42rem);
+  line-height: 1.92;
+  color: var(--ink);
+  transition: opacity 0.42s var(--ease-apple);
+}
+
+.ink-exhibit-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.ink-plain-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: var(--font-pixel);
+  font-size: 0.84rem;
+  color: var(--subtle);
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.ink-plain-btn:hover {
+  color: var(--ink);
+}
+
+@media (max-width: 720px) {
+  .ink-exhibit {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .ink-align-right,
+  .ink-align-center {
+    margin-left: 0;
+    margin-right: 0;
+  }
+}
+
+/* =====================================================================
+   02. SALT & SILENCE. — Expansive Horizon Gallery (Zero Boxes)
+   ===================================================================== */
+.silence-gallery {
+  position: relative;
+}
+
+.silence-horizon-orb {
+  position: fixed;
+  top: -140px;
+  right: 6vw;
+  width: 480px;
+  height: 480px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 214, 128, 0.38) 0%, transparent 70%);
+  animation: orbBreathe 11s ease-in-out infinite alternate;
+}
+
+[data-theme="night"] .silence-horizon-orb {
+  background: radial-gradient(circle, rgba(164, 205, 255, 0.14) 0%, transparent 70%);
+}
+
+@keyframes orbBreathe {
+  0% { transform: scale(0.94); opacity: 0.7; }
+  100% { transform: scale(1.08); opacity: 1; }
+}
+
+.silence-monument {
+  margin-bottom: 72px;
+}
+
+.silence-monument-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(2.8rem, 6.6vw, 5.2rem);
+  font-weight: 300;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+  max-width: 720px;
+}
+
+.silence-chapters {
+  display: flex;
+  flex-direction: column;
+}
+
+.silence-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: clamp(32px, 6vw, 84px);
+  align-items: center;
+  padding: 56px 0;
+  border-top: 1px solid var(--rule);
+  cursor: pointer;
+}
+
+.silence-band-num {
+  display: block;
+  margin-bottom: 12px;
+  font-family: var(--font-pixel);
+  font-size: 0.82rem;
+  color: var(--shelf-accent);
+}
+
+.silence-band-title {
+  margin: 0 0 18px;
+  font-family: var(--font-serif);
+  font-size: clamp(1.9rem, 3.6vw, 2.75rem);
+  font-weight: 400;
+  line-height: 1.12;
+}
+
+.silence-band-body {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.82;
+  color: var(--muted);
+}
+
+.silence-band-pull {
+  position: relative;
+  margin: 0;
+  padding: 10px 0 10px 44px;
+  border-left: none;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(1.25rem, 2.2vw, 1.65rem);
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+/* =====================================================================
+   03. SALT & CURIOSITY. — Open Encyclopedia / Annotated Margin Atlas
+   ===================================================================== */
+.atlas-header {
+  margin-bottom: 56px;
+  padding-bottom: 28px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.atlas-stamp {
+  display: inline-block;
+  margin-bottom: 12px;
+  font-family: var(--font-pixel);
+  font-size: 0.82rem;
+  letter-spacing: 0.1em;
+  color: var(--shelf-accent);
+}
+
+.atlas-title {
+  margin: 0 0 12px;
+  font-family: var(--font-serif);
+  font-size: clamp(2.6rem, 5.4vw, 4.2rem);
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.atlas-sub {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.12rem;
+  color: var(--muted);
+}
+
+.atlas-entries {
+  display: flex;
+  flex-direction: column;
+}
+
+.atlas-spread {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: clamp(28px, 5vw, 64px);
+  padding: 48px 0;
+  border-bottom: 1px solid var(--rule-strong);
+  cursor: pointer;
+}
+
+.atlas-gutter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.atlas-index-fig {
+  font-family: var(--font-pixel);
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--shelf-accent);
+}
+
+.atlas-gutter-note {
+  font-size: 0.82rem;
+  color: var(--subtle);
+}
+
+.atlas-gutter-scribble {
+  margin-top: 8px;
+  font-family: var(--font-pixel);
+  font-size: 0.78rem;
+  color: var(--accent-coral);
+  transform: rotate(-2deg);
+}
+
+.atlas-entry-title {
+  margin: 0 0 14px;
+  font-family: var(--font-serif);
+  font-size: clamp(1.8rem, 3.4vw, 2.5rem);
+  font-weight: 400;
+  line-height: 1.14;
+}
+
+.atlas-entry-dek {
+  margin: 0 0 22px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.12rem;
+  color: var(--ink);
+}
+
+.atlas-two-col-copy {
+  columns: 2 240px;
+  column-gap: 32px;
+  font-size: 0.96rem;
+  line-height: 1.78;
+  color: var(--muted);
+}
+
+.atlas-two-col-copy p {
+  margin: 0 0 14px;
+  break-inside: avoid;
+}
+
+/* =====================================================================
+   04. SALT & ELSEWHERE. — Horizontal Scenic Boarding-Pass Rail
+   ===================================================================== */
+.elsewhere-top-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 40px;
+}
+
+.elsewhere-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(2.6rem, 5.4vw, 4.2rem);
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.elsewhere-rail-nav {
+  display: inline-flex;
+  gap: 10px;
+}
+
+.rail-arrow-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.25s var(--ease-apple), border-color 0.2s ease;
+}
+
+.rail-arrow-btn:hover {
+  border-color: var(--shelf-accent);
+  transform: scale(1.06);
+}
+
+.boarding-rail {
+  display: flex;
+  gap: 28px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: 6px 2px 24px;
+  scrollbar-width: none;
+}
+
+.boarding-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.boarding-pass {
+  position: relative;
+  flex: 0 0 min(520px, 86vw);
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 16px;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 16px 40px rgba(20, 24, 28, 0.06);
+  transition: transform 0.35s var(--ease-apple);
+}
+
+.boarding-pass:hover {
+  transform: translateY(-5px);
+}
+
+.boarding-horizon-band {
+  display: flex;
+  justify-content: space-between;
+  padding: 16px 28px;
+  background: linear-gradient(110deg, rgba(162, 222, 196, 0.32), rgba(162, 210, 255, 0.28));
+  font-family: var(--font-pixel);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+
+.boarding-body {
+  padding: 32px 28px 28px;
+}
+
+.boarding-title {
+  margin: 0 0 14px;
+  font-family: var(--font-serif);
+  font-size: 1.9rem;
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.boarding-excerpt {
+  margin: 0 0 14px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.06rem;
+  color: var(--ink);
+}
+
+.boarding-copy {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.72;
+  color: var(--muted);
+}
+
+.boarding-tear-line {
+  position: relative;
+  border-top: 1.5px dashed var(--rule-strong);
+  margin: 0 16px;
+}
+
+.boarding-stub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 28px;
+  font-family: var(--font-pixel);
+  font-size: 0.82rem;
+  color: var(--subtle);
+}
+
+.boarding-cta {
+  color: var(--shelf-accent);
+}
+
+/* =====================================================================
+   05. SALT & STATIC. — Live Oscilloscope / Indie Lab Console
+   ===================================================================== */
+.static-console-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 44px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.static-console-title {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: clamp(2.4rem, 5vw, 3.8rem);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.signal-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 28px;
+}
+
+.signal-bars span {
+  width: 4px;
+  background: var(--shelf-accent);
+  border-radius: 2px;
+  animation: signalPulse 1.4s ease-in-out infinite alternate;
+}
+
+.signal-bars span:nth-child(1) { height: 10px; animation-delay: 0s; }
+.signal-bars span:nth-child(2) { height: 22px; animation-delay: 0.2s; }
+.signal-bars span:nth-child(3) { height: 14px; animation-delay: 0.4s; }
+.signal-bars span:nth-child(4) { height: 26px; animation-delay: 0.15s; }
+.signal-bars span:nth-child(5) { height: 12px; animation-delay: 0.35s; }
+
+@keyframes signalPulse {
+  0% { transform: scaleY(0.45); opacity: 0.55; }
+  100% { transform: scaleY(1); opacity: 1; }
+}
+
+.static-console-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.78fr) minmax(0, 1.22fr);
+  gap: 44px;
+  align-items: start;
+}
+
+.static-channel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.static-hint {
+  font-family: var(--font-pixel);
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  color: var(--subtle);
+  margin-bottom: 4px;
+}
+
+.static-channel-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  padding: 16px 18px;
+  border: 1px solid transparent;
+  border-left: 2px solid var(--rule);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 0.25s ease, color 0.2s ease, transform 0.3s var(--ease-apple);
+}
+
+.static-channel-btn:hover,
+.static-channel-btn.is-tuned {
+  border-left-color: var(--shelf-accent);
+  color: var(--ink);
+  transform: translate3d(6px, 0, 0);
+}
+
+.channel-freq {
+  font-family: var(--font-pixel);
+  font-size: 0.78rem;
+  color: var(--shelf-accent);
+}
+
+.channel-name {
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  line-height: 1.3;
+}
+
+.static-monitor {
+  padding: 36px 40px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.monitor-top {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-pixel);
+  font-size: 0.8rem;
+  color: var(--shelf-accent);
+  padding-bottom: 16px;
+  margin-bottom: 22px;
+  border-bottom: 1px dashed var(--rule-strong);
+}
+
+.monitor-title {
+  margin: 0 0 14px;
+  font-family: var(--font-serif);
+  font-size: clamp(1.75rem, 3.2vw, 2.3rem);
+  font-weight: 400;
+  line-height: 1.16;
+}
+
+.monitor-dek {
+  margin: 0 0 16px;
+  font-size: 1.02rem;
+  color: var(--ink);
+}
+
+.monitor-body {
+  margin: 0;
+  font-size: 0.96rem;
+  line-height: 1.78;
+  color: var(--muted);
+}
+
+.silence-band:hover .italic-glide,
+.atlas-spread:hover .italic-glide,
+.boarding-pass:hover .italic-glide,
+.room-corridor-btn:hover .italic-glide {
+  transform: skewX(-10deg) translate3d(3px, 0, 0);
+}
+
+/* Room-to-Room Corridor Footer */
+.room-corridor {
+  margin-top: 92px;
+  padding-top: 32px;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.room-corridor-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.room-corridor-next {
+  align-items: flex-end;
+  text-align: right;
+  margin-left: auto;
+}
+
+.corridor-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-pixel);
+  font-size: 0.8rem;
+  color: var(--subtle);
+}
+
+.corridor-name {
+  font-family: var(--font-serif);
+  font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+  color: var(--ink);
+}
+
+/* ==========================================================================
+   UNIQUE ROOM EMPTY STATES
+   ========================================================================== */
+
+.room-empty-state {
+  margin: 64px auto 48px;
+  max-width: 440px;
+  padding: 40px 28px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px dashed var(--rule-strong);
+  border-bottom: 1px dashed var(--rule-strong);
+}
+
+.room-empty-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  background: var(--hl-butter);
+  margin-bottom: 4px;
+}
+
+.room-empty-silence .room-empty-icon { background: var(--hl-sky); }
+.room-empty-curiosity .room-empty-icon { background: var(--hl-coral); }
+.room-empty-elsewhere .room-empty-icon { background: var(--hl-sage); }
+.room-empty-static .room-empty-icon {
+  background: rgba(116, 185, 255, 0.14);
+  color: #74b9ff;
+}
+
+.room-empty-badge {
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+
+.room-empty-heading {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1.6rem;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.room-empty-sub {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.room-empty-static {
+  border-color: rgba(116, 185, 255, 0.25);
+}
+
+.room-empty-static .room-empty-heading {
+  font-family: var(--font-pixel);
+  font-style: normal;
+  color: #e6f2ff;
+}
+
+.room-empty-static .room-empty-sub {
+  color: rgba(210, 228, 255, 0.65);
+}
+
+/* ==========================================================================
+   5 UNIQUE BESPOKE ROOM EMPTY STATES
+   ========================================================================== */
+
+/* 01. salt & ink. — Pinned Poetry Broadside */
+.empty-ink-stage {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 440px);
+  align-items: start;
+  justify-content: center;
+  gap: 24px;
+  padding: 56px 16px 72px;
+}
+
+.empty-ink-numeral {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 4.2rem;
+  line-height: 0.9;
+  color: color-mix(in srgb, var(--accent-butter) 42%, transparent);
+  text-align: right;
+  user-select: none;
+}
+
+.empty-ink-sheet {
+  position: relative;
+  padding: 36px 32px 32px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--hl-butter) 12%, transparent) 0%,
+    transparent 100%
+  );
+}
+
+.empty-ink-pin {
+  position: absolute;
+  top: -5px;
+  left: 32px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent-butter);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent-butter) 45%, transparent);
+}
+
+.empty-ink-icon {
+  color: var(--accent-butter);
+  margin-bottom: 14px;
+  display: inline-flex;
+}
+
+.empty-ink-title {
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.65rem;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.empty-ink-sub {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.empty-ink-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.empty-ink-lines span {
+  display: block;
+  height: 1px;
+  background: var(--rule);
+}
+
+.empty-ink-lines span:nth-child(1) { width: 72%; }
+.empty-ink-lines span:nth-child(2) { width: 54%; }
+.empty-ink-lines span:nth-child(3) { width: 36%; }
+
+/* 02. salt & silence. — Quiet Sunlit Horizon */
+.empty-silence-stage {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 64px 16px 76px;
+}
+
+.empty-silence-sky {
+  position: relative;
+  height: 76px;
+  display: flex;
+  align-items: flex-end;
+  margin-bottom: 24px;
+}
+
+.empty-silence-sun {
+  position: relative;
+  z-index: 2;
+  margin-left: 28px;
+  margin-bottom: -4px;
+  color: var(--accent-sky);
+  display: inline-flex;
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--accent-sky) 45%, transparent));
+}
+
+.empty-silence-horizon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--accent-sky) 55%, var(--rule)) 24%,
+    var(--rule) 100%
+  );
+}
+
+.empty-silence-title {
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-size: 1.65rem;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.empty-silence-sub {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.94rem;
+  color: var(--muted);
+}
+
+/* 03. salt & curiosity. — Library Catalog Index Card */
+.empty-curiosity-card {
+  max-width: 480px;
+  margin: 48px auto 68px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 64%, var(--paper));
+  border-top: 2px solid color-mix(in srgb, var(--accent-coral) 62%, transparent);
+  box-shadow: 0 16px 40px -22px rgba(26, 28, 30, 0.14);
+  overflow: hidden;
+}
+
+.empty-curiosity-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.empty-curiosity-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--accent-coral);
+}
+
+.empty-curiosity-stamp {
+  color: var(--subtle);
+}
+
+.empty-curiosity-body {
+  padding: 24px 20px 28px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 31px,
+    color-mix(in srgb, var(--rule) 55%, transparent) 31px,
+    color-mix(in srgb, var(--rule) 55%, transparent) 32px
+  );
+}
+
+.empty-curiosity-title {
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-size: 1.48rem;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.empty-curiosity-sub {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  color: var(--muted);
+  line-height: 1.75;
+}
+
+/* 04. salt & elsewhere. — Split Travel Postcard */
+.empty-elsewhere-postcard {
+  max-width: 560px;
+  margin: 48px auto 68px;
+  padding: 28px 28px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 58%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--rule) 85%, transparent);
+  display: grid;
+  grid-template-columns: 1.25fr 1px 0.85fr;
+  gap: 24px;
+  align-items: stretch;
+}
+
+.empty-postcard-kicker {
+  display: block;
+  font-family: var(--font-pixel);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  color: var(--accent-sage);
+  margin-bottom: 10px;
+}
+
+.empty-postcard-title {
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.48rem;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.empty-postcard-sub {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.empty-postcard-divider {
+  background: var(--rule);
+}
+
+.empty-postcard-right {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+}
+
+.empty-postcard-stamp {
+  width: 48px;
+  height: 56px;
+  border: 1px dashed color-mix(in srgb, var(--accent-sage) 60%, var(--rule));
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-sage);
+}
+
+.empty-postcard-addr {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.empty-postcard-addr span {
+  display: block;
+  height: 1px;
+  background: var(--rule);
+}
+
+/* 05. salt & static. — Minimal Standby Terminal Channel */
+.empty-static-console {
+  max-width: 520px;
+  margin: 48px auto 68px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 64%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--accent-lavender) 28%, var(--rule));
+  overflow: hidden;
+}
+
+.empty-static-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.empty-static-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent-lavender);
+}
+
+.empty-static-status {
+  color: var(--subtle);
+  letter-spacing: 0.08em;
+}
+
+.empty-static-body {
+  padding: 22px 18px 24px;
+}
+
+.empty-static-cmd {
+  margin: 0 0 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.94rem;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.empty-static-prompt {
+  color: var(--accent-lavender);
+}
+
+.empty-static-caret {
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  background: var(--accent-lavender);
+  opacity: 0.8;
+  animation: staticCaretBlink 1.1s steps(2, end) infinite;
+}
+
+@keyframes staticCaretBlink {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 0; }
+}
+
+.empty-static-sub {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+@media (max-width: 600px) {
+  .empty-ink-stage {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .empty-ink-numeral {
+    text-align: left;
+    font-size: 2.8rem;
+  }
+  .empty-elsewhere-postcard {
+    grid-template-columns: 1fr;
+  }
+  .empty-postcard-divider {
+    height: 1px;
+  }
+}
+
+/* ==========================================================================
+   HANDCRAFTED PIXEL-ART EDITORIAL ROOM EMPTY SPREADS (Zero Wireframe Boxes)
+   ========================================================================== */
+
+.room-empty-spread {
+  max-width: 820px;
+  margin: 36px auto 72px;
+  padding: 24px 8px;
+  display: grid;
+  grid-template-columns: minmax(220px, 310px) minmax(0, 1fr);
+  align-items: center;
+  gap: 44px;
+}
+
+.room-empty-spread.is-horizon {
+  grid-template-columns: 1fr;
+  max-width: 620px;
+  gap: 28px;
+}
+
+.room-empty-spread.is-horizon .room-empty-art-frame {
+  aspect-ratio: 16 / 8;
+}
+
+.room-empty-spread.is-bookplate .room-empty-art-frame {
+  aspect-ratio: 4 / 4.6;
+}
+
+.room-empty-spread.is-plate .room-empty-art-frame {
+  aspect-ratio: 1 / 1;
+}
+
+.room-empty-spread.is-polaroid .room-empty-figure {
+  padding: 12px 12px 18px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 78%, var(--paper));
+  box-shadow: 0 20px 44px -20px rgba(26, 28, 30, 0.22);
+  transform: rotate(-1.6deg);
+  transition: transform 0.6s var(--ease-apple);
+}
+
+.room-empty-spread.is-polaroid:hover .room-empty-figure {
+  transform: rotate(-0.4deg);
+}
+
+.room-empty-spread.is-screen .room-empty-art-frame {
+  aspect-ratio: 16 / 10.5;
+  border-radius: 14px;
+}
+
+.room-empty-figure {
+  margin: 0;
+}
+
+.room-empty-art-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--paper-warm);
+  box-shadow: 0 22px 48px -22px rgba(26, 28, 30, 0.24);
+}
+
+[data-theme="night"] .room-empty-art-frame {
+  box-shadow: 0 26px 56px -22px rgba(0, 0, 0, 0.6);
+}
+
+.room-empty-art-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  transition: transform 0.8s var(--ease-apple);
+}
+
+.room-empty-spread:hover .room-empty-art-img {
+  transform: scale(1.035);
+}
+
+.room-empty-caption {
+  margin-top: 10px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.82rem;
+  color: var(--subtle);
+}
+
+.room-empty-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.room-empty-eyebrow {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-pixel);
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.room-empty-eyebrow-icon {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+}
+
+.room-empty-eyebrow-icon > div {
+  display: inline-flex !important;
+  align-items: center;
+  line-height: 0;
+}
+
+.is-room-ink .room-empty-eyebrow { color: var(--accent-butter); }
+.is-room-stories .room-empty-eyebrow { color: var(--accent-rose); }
+.is-room-silence .room-empty-eyebrow { color: var(--accent-sky); }
+.is-room-curiosity .room-empty-eyebrow { color: var(--accent-coral); }
+.is-room-elsewhere .room-empty-eyebrow,
+.is-room-frames .room-empty-eyebrow { color: var(--accent-sage); }
+.is-room-static .room-empty-eyebrow { color: var(--accent-lavender); }
+
+.room-empty-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(1.65rem, 3vw, 2.2rem);
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.room-empty-body {
+  margin: 2px 0 8px;
+  max-width: 42ch;
+  font-family: var(--font-sans);
+  font-size: 0.96rem;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.room-empty-back {
+  display: inline-block;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--ink);
+  text-decoration: none;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--rule-strong);
+  transition: border-color 0.3s var(--ease-apple);
+}
+
+.room-empty-back:hover {
+  border-bottom-color: var(--ink);
+}
+
+.room-empty-back:hover .hl-swipe {
+  background-size: 100% 0.42em;
+}
+
+@media (max-width: 720px) {
+  .room-empty-spread {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    margin: 20px auto 52px;
+  }
+}
+
+/* ==========================================================================
+   PURE TYPOGRAPHIC EDITORIAL ROOM EMPTY STATE (Zero Images, Zero Boxes)
+   Matches Latest & Categories directly
+   ========================================================================== */
+
+.room-empty-minimal {
+  max-width: 680px;
+  margin: 28px auto 80px;
+  padding: 40px 4px 0;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.room-empty-minimal.is-room-ink .room-empty-title,
+.room-empty-minimal.is-room-stories .room-empty-title,
+.room-empty-minimal.is-room-elsewhere .room-empty-title,
+.room-empty-minimal.is-room-frames .room-empty-title {
+  font-style: italic;
+}
+

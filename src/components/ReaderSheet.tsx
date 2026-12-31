@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import "../styles/reader.css";
 import type { Category, Essay } from "../data/essays";
 import { SharePopover } from "./SharePopover";
 import { RichBody } from "./RichBody";
