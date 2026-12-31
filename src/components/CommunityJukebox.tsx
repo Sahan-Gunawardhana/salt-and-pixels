@@ -477,7 +477,7 @@ export function CommunityJukebox() {
   const [isPaused, setIsPaused] = useState(false);
   const [audioTime, setAudioTime] = useState(0);
   const [audioDur, setAudioDur] = useState(30);
-  const [freshPreviews, setFreshPreviews] = useState<Record<string, string>>({});
+  const freshPreviewsRef = useRef<Record<string, string>>({});
   const refreshedOnceRef = useRef<Set<string>>(new Set());
   const [sharedId, setSharedId] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
@@ -547,53 +547,53 @@ export function CommunityJukebox() {
       try {
         let mapped: SearchResult[] = [];
 
-        // 1. Primary: same-origin Worker search (Deezer + iTunes) — works reliably on iOS Safari
-        // without cross-origin CORS/attachment issues or mobile content-blocker failures.
+        // 1. Primary: direct Apple iTunes Search API (permanent non-expiring audio-ssl.itunes.apple.com previews,
+        // CORS-enabled, and never rate-limited by Cloudflare datacenter IP pools).
         try {
-          const workerRes = await fetch(
-            `/api/jukebox/search?q=${encodeURIComponent(q)}`,
-            { cache: "no-store" }
+          const directRes = await fetch(
+            `https://itunes.apple.com/search?media=music&entity=song&limit=6&term=${encodeURIComponent(q)}`
           );
-          if (workerRes.ok) {
-            const wData = (await workerRes.json()) as { results?: SearchResult[] };
-            if (Array.isArray(wData.results)) {
-              mapped = wData.results;
-            }
+          if (directRes.ok) {
+            const data = (await directRes.json()) as {
+              results?: Array<{
+                trackId?: number;
+                trackName?: string;
+                artistName?: string;
+                primaryGenreName?: string;
+                artworkUrl100?: string;
+                previewUrl?: string;
+                trackViewUrl?: string;
+              }>;
+            };
+            mapped = (data.results || [])
+              .filter((r) => r.trackId && r.trackName && r.artistName && r.previewUrl)
+              .map((r) => ({
+                provider: "itunes" as const,
+                trackId: String(r.trackId),
+                title: String(r.trackName).slice(0, 120),
+                artist: String(r.artistName).slice(0, 80),
+                thumb: String(r.artworkUrl100 || "").replace("100x100bb", "200x200bb"),
+                previewUrl: String(r.previewUrl || ""),
+                url: String(r.trackViewUrl || "https://music.apple.com/"),
+                genre: String(r.primaryGenreName || "").slice(0, 32)
+              }));
           }
         } catch {
-          // fall through to direct iTunes
+          // fall through to Worker search
         }
 
-        // 2. Fallback: direct Apple iTunes Search API if Worker returned empty
+        // 2. Fallback: same-origin Worker search (Deezer + iTunes)
         if (mapped.length === 0) {
           try {
-            const directRes = await fetch(
-              `https://itunes.apple.com/search?media=music&entity=song&limit=6&term=${encodeURIComponent(q)}`
+            const workerRes = await fetch(
+              `/api/jukebox/search?q=${encodeURIComponent(q)}`,
+              { cache: "no-store" }
             );
-            if (directRes.ok) {
-              const data = (await directRes.json()) as {
-                results?: Array<{
-                  trackId?: number;
-                  trackName?: string;
-                  artistName?: string;
-                  primaryGenreName?: string;
-                  artworkUrl100?: string;
-                  previewUrl?: string;
-                  trackViewUrl?: string;
-                }>;
-              };
-              mapped = (data.results || [])
-                .filter((r) => r.trackId && r.trackName && r.artistName)
-                .map((r) => ({
-                  provider: "itunes" as const,
-                  trackId: String(r.trackId),
-                  title: String(r.trackName).slice(0, 120),
-                  artist: String(r.artistName).slice(0, 80),
-                  thumb: String(r.artworkUrl100 || "").replace("100x100bb", "200x200bb"),
-                  previewUrl: String(r.previewUrl || ""),
-                  url: String(r.trackViewUrl || "https://music.apple.com/"),
-                  genre: String(r.primaryGenreName || "").slice(0, 32)
-                }));
+            if (workerRes.ok) {
+              const wData = (await workerRes.json()) as { results?: SearchResult[] };
+              if (Array.isArray(wData.results)) {
+                mapped = wData.results;
+              }
             }
           } catch {
             // ignore
@@ -632,12 +632,43 @@ export function CommunityJukebox() {
     [tracks, playingId]
   );
 
-  const playingAudioUrl = useMemo(() => {
-    if (!playingTrack) return "";
-    return freshPreviews[playingTrack.id] || parseTrackUrls(playingTrack.url).previewUrl;
-  }, [playingTrack, freshPreviews]);
+  const saveFreshPreview = (trackId: string, url: string) => {
+    freshPreviewsRef.current[trackId] = url;
+  };
 
   const requestFreshPreview = async (track: JukeboxTrack): Promise<string> => {
+    // 1. Primary: direct browser iTunes Search (permanent non-expiring Apple Music 30s preview, never Worker-IP blocked)
+    const cleanTitle = track.title.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+    const queries = Array.from(
+      new Set([`${cleanTitle} ${track.artist}`.trim(), `${track.title} ${track.artist}`.trim()])
+    ).filter((q) => q.length >= 2);
+
+    for (const q of queries) {
+      try {
+        const res = await fetch(
+          `https://itunes.apple.com/search?media=music&entity=song&limit=5&term=${encodeURIComponent(q)}`
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            results?: Array<{ previewUrl?: string; artistName?: string; trackName?: string }>;
+          };
+          const artistLower = track.artist.toLowerCase();
+          const hits = (data.results || []).filter(
+            (r) => typeof r.previewUrl === "string" && r.previewUrl.startsWith("https://")
+          );
+          const best =
+            hits.find((r) => (r.artistName || "").toLowerCase().includes(artistLower)) || hits[0];
+          if (best?.previewUrl) {
+            saveFreshPreview(track.id, best.previewUrl);
+            return best.previewUrl;
+          }
+        }
+      } catch {
+        // try next query or fall back to Worker
+      }
+    }
+
+    // 2. Fallback: Worker preview endpoint (Deezer + iTunes)
     const { viewUrl } = parseTrackUrls(track.url);
     const deezerId = extractDeezerId(viewUrl, track.trackId);
     const params = new URLSearchParams();
@@ -649,7 +680,7 @@ export function CommunityJukebox() {
       if (!res.ok) return "";
       const data = (await res.json()) as { previewUrl?: string };
       if (data.previewUrl && data.previewUrl.startsWith("https://")) {
-        setFreshPreviews((prev) => ({ ...prev, [track.id]: data.previewUrl! }));
+        saveFreshPreview(track.id, data.previewUrl);
         return data.previewUrl;
       }
     } catch {
@@ -658,7 +689,32 @@ export function CommunityJukebox() {
     return "";
   };
 
-  // Play immediately on click (auto-refreshing expired Deezer signed preview URLs)
+  // Quietly pre-heal any expired Deezer preview URLs right after tracks load so tapping Play works instantaneously
+  useEffect(() => {
+    if (tracks.length === 0) return;
+    let cancelled = false;
+    const stale = tracks.filter((t) => {
+      if (freshPreviewsRef.current[t.id] || refreshedOnceRef.current.has(t.id)) return false;
+      const { previewUrl } = parseTrackUrls(t.url);
+      return isPreviewUrlExpired(previewUrl);
+    });
+    if (stale.length === 0) return;
+
+    (async () => {
+      for (const track of stale) {
+        if (cancelled) return;
+        refreshedOnceRef.current.add(track.id);
+        await requestFreshPreview(track);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tracks]);
+
+  // Play immediately on click (auto-refreshing expired Deezer signed preview URLs without race-cancelling)
   useEffect(() => {
     let alive = true;
     const audio = audioRef.current;
@@ -676,11 +732,11 @@ export function CommunityJukebox() {
 
     const startPlayback = async () => {
       if (!audio) return;
-      let targetUrl = playingAudioUrl;
+      let targetUrl =
+        freshPreviewsRef.current[playingTrack.id] || parseTrackUrls(playingTrack.url).previewUrl;
 
-      // Proactively refresh expired Deezer signed preview URLs before attempting playback
-      if (isPreviewUrlExpired(targetUrl) && !refreshedOnceRef.current.has(playingTrack.id)) {
-        refreshedOnceRef.current.add(playingTrack.id);
+      // Refresh expired preview URL if background pre-heal hasn't finished yet
+      if (isPreviewUrlExpired(targetUrl)) {
         const refreshed = await requestFreshPreview(playingTrack);
         if (!alive) return;
         if (refreshed) targetUrl = refreshed;
@@ -690,7 +746,6 @@ export function CommunityJukebox() {
       if (!analyzerRef.current) analyzerRef.current = new AcousticMoodAnalyzer();
       const attached = analyzerRef.current.attach(audio);
       const hasAiMood = EXACT_AI_MOODS.has((playingTrack.tag || "").toLowerCase());
-      // Start each track on a fresh varied line index so Duckie doesn't repeat line #0
       let hash = 0;
       for (let i = 0; i < playingTrack.id.length; i++) {
         hash = (hash * 31 + playingTrack.id.charCodeAt(i)) | 0;
@@ -720,25 +775,21 @@ export function CommunityJukebox() {
           );
         }
       } catch {
-        // If playback failed (e.g. expired 403 preview URL), fetch a fresh preview once and retry
         if (!alive) return;
-        if (!refreshedOnceRef.current.has(playingTrack.id)) {
-          refreshedOnceRef.current.add(playingTrack.id);
-          const refreshed = await requestFreshPreview(playingTrack);
-          if (!alive) return;
-          if (refreshed && refreshed !== targetUrl) {
-            audio.src = refreshed;
-            audio.currentTime = 0;
-            audio
-              .play()
-              .then(() => {
-                if (alive) setIsPaused(false);
-              })
-              .catch(() => {
-                if (alive) setIsPaused(true);
-              });
-            return;
-          }
+        const refreshed = await requestFreshPreview(playingTrack);
+        if (!alive) return;
+        if (refreshed && refreshed !== targetUrl) {
+          audio.src = refreshed;
+          audio.currentTime = 0;
+          audio
+            .play()
+            .then(() => {
+              if (alive) setIsPaused(false);
+            })
+            .catch(() => {
+              if (alive) setIsPaused(true);
+            });
+          return;
         }
         setIsPaused(true);
       }
@@ -748,7 +799,8 @@ export function CommunityJukebox() {
     return () => {
       alive = false;
     };
-  }, [playingTrack, playingAudioUrl]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playingTrack?.id]);
 
   // 60fps silky GPU scaleX progress bar + live 4-bar equalizer inside the album art
   useEffect(() => {
