@@ -19,9 +19,9 @@ import { EssayArchive } from "./components/EssayArchive";
 import { CATEGORY_SLUGS, categoryFromPathname } from "./utils/routes";
 import {
   CloseIcon,
-  DayNightIcon,
   SunIcon
 } from "./components/SilkyIcons";
+import { EclipseThemeToggle } from "./components/EclipseThemeToggle";
 import { sound } from "./utils/sound";
 
 const SiteFooter = lazy(() =>
@@ -735,17 +735,7 @@ export function App() {
           <span>salt &amp; pixels</span>
         </a>
         <div className="masthead-right">
-          <button
-            type="button"
-            className="masthead-control"
-            onClick={handleToggleDayNight}
-            aria-pressed={isNight}
-            aria-label={isNight ? "Switch to day theme" : "Switch to night theme"}
-            title="Switch between day and night"
-          >
-            <DayNightIcon size={16} />
-            <span>{isNight ? "Night" : "Day"}</span>
-          </button>
+          <EclipseThemeToggle isNight={isNight} onToggle={handleToggleDayNight} />
 
           <button
             type="button"

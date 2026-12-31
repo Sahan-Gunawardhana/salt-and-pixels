@@ -7,7 +7,8 @@ import {
   type Essay,
   type StoryChapter
 } from "../data/essays";
-import { ArrowIcon, CategoryIcon, DayNightIcon, SunIcon } from "./SilkyIcons";
+import { ArrowIcon, CategoryIcon, SunIcon } from "./SilkyIcons";
+import { EclipseThemeToggle } from "./EclipseThemeToggle";
 import { RichBody, splitRichBlocks } from "./RichBody";
 import { WarmLavaCover } from "./WarmLavaCover";
 import { extractSafeLinkPreviews } from "../utils/noteSafety";
@@ -769,10 +770,7 @@ export function AdminCmsPage({
             <SunIcon size={16} />
             <span>salt &amp; pixels</span>
           </button>
-          <button type="button" className="room-control-btn" onClick={onToggleNight}>
-            <DayNightIcon size={15} />
-            <span>{isNight ? "Night" : "Day"}</span>
-          </button>
+          <EclipseThemeToggle isNight={isNight} onToggle={onToggleNight} />
         </header>
 
         <main className="cms-lock-wrap">
@@ -918,10 +916,7 @@ export function AdminCmsPage({
               <span className="cms-mode-label">Mixtape</span>
             </button>
           </div>
-          <button type="button" className="room-control-btn" onClick={onToggleNight}>
-            <DayNightIcon size={15} />
-            <span>{isNight ? "Night" : "Day"}</span>
-          </button>
+          <EclipseThemeToggle isNight={isNight} onToggle={onToggleNight} />
           <button type="button" className="room-control-btn" onClick={handleLock}>
             Lock up
           </button>

@@ -4,7 +4,8 @@ import { Volume2Icon } from "@animateicons/react/lucide/volume-2-icon";
 import { VolumeXIcon } from "@animateicons/react/lucide/volume-x-icon";
 import "../styles/rooms.css";
 import { CATEGORY_TILES, type Category, type Essay } from "../data/essays";
-import { ArrowIcon, DayNightIcon, SunIcon } from "./SilkyIcons";
+import { ArrowIcon, SunIcon } from "./SilkyIcons";
+import { EclipseThemeToggle } from "./EclipseThemeToggle";
 import { ItalicGlide } from "./ItalicGlide";
 import { sound } from "../utils/sound";
 import { CATEGORY_SLUGS, categoryFromPathname, ROOM_ACCENT } from "./rooms/roomShared";
@@ -104,16 +105,7 @@ export function ShelfRoomPage({
           </nav>
 
           <div className="room-topbar-controls">
-            <button
-              type="button"
-              className="room-control-btn"
-              onClick={onToggleNight}
-              aria-pressed={isNight}
-              aria-label={isNight ? "Switch to day theme" : "Switch to night theme"}
-            >
-              <DayNightIcon size={15} />
-              <span>{isNight ? "Night" : "Day"}</span>
-            </button>
+            <EclipseThemeToggle isNight={isNight} onToggle={onToggleNight} />
             <button
               type="button"
               className="room-control-btn"
