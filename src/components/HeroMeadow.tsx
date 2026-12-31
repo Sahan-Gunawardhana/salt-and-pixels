@@ -11,21 +11,20 @@ gsap.registerPlugin(ScrollTrigger);
 
 // Changes every 30 mins by server clock (/api/server-time)
 const SERVER_LINES = [
-  "I should be doing\n*something* else.",
-  "There's a bird\noutside *my window.*",
-  "I used to\n*write* more.",
-  "I wonder what the\n*neighbours* are cooking.",
-  "I'd forgotten how much\nI liked *this song.*",
-  "I have absolutely\n*nothing* to say today.",
-  "I think I'll stay\n*here* for a while.",
-  "Where did the\n*afternoon* go?",
-  "I had something\nto say *earlier.*",
-  "Is it *Thursday*\nalready?",
-  "I miss having\na *garden.*",
-  "I should probably\ngo to *bed.*",
-  "I wonder who's\n*reading* this.",
-  "I like it\n*here.*",
-  ""
+  "I should be doing\n*something* else...",
+  "There's a bird\noutside *my window...*",
+  "I used to\n*write* more...",
+  "I wonder what the\n*neighbours* are cooking...",
+  "I'd forgotten how much\nI liked *this song...*",
+  "I have absolutely\n*nothing* to say today...",
+  "I think I'll stay\n*here* for a while...",
+  "Where did the\n*afternoon* go?...",
+  "I had something\nto say *earlier...*",
+  "Is it *Thursday*\nalready?...",
+  "I miss having\na *garden...*",
+  "I should probably\ngo to *bed...*",
+  "I wonder who's\n*reading* this...",
+  "I like it\n*here...*"
 ];
 
 interface HeroMeadowProps {
