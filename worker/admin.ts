@@ -40,12 +40,14 @@ import {
   invalidatePinterestCache,
   normalizePinterestInput
 } from "./pinterest";
+import { CATEGORY_TO_SLUG, pingIndexNow } from "./seo";
 
 export async function handleAdminRoutes(
   request: Request,
   url: URL,
   env: Env,
-  clientIp: string
+  clientIp: string,
+  ctx?: { waitUntil(promise: Promise<unknown>): void }
 ): Promise<Response> {
   if (request.method !== "GET" && !isSameOriginPost(request, url)) {
     return jsonResponse({ error: "Forbidden." }, 403);
@@ -280,6 +282,11 @@ export async function handleAdminRoutes(
         .bind(id)
         .first<DbPostRow>();
       invalidatePublishedPostsCache();
+      if (published === 1) {
+        const roomSlug = CATEGORY_TO_SLUG[category] || "ink";
+        const ping = pingIndexNow(url.origin, [`/p/${encodeURIComponent(id)}`, `/${roomSlug}`, "/"]);
+        ctx?.waitUntil(ping);
+      }
       return jsonResponse({ post: row ? rowToPost(row, true) : null }, 201);
     }
 
@@ -389,6 +396,11 @@ export async function handleAdminRoutes(
           .first<DbPostRow>();
         if (!row) return jsonResponse({ error: "Post not found." }, 404);
         invalidatePublishedPostsCache();
+        if (published === 1) {
+          const roomSlug = CATEGORY_TO_SLUG[category] || "ink";
+          const ping = pingIndexNow(url.origin, [`/p/${encodeURIComponent(id)}`, `/${roomSlug}`, "/"]);
+          ctx?.waitUntil(ping);
+        }
         return jsonResponse({ post: rowToPost(row, true) });
       }
 
@@ -420,6 +432,8 @@ export async function handleAdminRoutes(
           env.DB.prepare("DELETE FROM reactions WHERE post_id = ?").bind(id)
         ]);
         invalidatePublishedPostsCache();
+        const ping = pingIndexNow(url.origin, [`/p/${encodeURIComponent(id)}`, "/"]);
+        ctx?.waitUntil(ping);
         return jsonResponse({ deleted: id });
       }
       memoryPosts.delete(id);

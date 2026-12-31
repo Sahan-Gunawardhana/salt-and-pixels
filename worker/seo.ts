@@ -82,7 +82,7 @@ export const ROOM_SEO: Record<
   }
 };
 
-const CATEGORY_TO_SLUG: Record<string, string> = {
+export const CATEGORY_TO_SLUG: Record<string, string> = {
   "salt & ink.": "ink",
   "salt & stories.": "stories",
   "salt & silence.": "silence",
@@ -90,6 +90,78 @@ const CATEGORY_TO_SLUG: Record<string, string> = {
   "salt & frames.": "frames",
   "salt & static.": "static"
 };
+
+export const INDEXNOW_KEY = "7f4c9a2e8b1d6e0f3a5c8d2b4e7f9a1c";
+
+export function handleIndexNowKey(): Response {
+  return new Response(INDEXNOW_KEY, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=86400, s-maxage=86400"
+    }
+  });
+}
+
+export async function pingIndexNow(origin: string, paths: string[]): Promise<void> {
+  try {
+    const parsedOrigin = new URL(origin);
+    if (
+      parsedOrigin.hostname === "localhost" ||
+      parsedOrigin.hostname === "127.0.0.1" ||
+      parsedOrigin.hostname.endsWith(".workers.dev")
+    ) {
+      return;
+    }
+    const urlList = Array.from(
+      new Set(paths.map((p) => (p.startsWith("http") ? p : `${parsedOrigin.origin}${p}`)))
+    ).slice(0, 20);
+    if (urlList.length === 0) return;
+
+    await fetch("https://api.indexnow.org/indexnow", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({
+        host: parsedOrigin.host,
+        key: INDEXNOW_KEY,
+        keyLocation: `${parsedOrigin.origin}/${INDEXNOW_KEY}.txt`,
+        urlList
+      }),
+      signal: AbortSignal.timeout(3500)
+    });
+  } catch {
+    // Non-fatal: never block publishing on search engine ping
+  }
+}
+
+function buildSmartMetaDescription(excerpt: string, blocks: string[], category: string): string {
+  const cleanExcerpt = excerpt.replace(/\s+/g, " ").trim();
+  const firstBody = (
+    blocks.find(
+      (b) =>
+        b.trim() &&
+        !b.startsWith("```") &&
+        !b.trim().startsWith("![") &&
+        !/^[-*_]{3,}$/.test(b.trim())
+    ) || ""
+  )
+    .replace(/^(?:>|!|#{1,3}|[-*])\s+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  let combined = cleanExcerpt || firstBody;
+  if (cleanExcerpt && cleanExcerpt.length < 85 && firstBody && !firstBody.startsWith(cleanExcerpt)) {
+    const sep = /[.!?…]$/.test(cleanExcerpt) ? " " : " — ";
+    combined = `${cleanExcerpt}${sep}${firstBody}`;
+  }
+  if (!combined) {
+    combined = `Read on ${category} at salt & pixels.`;
+  }
+  if (combined.length <= 158) return combined;
+  const cut = combined.slice(0, 155);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > 100 ? cut.slice(0, lastSpace) : cut).trim()}…`;
+}
 
 function safeJsonLd(obj: unknown): string {
   return JSON.stringify(obj).replace(/</g, "\\u003c");
@@ -191,22 +263,12 @@ export async function handleSeoHtml(request: Request, url: URL, env: Env): Promi
         : `${origin}/og/${encodeURIComponent(post.id)}.jpg`;
       isCustomOgImage = true;
     }
-    const rawDesc =
-      post.excerpt ||
-      post.body.find(
-        (b) =>
-          b.trim() &&
-          !b.startsWith("```") &&
-          !b.trim().startsWith("![") &&
-          !/^[-*_]{3,}$/.test(b.trim())
-      ) ||
-      "Read on salt & pixels.";
-    const cleanDesc = rawDesc.replace(/\s+/g, " ").trim().slice(0, 160);
-    const isoDate = post.createdAt ? new Date(post.createdAt).toISOString() : undefined;
     const allSeoBlocks =
       post.chapters && post.chapters.length > 0
         ? post.chapters.flatMap((c) => c.body)
         : post.body;
+    const cleanDesc = buildSmartMetaDescription(post.excerpt || "", allSeoBlocks, post.category);
+    const isoDate = post.createdAt ? new Date(post.createdAt).toISOString() : undefined;
     const wordCount = allSeoBlocks.join(" ").trim().split(/\s+/).filter(Boolean).length;
 
     pageTitle = `${post.title} · salt & pixels`;

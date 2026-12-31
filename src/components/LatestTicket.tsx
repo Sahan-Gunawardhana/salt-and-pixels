@@ -75,19 +75,21 @@ export function LatestTicket({ essay, onOpen }: LatestTicketProps) {
         <div className="sunlit-latest-body">
           <p className="sunlit-latest-lead">{essay.body[0]}</p>
 
-          <button
-            type="button"
+          <a
+            href={`/p/${encodeURIComponent(essay.id)}`}
             className="text-cta icon-trigger"
             onMouseEnter={() => arrowRef.current?.startAnimation()}
             onMouseLeave={() => arrowRef.current?.stopAnimation()}
-            onClick={() => {
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
               sound.playPageFlip();
               onOpen(essay);
             }}
           >
             <ItalicGlide text="Read article" className="hl-swipe" />
             <ArrowRightIcon ref={arrowRef} size={15} />
-          </button>
+          </a>
         </div>
       </div>
     </article>

@@ -5701,6 +5701,11 @@ body {
   outline-offset: 3px;
 }
 
+.seo-card-link {
+  color: inherit;
+  text-decoration: none;
+}
+
 #main-content:focus {
   outline: none;
 }

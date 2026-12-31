@@ -73,7 +73,19 @@ export function StoriesChapterRoom({
                     )}
                   </p>
                   <h2 className="stories-chapter-title">
-                    <ItalicGlide text={story.title} className="hl-swipe" />
+                    <a
+                      href={`/p/${encodeURIComponent(story.id)}`}
+                      className="seo-card-link"
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+                          e.stopPropagation();
+                          return;
+                        }
+                        e.preventDefault();
+                      }}
+                    >
+                      <ItalicGlide text={story.title} className="hl-swipe" />
+                    </a>
                   </h2>
                   {opening && <p className="stories-chapter-opening">{opening}</p>}
                 </div>

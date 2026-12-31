@@ -8,7 +8,9 @@ import {
   jsonResponse
 } from "./security";
 import {
+  INDEXNOW_KEY,
   ROOM_SEO,
+  handleIndexNowKey,
   handleLlmsTxt,
   handleOgImage,
   handleRobots,
@@ -36,10 +38,15 @@ const SCANNER_PATH_RE =
 const SCANNER_EXT_RE = /\.(?:php|asp|aspx|jsp|sql|bak|old|orig|swp)$/i;
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx?: { waitUntil(promise: Promise<unknown>): void }
+  ): Promise<Response> {
     try {
       const url = new URL(request.url);
 
+      if (url.pathname === `/${INDEXNOW_KEY}.txt`) return handleIndexNowKey();
       if (url.pathname === "/robots.txt") return handleRobots(url);
       if (url.pathname === "/sitemap.xml") return handleSitemap(url, env);
       if (url.pathname === "/llms.txt") return handleLlmsTxt(url, env);
@@ -111,7 +118,7 @@ export default {
         if (url.pathname === "/api/jukebox/search") return handleJukeboxSearch(request, url, clientIp);
         if (url.pathname === "/api/jukebox") return handleJukebox(request, url, env, clientIp);
         if (url.pathname === "/api/pinterest") return handlePublicPinterest(request, env);
-        if (url.pathname.startsWith("/api/admin/")) return handleAdminRoutes(request, url, env, clientIp);
+        if (url.pathname.startsWith("/api/admin/")) return handleAdminRoutes(request, url, env, clientIp, ctx);
         return jsonResponse({ error: "Not found." }, 404);
       }
 

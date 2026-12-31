@@ -52,7 +52,19 @@ export function SilenceHorizonRoom({
               <div className="silence-band-left">
                 <span className="silence-band-num">0{idx + 1} · {essay.date}</span>
                 <h2 className="silence-band-title">
-                  <ItalicGlide text={essay.title} />
+                  <a
+                    href={`/p/${encodeURIComponent(essay.id)}`}
+                    className="seo-card-link"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+                        e.stopPropagation();
+                        return;
+                      }
+                      e.preventDefault();
+                    }}
+                  >
+                    <ItalicGlide text={essay.title} />
+                  </a>
                 </h2>
                 <p className="silence-band-body">{plainSnippet(essay.body, essay.excerpt)}</p>
                 <span className="room-read-more-btn">Read quietly →</span>

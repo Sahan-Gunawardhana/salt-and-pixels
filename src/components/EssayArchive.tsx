@@ -120,7 +120,19 @@ function WritingEntry({
       </div>
 
       <h3 className="writing-entry-title">
-        <ItalicGlide text={essay.title} className="hl-swipe" />
+        <a
+          href={`/p/${encodeURIComponent(essay.id)}`}
+          className="seo-card-link"
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+              e.stopPropagation();
+              return;
+            }
+            e.preventDefault();
+          }}
+        >
+          <ItalicGlide text={essay.title} className="hl-swipe" />
+        </a>
       </h3>
 
       <p className="writing-entry-excerpt">{essay.excerpt}</p>

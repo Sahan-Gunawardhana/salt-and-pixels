@@ -297,6 +297,25 @@ export function App() {
     if (match) setActiveEssay(match);
   }, [essays]);
 
+  // Keep document.title and canonical URL synced on client-side navigation for search engines & bookmarks
+  useEffect(() => {
+    const origin = window.location.origin;
+    let nextTitle = "salt & pixels";
+    let nextCanonical = `${origin}/`;
+
+    if (activeEssay) {
+      nextTitle = `${activeEssay.title} · salt & pixels`;
+      nextCanonical = `${origin}/p/${encodeURIComponent(activeEssay.id)}`;
+    } else if (route !== "home" && route !== "admin" && route !== "story") {
+      nextTitle = `${route} · salt & pixels`;
+      nextCanonical = `${origin}/${CATEGORY_SLUGS[route]}`;
+    }
+
+    document.title = nextTitle;
+    const canonEl = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonEl) canonEl.href = nextCanonical;
+  }, [route, activeEssay]);
+
   // Sync current season, daylight & greeting from the server using the user's timezone (re-checks every 15 mins)
   useEffect(() => {
     const syncEnvironment = () => {
