@@ -25,13 +25,13 @@ function lerpRgb(
   return `rgb(${r}, ${g}, ${bl})`;
 }
 
-// Smooth story-paced timeline (p = 0 Night/Moon on left -> p = 0.48 Totality -> p = 1 Day/Sun on right)
+// Story-paced timeline (p = 0 Night/Moon on left -> p = 0.45..0.52 Held Totality -> p = 1 Day/Sun on right)
 function paceAt(p: number): number {
-  const holdIn = smoothstep(0.28, 0.40, p);
-  const holdOut = smoothstep(0.51, 0.60, p);
+  const holdIn = smoothstep(0.30, 0.39, p);
+  const holdOut = smoothstep(0.52, 0.59, p);
   const inHold = holdIn * (1 - holdOut);
-  const basePace = p < 0.46 ? 1.55 : 1.15;
-  return basePace * (1 - inHold) + 0.34 * inHold;
+  const basePace = p < 0.46 ? 1.65 : 1.15;
+  return basePace * (1 - inHold) + 0.21 * inHold;
 }
 
 // Fluid S-curve knob travel with a gentle unhurried drift across totality
@@ -192,43 +192,46 @@ export function EclipseThemeToggle({
 
   const { p, k } = frame;
 
-  // Smooth umbra path across the celestial sphere
+  // Smooth umbra path across the celestial sphere (r = 5.8)
+  // p=0 (Night): offset -> crisp crescent moon
+  // p=0.44..0.52 (Totality): dead center, umbraR = 5.38 -> dramatic razor-thin glowing solar eclipse ring!
+  // p=0.52..0.72 (Day): umbra slides cleanly away -> full warm sun
   let umbraX = 0;
   let umbraY = 0;
-  let umbraR = 4.65;
-  if (p < 0.47) {
-    const t = smoothstep(0.02, 0.47, p);
-    umbraX = 3.35 * (1 - t);
-    umbraY = -2.0 * (1 - t);
-    umbraR = 4.55 + 0.14 * t;
+  let umbraR = 5.38;
+  if (p < 0.45) {
+    const t = smoothstep(0.02, 0.45, p);
+    umbraX = 3.75 * (1 - t);
+    umbraY = -2.25 * (1 - t);
+    umbraR = 5.05 + 0.33 * t;
   } else if (p <= 0.52) {
     umbraX = 0;
     umbraY = 0;
-    umbraR = 4.69;
+    umbraR = 5.38;
   } else {
-    const t = smoothstep(0.52, 0.70, p);
-    umbraX = -10.8 * t;
-    umbraY = 3.0 * t;
-    umbraR = 4.69 * (1 - 0.35 * t);
+    const t = smoothstep(0.52, 0.72, p);
+    umbraX = -12.0 * t;
+    umbraY = 3.2 * t;
+    umbraR = 5.38 * (1 - 0.32 * t);
   }
 
-  // Soft corona bloom peaking gently across totality
-  const corona = smoothstep(0.24, 0.47, p) * (1 - smoothstep(0.53, 0.72, p));
+  // Vivid corona bloom peaking across totality (p = 0.34..0.58)
+  const corona = smoothstep(0.26, 0.44, p) * (1 - smoothstep(0.53, 0.68, p));
 
-  // Soft luminous diamond-ring pearl bloom (no sharp crosshairs!)
-  const flareWidth = p < 0.51 ? 0.036 : 0.072;
+  // Soft pearlescent diamond-ring flash peaking right at p = 0.51
+  const flareWidth = p < 0.51 ? 0.032 : 0.068;
   const diamond = Math.exp(-Math.pow((p - 0.51) / flareWidth, 2));
 
-  // Soft rounded sun dots unfurling gently in daylight
-  const rays = smoothstep(0.60, 0.92, p);
+  // Soft rounded sun beads unfurling cleanly after totality
+  const rays = smoothstep(0.60, 0.90, p);
 
-  // Continuous, butter-smooth color morph (Night silver -> Eclipse pearl -> Day warm honey)
+  // Continuous color morph (Night silver -> Incandescent Eclipse white-gold -> Day warm honey)
   const coreFill =
     p <= 0.5
-      ? lerpRgb(NIGHT_MOON, ECLIPSE_WHITE, smoothstep(0.15, 0.48, p))
-      : lerpRgb(ECLIPSE_WHITE, DAY_HONEY, smoothstep(0.54, 0.88, p));
+      ? lerpRgb(NIGHT_MOON, ECLIPSE_WHITE, smoothstep(0.18, 0.45, p))
+      : lerpRgb(ECLIPSE_WHITE, DAY_HONEY, smoothstep(0.54, 0.86, p));
 
-  // Knob travel inside 58px pill (padding 3px, knob 24px -> 3 + 28 + 24 + 3 = 58px)
+  // Knob travel inside 60px pill (padding 3px, knob 26px -> 3 + 28 + 26 + 3 = 60px)
   const knobX = k * 28;
 
   return (
@@ -261,7 +264,7 @@ export function EclipseThemeToggle({
         aria-hidden="true"
         style={{ transform: `translate3d(${knobX.toFixed(2)}px, 0, 0)` }}
       >
-        <svg className="eclipse-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <svg className="eclipse-svg" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <defs>
             <mask id={maskId}>
               <rect x="0" y="0" width="24" height="24" fill="white" />
@@ -273,32 +276,43 @@ export function EclipseThemeToggle({
               />
             </mask>
             <radialGradient id={glowId} cx="50%" cy="50%" r="50%">
-              <stop offset="35%" stopColor="#fff6d8" stopOpacity="0.92" />
-              <stop offset="68%" stopColor="#f5be5b" stopOpacity="0.38" />
-              <stop offset="100%" stopColor="#f5a623" stopOpacity="0" />
+              <stop offset="42%" stopColor="#fff7dc" stopOpacity="1" />
+              <stop offset="68%" stopColor="#ffb94e" stopOpacity="0.62" />
+              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
             </radialGradient>
             <radialGradient id={flareId} cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
-              <stop offset="45%" stopColor="#fff3cc" stopOpacity="0.72" />
+              <stop offset="45%" stopColor="#fff3cc" stopOpacity="0.88" />
               <stop offset="100%" stopColor="#ffd17a" stopOpacity="0" />
             </radialGradient>
           </defs>
 
-          {/* Warm ambient sun / eclipse corona glow */}
+          {/* Warm eclipse corona halo */}
           <circle
             cx="12"
             cy="12"
-            r={6.8 + corona * 4.2 + rays * 2.2}
+            r={7.2 + corona * 4.8 + rays * 1.8}
             fill={`url(#${glowId})`}
-            opacity={corona * 0.9 + diamond * 0.45 + rays * 0.32}
+            opacity={corona * 0.98 + diamond * 0.55 + rays * 0.28}
           />
+
+          {/* Dark eclipsing moon silhouette visible during totality for unmistakable contrast */}
+          {corona > 0.02 && (
+            <circle
+              cx={12 + umbraX}
+              cy={12 + umbraY}
+              r={Math.max(0, umbraR - 0.15)}
+              fill="#0b101c"
+              opacity={corona * 0.96}
+            />
+          )}
 
           {/* Soft rounded sunlit beads (instead of sharp spiky rays) */}
           {rays > 0.01 && (
-            <g fill="#e59c24" opacity={rays * 0.85}>
+            <g fill="#e59c24" opacity={rays * 0.88}>
               {RAY_ANGLES.map((deg) => {
                 const rad = (deg * Math.PI) / 180;
-                const dist = 6.9 + 1.45 * rays;
+                const dist = 7.4 + 1.45 * rays;
                 return (
                   <circle
                     key={deg}
@@ -311,23 +325,23 @@ export function EclipseThemeToggle({
             </g>
           )}
 
-          {/* Soft celestial sphere carved by the gliding umbra */}
+          {/* Celestial sphere carved by the gliding umbra into crescent -> hairline eclipse ring -> sun */}
           <circle
             cx="12"
             cy="12"
-            r="5.25"
+            r="5.8"
             fill={coreFill}
             mask={`url(#${maskId})`}
           />
 
-          {/* Soft pearlescent diamond-ring bloom on the rim (no harsh cross lines) */}
+          {/* Soft pearlescent diamond-ring bloom on the upper-right rim */}
           {diamond > 0.02 && (
             <circle
-              cx="15.8"
-              cy="8.5"
-              r={1.6 + diamond * 3.1}
+              cx="16.2"
+              cy="8.0"
+              r={1.8 + diamond * 3.8}
               fill={`url(#${flareId})`}
-              opacity={diamond * 0.95}
+              opacity={diamond}
             />
           )}
         </svg>
