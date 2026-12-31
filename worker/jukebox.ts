@@ -9,8 +9,10 @@ import {
   jukeboxPreviewRateMap,
   jukeboxSearchRateMap,
   readBoundedJson,
-  sanitizeDbText
+  sanitizeDbText,
+  verifySessionToken
 } from "./security";
+import { checkCreatorNoteSafety } from "./community";
 
 function parseMusicLink(
   rawUrl: string

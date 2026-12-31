@@ -362,7 +362,7 @@ const NOTE_XSS_RE =
   /(<\s*\/?\s*(script|iframe|object|embed|svg|img|link|style|meta|form|input)\b|\bon(error|load|click|mouseover|focus|blur|submit)\s*=|\b(document\.cookie|window\.location|localStorage|sessionStorage|eval\s*\(|alert\s*\())/i;
 const SAFE_SENDER_RE = /^[\p{L}\p{N}\s.'_-]{1,40}$/u;
 
-function checkCreatorNoteSafety(sender: string, text: string): string | null {
+export function checkCreatorNoteSafety(sender: string, text: string): string | null {
   const raw = `${sender} ${text}`;
   if (NOTE_SQLI_RE.test(raw)) {
     return "Nice try, Bobby Tables — parameterized queries already beat you to it.";
@@ -521,7 +521,7 @@ export async function handlePublicPosts(request: Request, env: Env): Promise<Res
       "SELECT id, issue, category, date, read_time, title, excerpt, body_json, chapters_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
     ).all<DbPostRow>();
     return jsonResponse(
-      { posts: results.map(rowToPost) },
+      { posts: results.map((r) => rowToPost(r)) },
       200,
       { "Cache-Control": "public, max-age=10, s-maxage=15" }
     );
@@ -530,7 +530,7 @@ export async function handlePublicPosts(request: Request, env: Env): Promise<Res
   const posts = Array.from(memoryPosts.values())
     .filter((p) => p.published === 1)
     .sort((a, b) => b.created_at - a.created_at)
-    .map(rowToPost);
+    .map((r) => rowToPost(r));
   return jsonResponse({ posts }, 200, { "Cache-Control": "public, max-age=10, s-maxage=15" });
 }
 

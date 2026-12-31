@@ -1,5 +1,6 @@
 import {
   ALLOWED_ACCOUNTS,
+  MAX_POST_BYTES,
   SESSION_TTL_MS,
   type Env
 } from "./types";
@@ -183,7 +184,7 @@ export async function verifySessionToken(
   const ok = await crypto.subtle.verify(
     "HMAC",
     key,
-    sigBytes,
+    sigBytes as unknown as BufferSource,
     new TextEncoder().encode(payloadB64)
   );
   if (!ok) return null;

@@ -1,3 +1,4 @@
+import { DateTime } from "luxon";
 import {
   memoryPosts,
   type D1Database,
@@ -211,14 +212,14 @@ export async function loadPublishedPosts(env: Env) {
     const { results } = await env.DB.prepare(
       "SELECT id, issue, category, date, read_time, title, excerpt, body_json, chapters_json, published, nsfw, cover_image, layout, created_at FROM posts WHERE published = 1 ORDER BY created_at DESC LIMIT 200"
     ).all<DbPostRow>();
-    const posts = results.map(rowToPost);
+    const posts = results.map((r) => rowToPost(r));
     publishedPostsCache = { posts, expiresAt: Date.now() + 30_000 };
     return posts;
   }
   return Array.from(memoryPosts.values())
     .filter((p) => p.published === 1)
     .sort((a, b) => b.created_at - a.created_at)
-    .map(rowToPost);
+    .map((r) => rowToPost(r));
 }
 
 // Allow legitimate search engines, Google Search Console tools & social previews
