@@ -5712,8 +5712,6 @@ body {
 
 a:focus-visible,
 button:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
 select:focus-visible,
 [role="button"]:focus-visible,
 [tabindex="0"]:focus-visible {
