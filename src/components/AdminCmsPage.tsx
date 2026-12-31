@@ -1112,6 +1112,7 @@ export function AdminCmsPage({
             type="search"
             className="cms-input cms-input-sm cms-search"
             placeholder="Search your pages..."
+            aria-label="Search your pages"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -1429,6 +1430,7 @@ export function AdminCmsPage({
                   type="text"
                   className="cms-title-input"
                   placeholder={roomGuide.titlePlaceholder}
+                  aria-label="Post title"
                   value={draft.title}
                   onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
                 />
@@ -1437,6 +1439,7 @@ export function AdminCmsPage({
                   type="text"
                   className="cms-excerpt-input"
                   placeholder={roomGuide.excerptPlaceholder}
+                  aria-label="Post excerpt"
                   value={draft.excerpt}
                   onChange={(e) => setDraft((d) => ({ ...d, excerpt: e.target.value }))}
                 />
@@ -1464,6 +1467,7 @@ export function AdminCmsPage({
                         type="url"
                         className="cms-input"
                         placeholder="Paste an image URL (optional)"
+                        aria-label="Cover image URL"
                         value={draft.coverImage}
                         onChange={(e) => setDraft((d) => ({ ...d, coverImage: e.target.value }))}
                       />
@@ -1645,6 +1649,7 @@ export function AdminCmsPage({
                               type="text"
                               className="cms-input cms-chapter-title-input"
                               placeholder={`Chapter ${safeChapterIdx + 1} title...`}
+                              aria-label={`Chapter ${safeChapterIdx + 1} title`}
                               value={activeChapter.title}
                               onChange={(e) => handleUpdateChapter({ title: e.target.value })}
                             />

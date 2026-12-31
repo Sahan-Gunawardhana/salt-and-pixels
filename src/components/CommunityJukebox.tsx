@@ -1156,6 +1156,7 @@ export function CommunityJukebox() {
                         type="text"
                         className="jukebox-url-input"
                         placeholder="Search a song or paste a link..."
+                        aria-label="Search a song or paste a link"
                         value={queryInput}
                         onChange={(e) => {
                           setQueryInput(e.target.value);
@@ -1246,6 +1247,7 @@ export function CommunityJukebox() {
                         !formSafety.ok && formSafety.which === "to" ? "has-warning" : ""
                       }`}
                       placeholder="someone (optional)"
+                      aria-label="Dedicated to (optional)"
                       maxLength={32}
                       value={toInput}
                       onChange={(e) => {
@@ -1264,6 +1266,7 @@ export function CommunityJukebox() {
                         !formSafety.ok && formSafety.which === "note" ? "has-warning" : ""
                       }`}
                       placeholder="Little note (optional)"
+                      aria-label="Little note (optional)"
                       maxLength={80}
                       value={noteInput}
                       onChange={(e) => {

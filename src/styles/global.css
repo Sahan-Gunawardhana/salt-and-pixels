@@ -7,8 +7,8 @@
   --paper-warm: #f4efe3;
   --surface: #ffffff;
   --ink: #1a1c1e;
-  --muted: #5a6066;
-  --subtle: #8c9197;
+  --muted: #52585e;
+  --subtle: #676d74;
   --rule: rgba(26, 28, 30, 0.11);
   --rule-strong: rgba(26, 28, 30, 0.22);
   --sky: #2d82cf;
@@ -17,7 +17,7 @@
   --meadow-wash: rgba(152, 220, 158, 0.18);
 
   /* Sunlit Meadow Ink Accents */
-  --accent-butter: #c88a12;
+  --accent-butter: #946308;
   --accent-rose: #b8546d;
   --accent-sky: #2878c4;
   --accent-coral: #cc5836;
@@ -61,8 +61,8 @@ html[data-theme="night"] {
   --paper-warm: #161d2a;
   --surface: #1b2333;
   --ink: #f3efe4;
-  --muted: #a6b2c2;
-  --subtle: #7c8999;
+  --muted: #b0bccb;
+  --subtle: #8f9db0;
   --rule: rgba(243, 239, 228, 0.11);
   --rule-strong: rgba(243, 239, 228, 0.22);
   --sky: #74b9ff;
@@ -5672,6 +5672,60 @@ body {
   .folio-focus-btn {
     width: 40px;
     height: 40px;
+  }
+}
+
+/* ==========================================================================
+   ACCESSIBILITY — SKIP LINK, KEYBOARD FOCUS RINGS & REDUCED MOTION
+   ========================================================================== */
+
+.skip-to-content {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 9999;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-pixel);
+  font-size: 0.85rem;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  transition: top 0.18s ease;
+}
+
+.skip-to-content:focus {
+  top: 14px;
+  outline: 2px solid var(--sky);
+  outline-offset: 3px;
+}
+
+#main-content:focus {
+  outline: none;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[role="button"]:focus-visible,
+[tabindex="0"]:focus-visible {
+  outline: 2px solid var(--sky);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  .warm-lava-blob,
+  .ink-raindrop,
+  .px-skel,
+  .theme-ripple-wave {
+    animation: none !important;
   }
 }
 

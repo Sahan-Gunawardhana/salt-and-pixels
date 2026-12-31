@@ -109,6 +109,7 @@ export function ShelfRoomPage({
               className="room-control-btn"
               onClick={onToggleNight}
               aria-pressed={isNight}
+              aria-label={isNight ? "Switch to day theme" : "Switch to night theme"}
             >
               <DayNightIcon size={15} />
               <span>{isNight ? "Night" : "Day"}</span>
@@ -118,6 +119,7 @@ export function ShelfRoomPage({
               className="room-control-btn"
               onClick={onToggleSound}
               aria-pressed={soundOn}
+              aria-label={soundOn ? "Mute subtle site sounds" : "Enable subtle site sounds"}
             >
               {soundOn ? <Volume2Icon size={15} /> : <VolumeXIcon size={15} />}
               <span>{soundOn ? "On" : "Sound"}</span>

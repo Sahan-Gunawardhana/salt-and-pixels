@@ -698,6 +698,10 @@ export function App() {
 
   return (
     <>
+      <a href="#main-content" className="skip-to-content">
+        Skip to content
+      </a>
+
       {/* Minimal Top Masthead with Day/Night & Sound Toggles */}
       <header className="masthead">
         <a
@@ -717,6 +721,7 @@ export function App() {
             className="masthead-control"
             onClick={handleToggleDayNight}
             aria-pressed={isNight}
+            aria-label={isNight ? "Switch to day theme" : "Switch to night theme"}
             title="Switch between day and night"
           >
             <DayNightIcon size={16} />
@@ -728,6 +733,7 @@ export function App() {
             className="masthead-control"
             onClick={() => setSoundOn(sound.toggle())}
             aria-pressed={soundOn}
+            aria-label={soundOn ? "Mute subtle site sounds" : "Enable subtle site sounds"}
             title={soundOn ? "Mute sounds" : "Enable subtle sounds"}
           >
             {soundOn ? <Volume2Icon size={16} /> : <VolumeXIcon size={16} />}
@@ -774,7 +780,7 @@ export function App() {
         />
       )}
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
         {/* 01. Hero — Live pixel-by-pixel meadow reacting to day/night & season */}
         <HeroMeadow
           isNight={isNight}

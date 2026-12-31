@@ -205,6 +205,7 @@ export function CreatorNoteSection() {
                           !liveSafety.ok && liveSafety.field === "sender" ? "has-warning" : ""
                         }`}
                         placeholder="Name (optional)"
+                        aria-label="Your name (optional)"
                         maxLength={40}
                         value={sender}
                         onFocus={() => setFocused(true)}

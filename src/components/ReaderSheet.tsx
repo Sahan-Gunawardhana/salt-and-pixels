@@ -180,8 +180,10 @@ export function ReaderSheet({
   onNext
 }: ReaderSheetProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
   const progressRef = useRef<HTMLSpanElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [revealedNsfwIds, setRevealedNsfwIds] = useState<Record<string, true>>({});
   const [activeChapterIdx, setActiveChapterIdx] = useState(0);
@@ -208,12 +210,36 @@ export function ReaderSheet({
   useEffect(() => {
     if (!essay) {
       setFocusMode(false);
+      previousFocusRef.current?.focus();
+      previousFocusRef.current = null;
       return;
+    }
+    if (!previousFocusRef.current && document.activeElement instanceof HTMLElement) {
+      previousFocusRef.current = document.activeElement;
     }
     document.body.style.overflow = "hidden";
     closeBtnRef.current?.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Tab" && sheetRef.current) {
+        const focusables = sheetRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length > 0) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+            return;
+          }
+          if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+            return;
+          }
+        }
+      }
       const target = e.target as HTMLElement | null;
       const inInput =
         target &&
@@ -416,6 +442,7 @@ export function ReaderSheet({
 
             {/* Active Front Paper Sheet */}
             <motion.article
+              ref={sheetRef}
               className="stack-sheet"
               role="dialog"
               aria-modal="true"
