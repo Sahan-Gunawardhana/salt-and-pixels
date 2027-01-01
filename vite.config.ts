@@ -816,7 +816,8 @@ function serverClockPlugin(): Plugin {
 
   const ALLOWED_ACCOUNTS: Record<string, { name: string; envKey: string }> = {
     "t.sahan.gunawardhana@gmail.com": { name: "Sahan", envKey: "PASS_SAHAN" },
-    "senalilakshrini@gmail.com": { name: "Senali", envKey: "PASS_SENALI" }
+    "senalilakshrini@gmail.com": { name: "Senali", envKey: "PASS_SENALI" },
+    "dev@saltandpixels.com": { name: "Dev", envKey: "PASS_DEV" }
   };
 
   const DEV_SIGNING_SECRET = process.env.SESSION_SECRET || "salt-pixels-local-dev-secret";

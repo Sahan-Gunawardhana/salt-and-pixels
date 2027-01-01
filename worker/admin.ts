@@ -56,7 +56,10 @@ export async function handleAdminRoutes(
   // POST /api/admin/login — email + password login for the 2 allowlisted accounts
   if (url.pathname === "/api/admin/login" && request.method === "POST") {
     const hasAnySecret = Boolean(
-      env.PASS_SAHAN?.trim() || env.PASS_SENALI?.trim() || env.ADMIN_TOKEN?.trim()
+      env.PASS_SAHAN?.trim() ||
+        env.PASS_SENALI?.trim() ||
+        env.PASS_DEV?.trim() ||
+        env.ADMIN_TOKEN?.trim()
     );
     if (!hasAnySecret) {
       return jsonResponse({ error: "Sign-in is currently unavailable." }, 503);

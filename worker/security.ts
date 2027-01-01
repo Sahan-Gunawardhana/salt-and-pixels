@@ -131,7 +131,7 @@ export function timingSafeEqual(a: string, b: string): boolean {
 async function deriveSigningKey(env: Env): Promise<CryptoKey | null> {
   const seed =
     env.SESSION_SECRET?.trim() ||
-    [env.PASS_SAHAN?.trim(), env.PASS_SENALI?.trim(), env.ADMIN_TOKEN?.trim()]
+    [env.PASS_SAHAN?.trim(), env.PASS_SENALI?.trim(), env.PASS_DEV?.trim(), env.ADMIN_TOKEN?.trim()]
       .filter(Boolean)
       .join(":");
   if (!seed) return null;
@@ -210,7 +210,10 @@ export async function checkAdminSession(
   env: Env
 ): Promise<{ user: { email: string; name: string } } | { error: Response }> {
   const hasAnySecret = Boolean(
-    env.PASS_SAHAN?.trim() || env.PASS_SENALI?.trim() || env.ADMIN_TOKEN?.trim()
+    env.PASS_SAHAN?.trim() ||
+    env.PASS_SENALI?.trim() ||
+    env.PASS_DEV?.trim() ||
+    env.ADMIN_TOKEN?.trim()
   );
   if (!hasAnySecret) {
     return {

@@ -16,16 +16,18 @@ export interface Env {
   AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
   PASS_SAHAN?: string;
   PASS_SENALI?: string;
+  PASS_DEV?: string;
   SESSION_SECRET?: string;
   ADMIN_TOKEN?: string;
 }
 
 export const ALLOWED_ACCOUNTS: Record<
   string,
-  { name: string; secretKey: "PASS_SAHAN" | "PASS_SENALI" }
+  { name: string; secretKey: "PASS_SAHAN" | "PASS_SENALI" | "PASS_DEV" }
 > = {
   "t.sahan.gunawardhana@gmail.com": { name: "Sahan", secretKey: "PASS_SAHAN" },
-  "senalilakshrini@gmail.com": { name: "Senali", secretKey: "PASS_SENALI" }
+  "senalilakshrini@gmail.com": { name: "Senali", secretKey: "PASS_SENALI" },
+  "dev@saltandpixels.com": { name: "Dev", secretKey: "PASS_DEV" }
 };
 
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
