@@ -24,6 +24,7 @@ import {
 import { ensureSchema, rowToPost } from "./db";
 import {
   checkRateLimit,
+  contactRateMap,
   isSameOriginPost,
   jsonResponse,
   messageRateMap,
@@ -532,5 +533,35 @@ export async function handlePublicPosts(request: Request, env: Env): Promise<Res
     .sort((a, b) => b.created_at - a.created_at)
     .map((r) => rowToPost(r));
   return jsonResponse({ posts }, 200, { "Cache-Control": "public, max-age=10, s-maxage=15" });
+}
+
+export async function handleContactEmail(
+  request: Request,
+  _url: URL,
+  clientIp: string
+): Promise<Response> {
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "Method not allowed." }, 405);
+  }
+  const ua = request.headers.get("User-Agent") || "";
+  const fetchSite = (request.headers.get("Sec-Fetch-Site") || "").toLowerCase();
+  if (!ua || NON_HUMAN_VISITOR_RE.test(ua) || (fetchSite && fetchSite !== "same-origin")) {
+    return jsonResponse({ error: "Forbidden." }, 403);
+  }
+
+  // Strict per-IP rate limit: max 5 reveals per 10 minutes
+  const rl = checkRateLimit(contactRateMap, clientIp, 5, 10 * 60_000);
+  if (!rl.allowed) {
+    return jsonResponse(
+      { error: "Too many requests — try again in a few minutes." },
+      429,
+      { "Retry-After": String(rl.retryAfterSec) }
+    );
+  }
+
+  return jsonResponse({ email: "hello@saltandpixels.blog" }, 200, {
+    "Cache-Control": "no-store",
+    "X-Robots-Tag": "noindex, nofollow"
+  });
 }
 

@@ -11,6 +11,7 @@ export const messageRateMap = new Map<string, { count: number; resetAt: number }
 export const adminFailRateMap = new Map<string, { count: number; resetAt: number }>();
 export const jukeboxSearchRateMap = new Map<string, { count: number; resetAt: number }>();
 export const jukeboxPreviewRateMap = new Map<string, { count: number; resetAt: number }>();
+export const contactRateMap = new Map<string, { count: number; resetAt: number }>();
 
 export function getClientKey(request: Request): string {
   return request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "anon";

@@ -25,6 +25,7 @@ import {
   handleJukeboxSearch
 } from "./jukebox";
 import {
+  handleContactEmail,
   handleCreatorMessages,
   handlePublicPosts,
   handleReactions,
@@ -113,6 +114,7 @@ export default {
         if (url.pathname === "/api/visitors") return handleVisitors(request, url, env, clientIp);
         if (url.pathname === "/api/reactions") return handleReactions(request, url, env, clientIp);
         if (url.pathname === "/api/posts") return handlePublicPosts(request, env);
+        if (url.pathname === "/api/contact") return handleContactEmail(request, url, clientIp);
         if (url.pathname === "/api/messages") return handleCreatorMessages(request, url, env, clientIp);
         if (url.pathname === "/api/jukebox/preview") return handleJukeboxPreview(request, url, clientIp);
         if (url.pathname === "/api/jukebox/search") return handleJukeboxSearch(request, url, clientIp);

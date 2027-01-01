@@ -149,6 +149,10 @@ export function App() {
   const [soundOn, setSoundOn] = useState(false);
   const [rssCopied, setRssCopied] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [contactEmail, setContactEmail] = useState<string | null>(null);
+  const [contactLoading, setContactLoading] = useState(false);
+  const [contactCopied, setContactCopied] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
   const [visitorCount, setVisitorCount] = useState<number | null>(null);
   const userToggledTheme = useRef(storedTheme !== null);
 
@@ -979,6 +983,75 @@ export function App() {
                     <p>
                       Hope you enjoy the little peek into our lives. Have a blessed day &lt;3
                     </p>
+
+                    <div style={{ marginTop: 28, paddingTop: 18, borderTop: "1px dashed var(--rule-strong)" }}>
+                      <p style={{ margin: "0 0 10px", fontSize: "0.86rem", color: "var(--muted)" }}>
+                        Want to say hello directly?
+                      </p>
+                      {contactEmail ? (
+                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+                          <a
+                            href={`mailto:${contactEmail}`}
+                            style={{
+                              fontFamily: "var(--font-pixel)",
+                              fontSize: "0.92rem",
+                              color: "var(--ink)",
+                              textDecoration: "underline",
+                              textUnderlineOffset: "3px"
+                            }}
+                          >
+                            {contactEmail}
+                          </a>
+                          <button
+                            type="button"
+                            className="share-inline-btn"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(contactEmail).catch(() => {});
+                              sound.playCopyChime();
+                              setContactCopied(true);
+                              window.setTimeout(() => setContactCopied(false), 2000);
+                            }}
+                          >
+                            {contactCopied ? "Copied" : "Copy"}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="share-inline-btn"
+                          disabled={contactLoading}
+                          onClick={async () => {
+                            sound.playTabTick();
+                            setContactLoading(true);
+                            setContactError(null);
+                            try {
+                              const res = await fetch("/api/contact", { cache: "no-store" });
+                              const data = (await res.json().catch(() => ({}))) as {
+                                email?: string;
+                                error?: string;
+                              };
+                              if (!res.ok || !data.email) {
+                                setContactError(data.error || "Try again in a moment.");
+                              } else {
+                                setContactEmail(data.email);
+                                sound.playCopyChime();
+                              }
+                            } catch {
+                              setContactError("Couldn't reach the server.");
+                            } finally {
+                              setContactLoading(false);
+                            }
+                          }}
+                        >
+                          {contactLoading ? "Loading..." : "Reveal email"}
+                        </button>
+                      )}
+                      {contactError && (
+                        <p style={{ margin: "8px 0 0", fontSize: "0.82rem", color: "var(--accent-coral)" }}>
+                          {contactError}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
