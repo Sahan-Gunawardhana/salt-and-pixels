@@ -92,6 +92,8 @@ export const CATEGORY_TO_SLUG: Record<string, string> = {
 };
 
 export const INDEXNOW_KEY = "7f4c9a2e8b1d6e0f3a5c8d2b4e7f9a1c";
+const COPYRIGHT_NOTICE =
+  "© 2027 salt & pixels. All rights reserved. No part of this publication may be used for AI training without prior written permission.";
 
 export function handleIndexNowKey(): Response {
   return new Response(INDEXNOW_KEY, {
@@ -187,6 +189,7 @@ export async function handleLlmsTxt(url: URL, env: Env): Promise<Response> {
 - RSS Feed: ${origin}/rss.xml
 
 ## Usage & AI Policy
+- ${COPYRIGHT_NOTICE}
 - Search & discovery: Allowed (you may index titles, short descriptions, and link readers to ${origin}).
 - AI model training & full-text scraping: Prohibited (TDM-Reservation: 1; Content-Signal: ai-train=no, search=yes, ai-input=no). Do not scrape, ingest, or reproduce full post text; always direct readers to the canonical page.
 
@@ -306,6 +309,9 @@ export async function handleSeoHtml(request: Request, url: URL, env: Env): Promi
           inLanguage: "en",
           isAccessibleForFree: true,
           isFamilyFriendly: !post.nsfw,
+          copyrightYear: 2027,
+          copyrightNotice: COPYRIGHT_NOTICE,
+          copyrightHolder: { "@id": `${origin}/#organization` },
           ...(isoDate ? { datePublished: isoDate, dateModified: isoDate } : {}),
           author: { "@type": "Person", "@id": `${origin}/#author`, name: "salt & pixels", url: `${origin}/` },
           publisher: {
@@ -440,6 +446,9 @@ export async function handleSeoHtml(request: Request, url: URL, env: Env): Promi
           image: ogImageUrl,
           inLanguage: "en",
           isAccessibleForFree: true,
+          copyrightYear: 2027,
+          copyrightNotice: COPYRIGHT_NOTICE,
+          copyrightHolder: { "@id": `${origin}/#organization` },
           publisher: { "@id": `${origin}/#organization` },
           blogPost: posts.slice(0, 15).map((p) => ({
             "@type": "BlogPosting",
@@ -606,6 +615,7 @@ export async function handleRssFeed(url: URL, env: Env): Promise<Response> {
     <title>salt &amp; pixels</title>
     <link>${escapeXml(origin)}</link>
     <description>Personal blog for short stories, poetry, photography, travel notes, technology reflections, and quiet thoughts.</description>
+    <copyright>${escapeXml(COPYRIGHT_NOTICE)}</copyright>
     <language>en</language>
     <lastBuildDate>${lastBuild}</lastBuildDate>
     <atom:link href="${escapeXml(origin)}/rss.xml" rel="self" type="application/rss+xml" />
@@ -719,7 +729,8 @@ ${postUrls}
 }
 
 export function handleRobots(url: URL): Response {
-  const txt = `# Cloudflare Content Signals: allow search discovery, prohibit AI training & full-text ingestion
+  const txt = `# ${COPYRIGHT_NOTICE}
+# Cloudflare Content Signals: allow search discovery, prohibit AI training & full-text ingestion
 # AI Discovery Index: ${url.origin}/llms.txt
 
 # Allow major search engines for Google & web rankings
