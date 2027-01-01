@@ -83,7 +83,6 @@ export function SharePopover({
   const containerRef = useRef<HTMLDivElement>(null);
   const sendRef = useRef<SendIconHandle>(null);
   const igFileRef = useRef<File | null>(null);
-  const pinFileRef = useRef<File | null>(null);
 
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   const isTouchMobile =
@@ -119,13 +118,6 @@ export function SharePopover({
       .then((blob) => {
         if (!cancelled && blob) {
           igFileRef.current = new File([blob], `${filename}-story.png`, { type: "image/png" });
-        }
-      })
-      .catch(() => {});
-    renderPlatformCardBlob(options, "pinterest")
-      .then((blob) => {
-        if (!cancelled && blob) {
-          pinFileRef.current = new File([blob], `${filename}-pin.png`, { type: "image/png" });
         }
       })
       .catch(() => {});
@@ -216,24 +208,16 @@ export function SharePopover({
   };
 
   const handlePinterest = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    // Pinterest's mobile app hijacks pinterest.com links and drops query params —
-    // share the 1000×1500 Pin card + link directly via native share sheet (or save card) on mobile
-    if (isTouchMobile) {
+    // On mobile, Pinterest's Share Extension silently drops mixed { files + text } payloads,
+    // so share a clean { url, title } payload — Pinterest immediately fetches the page's OG image
+    // and opens the "Save Pin to Board" screen with the clickable link attached.
+    if (isTouchMobile && navigator.share) {
       e.preventDefault();
       sound.playCopyChime();
-      copyTextSafe(cleanUrl);
-      const file = pinFileRef.current;
-      if (file && navigator.share && navigator.canShare?.({ files: [file] })) {
-        navigator
-          .share({ files: [file], title: options.title, text: `${shareText}\n${cleanUrl}` })
-          .then(() => setOpen(false))
-          .catch(() => {});
-        return;
-      }
-      downloadPlatformCard(options, filename, "pinterest")
-        .then(() => setSavedStatus("Pin card saved · link copied"))
-        .catch(() => setSavedStatus("Link copied"))
-        .finally(() => window.setTimeout(() => setSavedStatus(null), 2600));
+      navigator
+        .share({ url: cleanUrl, title: options.title })
+        .then(() => setOpen(false))
+        .catch(() => {});
       return;
     }
     closeAfterNav();
