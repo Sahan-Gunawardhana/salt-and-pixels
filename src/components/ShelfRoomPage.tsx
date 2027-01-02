@@ -1,11 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Volume2Icon } from "@animateicons/react/lucide/volume-2-icon";
-import { VolumeXIcon } from "@animateicons/react/lucide/volume-x-icon";
 import "../styles/rooms.css";
 import { CATEGORY_TILES, type Category, type Essay } from "../data/essays";
 import { ArrowIcon, SunIcon } from "./SilkyIcons";
-import { EclipseThemeToggle } from "./EclipseThemeToggle";
+import { ControlsGlassPill } from "./ControlsGlassPill";
 import { ItalicGlide } from "./ItalicGlide";
 import { sound } from "../utils/sound";
 import { CATEGORY_SLUGS, categoryFromPathname, ROOM_ACCENT } from "./rooms/roomShared";
@@ -105,17 +103,12 @@ export function ShelfRoomPage({
           </nav>
 
           <div className="room-topbar-controls">
-            <EclipseThemeToggle isNight={isNight} onToggle={onToggleNight} />
-            <button
-              type="button"
-              className="room-control-btn"
-              onClick={onToggleSound}
-              aria-pressed={soundOn}
-              aria-label={soundOn ? "Mute subtle site sounds" : "Enable subtle site sounds"}
-            >
-              {soundOn ? <Volume2Icon size={15} /> : <VolumeXIcon size={15} />}
-              <span>{soundOn ? "On" : "Sound"}</span>
-            </button>
+            <ControlsGlassPill
+              isNight={isNight}
+              onToggleNight={onToggleNight}
+              soundOn={soundOn}
+              onToggleSound={onToggleSound}
+            />
           </div>
         </div>
       </header>

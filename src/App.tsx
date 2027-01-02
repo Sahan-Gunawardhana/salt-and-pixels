@@ -3,8 +3,6 @@ import { flushSync } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { Volume2Icon } from "@animateicons/react/lucide/volume-2-icon";
-import { VolumeXIcon } from "@animateicons/react/lucide/volume-x-icon";
 import { ESSAYS, type Category, type Essay } from "./data/essays";
 import { STATIC_FRAMES } from "./data/frames";
 import { ChapterDock } from "./components/ChapterDock";
@@ -21,7 +19,7 @@ import {
   CloseIcon,
   SunIcon
 } from "./components/SilkyIcons";
-import { EclipseThemeToggle } from "./components/EclipseThemeToggle";
+import { ControlsGlassPill } from "./components/ControlsGlassPill";
 import { sound } from "./utils/sound";
 
 const SiteFooter = lazy(() =>
@@ -739,19 +737,12 @@ export function App() {
           <span>salt &amp; pixels</span>
         </a>
         <div className="masthead-right">
-          <EclipseThemeToggle isNight={isNight} onToggle={handleToggleDayNight} />
-
-          <button
-            type="button"
-            className="masthead-control"
-            onClick={() => setSoundOn(sound.toggle())}
-            aria-pressed={soundOn}
-            aria-label={soundOn ? "Mute subtle site sounds" : "Enable subtle site sounds"}
-            title={soundOn ? "Mute sounds" : "Enable subtle sounds"}
-          >
-            {soundOn ? <Volume2Icon size={16} /> : <VolumeXIcon size={16} />}
-            <span>{soundOn ? "Sound on" : "Sound"}</span>
-          </button>
+          <ControlsGlassPill
+            isNight={isNight}
+            onToggleNight={handleToggleDayNight}
+            soundOn={soundOn}
+            onToggleSound={() => setSoundOn(sound.toggle())}
+          />
 
           {FEATURE_STORY_READER && (
             <a

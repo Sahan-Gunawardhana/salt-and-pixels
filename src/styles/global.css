@@ -5758,149 +5758,77 @@ body {
 }
 
 /* ==========================================================================
-   LIQUID-GLASS SOLAR ECLIPSE DARK MODE TOGGLE PILL
+   16-BIT PIXEL-ART CONTROLS PILL (DAY/NIGHT + SOUND)
    ========================================================================== */
 
-.eclipse-pill-toggle {
-  --ep: 1;
-  --ec: 0;
-  --ed: 0;
-  position: relative;
+.px-controls-pill {
   display: inline-flex;
   align-items: center;
-  width: 60px;
-  height: 31px;
-  padding: 2px 3px;
-  border-radius: 999px;
-  border: 1px solid var(--rule-strong);
-  background: linear-gradient(
-    180deg,
-    rgba(250, 247, 240, 0.82) 0%,
-    rgba(241, 235, 223, 0.68) 100%
-  );
-  backdrop-filter: blur(16px) saturate(150%);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  box-shadow:
-    inset 0 1px 1.5px rgba(255, 255, 255, 0.88),
-    inset 0 -1px 2px rgba(26, 28, 30, 0.06),
-    0 2px 10px rgba(26, 28, 30, 0.06);
-  cursor: pointer;
-  overflow: hidden;
+  gap: 2px;
+  padding: 3px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: 2px 2px 0 var(--rule-strong);
+  image-rendering: pixelated;
   flex-shrink: 0;
-  touch-action: none;
-  user-select: none;
-  transition: border-color 0.35s ease, box-shadow 0.35s ease, transform 0.18s ease;
 }
 
-.eclipse-pill-toggle:hover {
-  border-color: var(--ink);
-}
-
-.eclipse-pill-toggle:active {
-  transform: scale(0.96);
-}
-
-.eclipse-pill-toggle.is-night {
-  border-color: rgba(243, 239, 228, 0.22);
-  box-shadow:
-    inset 0 1px 1.5px rgba(255, 255, 255, 0.14),
-    inset 0 -1px 3px rgba(0, 0, 0, 0.55),
-    0 2px 12px rgba(0, 0, 0, 0.32);
-}
-
-.eclipse-pill-toggle.is-night:hover {
+.px-controls-pill.is-night {
+  background: var(--paper-warm);
   border-color: rgba(243, 239, 228, 0.42);
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45);
 }
 
-/* Softly cross-faded night sky track driven continuously by --ep */
-.eclipse-track-dark {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(
-    180deg,
-    rgba(13, 18, 30, 0.94) 0%,
-    rgba(22, 29, 44, 0.88) 100%
-  );
-  opacity: calc(1 - var(--ep));
-  pointer-events: none;
-  z-index: 0;
+.px-controls-divider {
+  width: 2px;
+  height: 16px;
+  background: var(--rule-strong);
+  flex-shrink: 0;
 }
 
-/* Soft warm eclipse glow inside the glass track during totality */
-.eclipse-track-glow {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(255, 234, 178, 0.62) 0%,
-    rgba(248, 184, 92, 0.24) 48%,
-    rgba(248, 168, 72, 0) 78%
-  );
-  opacity: calc(var(--ec) * 0.6 + var(--ed) * 0.45);
-  pointer-events: none;
-  z-index: 1;
-}
-
-/* Liquid glass top specular sheen */
-.eclipse-glass-sheen {
-  position: absolute;
-  inset: 1px 5px auto 5px;
-  height: 42%;
-  border-radius: 999px;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.58) 0%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  opacity: calc(0.22 + var(--ep) * 0.68);
-  pointer-events: none;
-  z-index: 4;
-}
-
-/* Sliding Liquid-Glass Lens Knob */
-.eclipse-lens-knob {
-  position: relative;
+.px-ctrl-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  z-index: 3;
-  will-change: transform;
-  background: radial-gradient(
-    circle at 34% 28%,
-    rgba(255, 255, 255, 0.72) 0%,
-    rgba(255, 252, 245, 0.28) 60%,
-    rgba(240, 234, 222, 0.14) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.52);
-  box-shadow:
-    inset 0 1px 1.5px rgba(255, 255, 255, 0.8),
-    0 2px 7px rgba(26, 28, 30, 0.12);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  transition: background 0.55s ease, border-color 0.55s ease, box-shadow 0.55s ease;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.12s steps(2), transform 0.08s steps(2);
 }
 
-.eclipse-pill-toggle.is-night .eclipse-lens-knob {
-  background: radial-gradient(
-    circle at 34% 28%,
-    rgba(255, 255, 255, 0.18) 0%,
-    rgba(20, 27, 44, 0.66) 64%,
-    rgba(11, 15, 26, 0.82) 100%
-  );
-  border-color: rgba(243, 239, 228, 0.2);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.22),
-    0 2px 9px rgba(0, 0, 0, 0.45);
+.px-ctrl-btn:hover {
+  background: var(--paper-warm);
 }
 
-.eclipse-svg {
+.px-controls-pill.is-night .px-ctrl-btn:hover {
+  background: rgba(243, 239, 228, 0.08);
+}
+
+.px-ctrl-btn:active {
+  transform: translateY(1px);
+}
+
+/* Standalone pixel button (e.g. inside Studio CMS topbar) */
+.cms-topbar .px-ctrl-btn {
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: 2px 2px 0 var(--rule-strong);
+}
+
+[data-theme="night"] .cms-topbar .px-ctrl-btn {
+  background: var(--paper-warm);
+  border-color: rgba(243, 239, 228, 0.42);
+}
+
+.px-ctrl-svg {
   display: block;
-  overflow: visible;
+  image-rendering: pixelated;
   pointer-events: none;
 }
 
