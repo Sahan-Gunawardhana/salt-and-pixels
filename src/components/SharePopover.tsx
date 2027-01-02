@@ -104,8 +104,9 @@ export function SharePopover({
       : options.coverImage
     : `${baseOrigin}/assets/og-card.jpg`;
 
+  const pinterestSignature = `${options.title} — salt & pixels · saltandpixels.blog`;
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(cleanUrl)}`;
-  const pinterestUrl = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(cleanUrl)}&media=${encodeURIComponent(ogImageUrl)}&description=${encodeURIComponent(shareText)}`;
+  const pinterestUrl = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(cleanUrl)}&media=${encodeURIComponent(ogImageUrl)}&description=${encodeURIComponent(pinterestSignature)}`;
   const xUrl = `https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(cleanUrl)}`;
   const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent(cleanUrl)}&text=${encodeURIComponent(shareText)}`;
 
@@ -215,7 +216,7 @@ export function SharePopover({
       e.preventDefault();
       sound.playCopyChime();
       navigator
-        .share({ url: cleanUrl, title: options.title })
+        .share({ url: cleanUrl, title: pinterestSignature })
         .then(() => setOpen(false))
         .catch(() => {});
       return;

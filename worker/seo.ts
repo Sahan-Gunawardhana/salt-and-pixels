@@ -672,8 +672,7 @@ export async function handleSitemap(url: URL, env: Env): Promise<Response> {
       path: "/frames",
       priority: "0.8",
       freq: "weekly",
-      lastmod: latestOverallIso,
-      image: { loc: `${origin}/frames/cat-sketch.jpg`, title: "salt & frames." }
+      lastmod: latestOverallIso
     },
     { path: "/static", priority: "0.8", freq: "weekly", lastmod: latestForCat("salt & static.") }
   ];

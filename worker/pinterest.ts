@@ -8,7 +8,9 @@ export function invalidatePinterestCache(): void {
   pinterestCache = null;
 }
 
-export function normalizePinterestInput(raw: string): { sourceUrl: string; rssUrl: string } | null {
+export function normalizePinterestInput(
+  raw: string
+): { sourceUrl: string; rssUrl: string; widgetUrl: string } | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
@@ -17,7 +19,8 @@ export function normalizePinterestInput(raw: string): { sourceUrl: string; rssUr
     const user = trimmed.replace(/^@/, "");
     return {
       sourceUrl: `https://www.pinterest.com/${user}/`,
-      rssUrl: `https://www.pinterest.com/${user}/feed.rss`
+      rssUrl: `https://www.pinterest.com/${user}/feed.rss`,
+      widgetUrl: `https://widgets.pinterest.com/v3/pidgets/users/${encodeURIComponent(user)}/pins/`
     };
   }
 
@@ -46,7 +49,8 @@ export function normalizePinterestInput(raw: string): { sourceUrl: string; rssUr
   if (segments.length === 1 || segments[1].toLowerCase() === "feed") {
     return {
       sourceUrl: `https://www.pinterest.com/${user}/`,
-      rssUrl: `https://www.pinterest.com/${user}/feed.rss`
+      rssUrl: `https://www.pinterest.com/${user}/feed.rss`,
+      widgetUrl: `https://widgets.pinterest.com/v3/pidgets/users/${encodeURIComponent(user)}/pins/`
     };
   }
 
@@ -54,7 +58,8 @@ export function normalizePinterestInput(raw: string): { sourceUrl: string; rssUr
   if (!/^[a-zA-Z0-9_.-]{1,80}$/.test(board)) return null;
   return {
     sourceUrl: `https://www.pinterest.com/${user}/${board}/`,
-    rssUrl: `https://www.pinterest.com/${user}/${board}.rss`
+    rssUrl: `https://www.pinterest.com/${user}/${board}.rss`,
+    widgetUrl: `https://widgets.pinterest.com/v3/pidgets/boards/${encodeURIComponent(user)}/${encodeURIComponent(board)}/pins/`
   };
 }
 
@@ -191,20 +196,75 @@ export async function handlePublicPinterest(request: Request, env: Env): Promise
 
   try {
     let pins: PinterestPin[] = [];
-    const rssRes = await fetch(norm.rssUrl, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
-        Accept: "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8"
+
+    // 1. Primary: Pinterest's official public widget JSON API (returns all board pins reliably,
+    // unlike Pinterest's legacy .rss feed which silently drops newer/uploaded pins).
+    try {
+      const widgetRes = await fetch(norm.widgetUrl, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+          Accept: "application/json"
+        },
+        signal: AbortSignal.timeout(5000)
+      });
+      if (widgetRes.ok) {
+        const wData = (await widgetRes.json()) as {
+          status?: string;
+          data?: {
+            pins?: Array<{
+              id?: string;
+              description?: string;
+              images?: Record<string, { url?: string; width?: number; height?: number }>;
+            }>;
+          };
+        };
+        const rawPins = Array.isArray(wData?.data?.pins) ? wData.data!.pins! : [];
+        const cleanText = (s: string) =>
+          s
+            .replace(/https?:\/\/\S+/gi, "")
+            .replace(/#[a-zA-Z0-9_]+/g, "")
+            .replace(/\s+/g, " ")
+            .trim();
+
+        for (const p of rawPins.slice(0, 40)) {
+          const imgs = p.images || {};
+          const rawUrl =
+            imgs["736x"]?.url || imgs["564x"]?.url || imgs["474x"]?.url || imgs["236x"]?.url || "";
+          if (!rawUrl.startsWith("https://i.pinimg.com/")) continue;
+          const imageUrl = rawUrl.replace(/\/(?:236x|474x|564x)\//, "/736x/");
+          const desc = cleanText(String(p.description || ""));
+          const id = String(p.id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(-24) || `pin-${pins.length}`;
+          pins.push({
+            id,
+            title: (desc || "Frame").slice(0, 90),
+            caption: "",
+            imageUrl,
+            pinUrl: p.id ? `https://www.pinterest.com/pin/${encodeURIComponent(p.id)}/` : norm.sourceUrl,
+            date: ""
+          });
+        }
       }
-    });
-    if (rssRes.ok) {
-      const xml = await rssRes.text();
-      pins = parsePinterestRss(xml);
+    } catch {
+      // fall through to RSS / HTML
     }
 
-    // Pinterest's legacy .rss endpoint sometimes returns an empty placeholder for newly renamed
-    // accounts/boards; fall back to extracting the board's public pin images from its HTML page.
+    // 2. Fallback: Pinterest RSS feed
+    if (pins.length === 0) {
+      const rssRes = await fetch(norm.rssUrl, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+          Accept: "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8"
+        }
+      });
+      if (rssRes.ok) {
+        const xml = await rssRes.text();
+        pins = parsePinterestRss(xml);
+      }
+    }
+
+    // 3. Final fallback: board HTML
     if (pins.length === 0) {
       const htmlRes = await fetch(norm.sourceUrl, {
         redirect: "follow",
