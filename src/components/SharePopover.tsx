@@ -94,19 +94,9 @@ export function SharePopover({
       ? `${options.title.slice(0, 88).replace(/\s+\S*$/, "")}…`
       : options.title;
   const shareText = `${safeTitle} — salt & pixels`;
-  const baseOrigin =
-    typeof window !== "undefined" && !window.location.host.endsWith(".workers.dev")
-      ? window.location.origin
-      : "https://saltandpixels.blog";
-  const ogImageUrl = options.coverImage
-    ? options.coverImage.startsWith("/")
-      ? `${baseOrigin}${options.coverImage}`
-      : options.coverImage
-    : `${baseOrigin}/assets/og-card.jpg`;
-
   const pinterestSignature = `${options.title} — salt & pixels · saltandpixels.blog`;
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(cleanUrl)}`;
-  const pinterestUrl = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(cleanUrl)}&media=${encodeURIComponent(ogImageUrl)}&description=${encodeURIComponent(pinterestSignature)}`;
+  const pinterestUrl = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(cleanUrl)}&description=${encodeURIComponent(pinterestSignature)}`;
   const xUrl = `https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(cleanUrl)}`;
   const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent(cleanUrl)}&text=${encodeURIComponent(shareText)}`;
 

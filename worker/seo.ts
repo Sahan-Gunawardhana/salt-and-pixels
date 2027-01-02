@@ -249,9 +249,10 @@ export async function handleSeoHtml(request: Request, url: URL, env: Env): Promi
     if (!post) return assetRes;
 
     const roomSlug = CATEGORY_TO_SLUG[post.category] || "ink";
-    // Prefer explicit coverImage (served same-origin via /api/og-image/:id so WhatsApp/iMessage never get hotlink-blocked)
-    let rawCover = post.coverImage || "";
-    if (!rawCover) {
+    const isPinterestCrawler = /pinterest/i.test(request.headers.get("User-Agent") || "");
+    // Prefer explicit coverImage for messaging/social previews, but never carry over article images to Pinterest
+    let rawCover = isPinterestCrawler ? "" : post.coverImage || "";
+    if (!rawCover && !isPinterestCrawler) {
       for (const block of post.body) {
         const imgMatch = block.trim().match(/^!\[[^\]]*\]\((\/frames\/[a-zA-Z0-9._-]+|https:\/\/[^\s)]+)\)$/);
         if (imgMatch?.[1]) {
